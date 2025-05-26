@@ -1,0 +1,192 @@
+import {
+  pgTable,
+  text,
+  varchar,
+  timestamp,
+  jsonb,
+  index,
+  serial,
+  integer,
+  boolean,
+  decimal,
+} from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Session storage table (mandatory for Replit Auth)
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// User storage table (mandatory for Replit Auth)
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().notNull(),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  role: varchar("role").default("user"), // user, instructor, admin
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Jobs table
+export const jobs = pgTable("jobs", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  company: varchar("company").notNull(),
+  location: varchar("location").notNull(),
+  salary: varchar("salary"),
+  type: varchar("type").notNull(), // full-time, part-time, contract, remote
+  level: varchar("level").notNull(), // entry, mid, senior
+  description: text("description").notNull(),
+  requirements: text("requirements").notNull(),
+  companyLogo: varchar("company_logo"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Courses table
+export const courses = pgTable("courses", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  instructorId: varchar("instructor_id").references(() => users.id),
+  price: decimal("price", { precision: 10, scale: 2 }),
+  isFree: boolean("is_free").default(false),
+  duration: integer("duration"), // in hours
+  level: varchar("level").notNull(), // beginner, intermediate, advanced
+  category: varchar("category").notNull(),
+  imageUrl: varchar("image_url"),
+  rating: decimal("rating", { precision: 3, scale: 2 }),
+  enrollmentCount: integer("enrollment_count").default(0),
+  isPublished: boolean("is_published").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Content/Articles table
+export const content = pgTable("content", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  authorId: varchar("author_id").references(() => users.id),
+  type: varchar("type").notNull(), // writeup, tutorial, video, tool
+  category: varchar("category").notNull(),
+  content: text("content"), // full content/body
+  imageUrl: varchar("image_url"),
+  videoUrl: varchar("video_url"),
+  views: integer("views").default(0),
+  likes: integer("likes").default(0),
+  isPublished: boolean("is_published").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Events table
+export const events = pgTable("events", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  type: varchar("type").notNull(), // hackathon, ctf, bug-bounty, conference
+  location: varchar("location"), // can be virtual
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  prizePool: varchar("prize_pool"),
+  registrationUrl: varchar("registration_url"),
+  imageUrl: varchar("image_url"),
+  participantCount: integer("participant_count").default(0),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// News table
+export const news = pgTable("news", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  content: text("content").notNull(),
+  category: varchar("category").notNull(), // breaking, tech, policy, research, alert
+  imageUrl: varchar("image_url"),
+  author: varchar("author"),
+  sourceUrl: varchar("source_url"),
+  isBreaking: boolean("is_breaking").default(false),
+  views: integer("views").default(0),
+  isPublished: boolean("is_published").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Relations
+export const usersRelations = relations(users, ({ many }) => ({
+  courses: many(courses),
+  content: many(content),
+}));
+
+export const coursesRelations = relations(courses, ({ one }) => ({
+  instructor: one(users, {
+    fields: [courses.instructorId],
+    references: [users.id],
+  }),
+}));
+
+export const contentRelations = relations(content, ({ one }) => ({
+  author: one(users, {
+    fields: [content.authorId],
+    references: [users.id],
+  }),
+}));
+
+// Insert schemas
+export const insertJobSchema = createInsertSchema(jobs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertCourseSchema = createInsertSchema(courses).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertContentSchema = createInsertSchema(content).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertEventSchema = createInsertSchema(events).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertNewsSchema = createInsertSchema(news).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Types
+export type UpsertUser = typeof users.$inferInsert;
+export type User = typeof users.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
+export type InsertJob = z.infer<typeof insertJobSchema>;
+export type Course = typeof courses.$inferSelect;
+export type InsertCourse = z.infer<typeof insertCourseSchema>;
+export type Content = typeof content.$inferSelect;
+export type InsertContent = z.infer<typeof insertContentSchema>;
+export type Event = typeof events.$inferSelect;
+export type InsertEvent = z.infer<typeof insertEventSchema>;
+export type News = typeof news.$inferSelect;
+export type InsertNews = z.infer<typeof insertNewsSchema>;

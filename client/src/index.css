@@ -1,0 +1,147 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+  --muted: 240 3.7% 15.9%;
+  --muted-foreground: 240 5% 64.9%;
+  --popover: 240 10% 3.9%;
+  --popover-foreground: 0 0% 98%;
+  --card: 240 10% 3.9%;
+  --card-foreground: 0 0% 98%;
+  --border: 240 3.7% 15.9%;
+  --input: 240 3.7% 15.9%;
+  --primary: 120 100% 50%;
+  --primary-foreground: 240 10% 3.9%;
+  --secondary: 240 3.7% 15.9%;
+  --secondary-foreground: 0 0% 98%;
+  --accent: 240 3.7% 15.9%;
+  --accent-foreground: 0 0% 98%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
+  --ring: 240 4.9% 83.9%;
+  --radius: 0.5rem;
+  
+  /* Custom cybersecurity theme variables */
+  --cyber-dark: 210 11% 5%;
+  --cyber-secondary: 210 11% 8%;
+  --cyber-green: 120 100% 50%;
+  --cyber-border: 215 13% 18%;
+  --cyber-text: 210 40% 96%;
+  --cyber-muted: 215 9% 61%;
+}
+
+.dark {
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+  --muted: 240 3.7% 15.9%;
+  --muted-foreground: 240 5% 64.9%;
+  --popover: 240 10% 3.9%;
+  --popover-foreground: 0 0% 98%;
+  --card: 240 10% 3.9%;
+  --card-foreground: 0 0% 98%;
+  --border: 240 3.7% 15.9%;
+  --input: 240 3.7% 15.9%;
+  --primary: 120 100% 50%;
+  --primary-foreground: 240 10% 3.9%;
+  --secondary: 240 3.7% 15.9%;
+  --secondary-foreground: 0 0% 98%;
+  --accent: 240 3.7% 15.9%;
+  --accent-foreground: 0 0% 98%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
+  --ring: 240 4.9% 83.9%;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased;
+    background-color: hsl(var(--cyber-dark));
+    color: hsl(var(--cyber-text));
+  }
+}
+
+@layer utilities {
+  .cyber-dark {
+    background-color: hsl(var(--cyber-dark));
+  }
+  
+  .cyber-secondary {
+    background-color: hsl(var(--cyber-secondary));
+  }
+  
+  .cyber-green {
+    color: hsl(var(--cyber-green));
+  }
+  
+  .cyber-green-bg {
+    background-color: hsl(var(--cyber-green));
+  }
+  
+  .cyber-border {
+    border-color: hsl(var(--cyber-border));
+  }
+  
+  .cyber-text {
+    color: hsl(var(--cyber-text));
+  }
+  
+  .cyber-muted {
+    color: hsl(var(--cyber-muted));
+  }
+  
+  .matrix-glow {
+    animation: matrix-glow 2s ease-in-out infinite alternate;
+  }
+  
+  .pulse-green {
+    animation: pulse-green 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+@keyframes matrix-glow {
+  0% { 
+    text-shadow: 0 0 5px hsl(var(--cyber-green)); 
+  }
+  100% { 
+    text-shadow: 0 0 20px hsl(var(--cyber-green)), 0 0 30px hsl(var(--cyber-green)); 
+  }
+}
+
+@keyframes pulse-green {
+  0%, 100% { 
+    box-shadow: 0 0 0 0 hsla(120, 100%, 50%, 0.7); 
+  }
+  70% { 
+    box-shadow: 0 0 0 10px hsla(120, 100%, 50%, 0); 
+  }
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(var(--cyber-dark));
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--cyber-border));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--cyber-green));
+}
