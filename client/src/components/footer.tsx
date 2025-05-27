@@ -9,7 +9,7 @@ export default function Footer() {
           <div>
             <div className="flex items-center mb-6">
               <Shield className="cyber-green text-2xl mr-3" />
-              <span className="text-xl font-bold matrix-glow">CyberSecHub</span>
+              <span className="text-xl font-bold matrix-glow">CyberInfoSec</span>
             </div>
             <p className="cyber-muted mb-6">
               Your complete cybersecurity platform for jobs, courses, content, events, and news.
@@ -66,7 +66,7 @@ export default function Footer() {
 
         <div className="border-t cyber-border mt-12 pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center">
-            <p className="cyber-muted">© 2024 CyberSecHub. All rights reserved.</p>
+            <p className="cyber-muted">© 2024 CyberInfoSec. All rights reserved.</p>
             <p className="cyber-muted mt-4 md:mt-0">
               Built with <span className="cyber-green">♦</span> for the cybersecurity community
             </p>
