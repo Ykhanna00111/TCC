@@ -1,6 +1,8 @@
-import { Shield, Menu } from "lucide-react";
+import { Shield, Menu, Plus, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
+import { Link } from "wouter";
 
 export default function Navigation() {
   const { isAuthenticated, user } = useAuth();
@@ -57,14 +59,63 @@ export default function Navigation() {
           <div className="flex items-center space-x-4">
             {isAuthenticated ? (
               <div className="flex items-center space-x-4">
-                <span className="cyber-text">Welcome, {user?.firstName || user?.email}</span>
-                <Button
-                  onClick={() => window.location.href = "/api/logout"}
-                  variant="outline"
-                  className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black"
-                >
-                  Sign Out
-                </Button>
+                {/* Creator Actions Dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Create
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="cyber-dark cyber-border">
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-job" className="cyber-text hover:text-green-400">
+                        Post Job Opening
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-course" className="cyber-text hover:text-green-400">
+                        Create Course
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-content" className="cyber-text hover:text-green-400">
+                        Upload Content
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-event" className="cyber-text hover:text-green-400">
+                        Create Event
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                {/* User Profile Dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="cyber-text">
+                      <User className="w-4 h-4 mr-2" />
+                      {user?.firstName || user?.email || "User"}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="cyber-dark cyber-border">
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard" className="cyber-text hover:text-green-400">
+                        Dashboard
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => window.location.href = "/api/logout"}
+                      className="cyber-text hover:text-green-400 cursor-pointer"
+                    >
+                      Sign Out
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : (
               <Button

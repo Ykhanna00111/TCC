@@ -1,0 +1,289 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { insertJobSchema } from "@shared/schema";
+import { useLocation } from "wouter";
+import { ArrowLeft, Briefcase } from "lucide-react";
+import { Link } from "wouter";
+
+export default function CreateJob() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const form = useForm({
+    resolver: zodResolver(insertJobSchema),
+    defaultValues: {
+      title: "",
+      company: "",
+      location: "",
+      salary: "",
+      type: "full-time",
+      level: "mid",
+      description: "",
+      requirements: "",
+      companyLogo: "",
+      isActive: true,
+    },
+  });
+
+  const createJobMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/jobs", data),
+    onSuccess: () => {
+      toast({
+        title: "Success!",
+        description: "Job posting created successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      setLocation("/dashboard");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create job posting",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: any) => {
+    createJobMutation.mutate(data);
+  };
+
+  return (
+    <div className="min-h-screen cyber-dark cyber-text">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Header */}
+        <div className="flex items-center mb-8">
+          <Link href="/dashboard">
+            <Button variant="ghost" className="cyber-green mr-4">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Dashboard
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold flex items-center">
+              <Briefcase className="cyber-green mr-3" />
+              Post New Job
+            </h1>
+            <p className="cyber-muted">Create a cybersecurity job posting for the community</p>
+          </div>
+        </div>
+
+        <Card className="cyber-secondary cyber-border">
+          <CardHeader>
+            <CardTitle className="cyber-text">Job Details</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <div className="grid md:grid-cols-2 gap-6">
+                  <FormField
+                    control={form.control}
+                    name="title"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Job Title</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. Senior Security Engineer"
+                            className="cyber-dark cyber-border cyber-text"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="company"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Company</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="Company name"
+                            className="cyber-dark cyber-border cyber-text"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-6">
+                  <FormField
+                    control={form.control}
+                    name="location"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Location</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. Remote, New York, etc."
+                            className="cyber-dark cyber-border cyber-text"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="type"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Job Type</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger className="cyber-dark cyber-border cyber-text">
+                              <SelectValue placeholder="Select job type" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent className="cyber-dark cyber-border">
+                            <SelectItem value="full-time">Full-time</SelectItem>
+                            <SelectItem value="part-time">Part-time</SelectItem>
+                            <SelectItem value="contract">Contract</SelectItem>
+                            <SelectItem value="remote">Remote</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="level"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Experience Level</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger className="cyber-dark cyber-border cyber-text">
+                              <SelectValue placeholder="Select level" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent className="cyber-dark cyber-border">
+                            <SelectItem value="entry">Entry Level</SelectItem>
+                            <SelectItem value="mid">Mid Level</SelectItem>
+                            <SelectItem value="senior">Senior Level</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-6">
+                  <FormField
+                    control={form.control}
+                    name="salary"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Salary Range (Optional)</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. $80,000 - $120,000"
+                            className="cyber-dark cyber-border cyber-text"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="companyLogo"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Company Logo URL (Optional)</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="https://example.com/logo.png"
+                            className="cyber-dark cyber-border cyber-text"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text">Job Description</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          placeholder="Describe the role, responsibilities, and what makes this position exciting..."
+                          className="cyber-dark cyber-border cyber-text min-h-[120px]"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="requirements"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text">Requirements & Qualifications</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          placeholder="List the required skills, experience, certifications, and qualifications..."
+                          className="cyber-dark cyber-border cyber-text min-h-[120px]"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="flex justify-end space-x-4 pt-6">
+                  <Link href="/dashboard">
+                    <Button variant="outline" className="border-gray-600 text-gray-400">
+                      Cancel
+                    </Button>
+                  </Link>
+                  <Button
+                    type="submit"
+                    disabled={createJobMutation.isPending}
+                    className="cyber-green-bg text-black px-8"
+                  >
+                    {createJobMutation.isPending ? "Creating..." : "Post Job"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
