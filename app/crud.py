@@ -21,9 +21,9 @@ def create_user(db: Session, user: schemas.UserCreate):
 def update_user(db: Session, user_id: str, user_update: schemas.UserBase):
     db_user = db.query(models.User).filter(models.User.id == user_id).first()
     if db_user:
-        for key, value in user_update.dict(exclude_unset=True).items():
-            setattr(db_user, key, value)
-        db_user.updated_at = datetime.utcnow()
+        update_data = user_update.dict(exclude_unset=True)
+        update_data['updated_at'] = datetime.utcnow()
+        db.query(models.User).filter(models.User.id == user_id).update(update_data)
         db.commit()
         db.refresh(db_user)
     return db_user
@@ -64,19 +64,17 @@ def create_job(db: Session, job: schemas.JobCreate, creator_id: str):
 def update_job(db: Session, job_id: int, job_update: schemas.JobUpdate):
     db_job = db.query(models.Job).filter(models.Job.id == job_id).first()
     if db_job:
-        for key, value in job_update.dict(exclude_unset=True).items():
-            setattr(db_job, key, value)
-        db_job.updated_at = datetime.utcnow()
+        update_data = job_update.dict(exclude_unset=True)
+        update_data['updated_at'] = datetime.utcnow()
+        db.query(models.Job).filter(models.Job.id == job_id).update(update_data)
         db.commit()
         db.refresh(db_job)
     return db_job
 
 def delete_job(db: Session, job_id: int):
-    db_job = db.query(models.Job).filter(models.Job.id == job_id).first()
-    if db_job:
-        db_job.is_active = False
-        db.commit()
-    return db_job
+    db.query(models.Job).filter(models.Job.id == job_id).update({'is_active': False})
+    db.commit()
+    return db.query(models.Job).filter(models.Job.id == job_id).first()
 
 # Course CRUD operations
 def get_courses(db: Session, skip: int = 0, limit: int = 100,

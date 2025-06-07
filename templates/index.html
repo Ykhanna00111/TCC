@@ -1,0 +1,376 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Hero Section -->
+<section class="hero-gradient py-20 lg:py-32">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center">
+            <h1 class="text-4xl md:text-6xl lg:text-7xl font-bold cyber-text mb-6">
+                <span class="matrix-glow">CyberInfoSec</span>
+            </h1>
+            <p class="text-xl md:text-2xl cyber-muted mb-8 max-w-3xl mx-auto">
+                Your complete cybersecurity platform for jobs, courses, content, events, and news
+            </p>
+            <div class="flex flex-col sm:flex-row gap-4 justify-center items-center">
+                <a href="#jobs" class="btn-primary">
+                    <i class="fas fa-briefcase mr-2"></i>
+                    Explore Jobs
+                </a>
+                <a href="#courses" class="btn-outline">
+                    <i class="fas fa-graduation-cap mr-2"></i>
+                    Browse Courses
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Stats Section -->
+<section class="py-16 cyber-secondary">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-8">
+            <div class="text-center">
+                <div class="text-3xl font-bold cyber-green">1,200+</div>
+                <div class="cyber-muted">Active Jobs</div>
+            </div>
+            <div class="text-center">
+                <div class="text-3xl font-bold cyber-green">450+</div>
+                <div class="cyber-muted">Courses</div>
+            </div>
+            <div class="text-center">
+                <div class="text-3xl font-bold cyber-green">8,500+</div>
+                <div class="cyber-muted">Community Members</div>
+            </div>
+            <div class="text-center">
+                <div class="text-3xl font-bold cyber-green">150+</div>
+                <div class="cyber-muted">Weekly Events</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Jobs Section -->
+<section id="jobs" class="py-20 cyber-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold cyber-text mb-4">
+                <i class="fas fa-briefcase cyber-green mr-3"></i>
+                Latest Job Opportunities
+            </h2>
+            <p class="text-xl cyber-muted max-w-2xl mx-auto">
+                Discover cybersecurity positions from leading companies worldwide
+            </p>
+        </div>
+
+        <div class="grid-responsive mb-12">
+            {% for job in jobs %}
+            <div class="card slide-in">
+                <div class="flex items-start justify-between mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold cyber-text mb-2">{{ job.title }}</h3>
+                        <p class="cyber-green font-semibold">{{ job.company }}</p>
+                    </div>
+                    {% if job.company_logo %}
+                    <img src="{{ job.company_logo }}" alt="{{ job.company }}" class="w-12 h-12 rounded-lg">
+                    {% endif %}
+                </div>
+                
+                <div class="flex flex-wrap gap-2 mb-4">
+                    <span class="badge badge-green">{{ job.type }}</span>
+                    <span class="badge badge-blue">{{ job.level }}</span>
+                    <span class="badge badge-orange">{{ job.location }}</span>
+                    {% if job.salary %}
+                    <span class="badge badge-red">{{ job.salary }}</span>
+                    {% endif %}
+                </div>
+                
+                <p class="cyber-muted mb-4 line-clamp-3">{{ job.description[:150] }}...</p>
+                
+                <div class="flex justify-between items-center">
+                    <span class="text-sm cyber-muted">
+                        Posted {{ job.created_at.strftime('%b %d, %Y') }}
+                    </span>
+                    <a href="/api/jobs/{{ job.id }}" class="btn-outline text-sm">
+                        View Details
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center">
+            <a href="/jobs" class="btn-primary">
+                <i class="fas fa-search mr-2"></i>
+                Browse All Jobs
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- Courses Section -->
+<section id="courses" class="py-20 cyber-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold cyber-text mb-4">
+                <i class="fas fa-graduation-cap cyber-green mr-3"></i>
+                Featured Courses
+            </h2>
+            <p class="text-xl cyber-muted max-w-2xl mx-auto">
+                Master cybersecurity skills with courses from industry experts
+            </p>
+        </div>
+
+        <div class="grid-responsive mb-12">
+            {% for course in courses %}
+            <div class="card slide-in">
+                {% if course.image_url %}
+                <img src="{{ course.image_url }}" alt="{{ course.title }}" class="w-full h-48 object-cover rounded-lg mb-4">
+                {% endif %}
+                
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold cyber-text mb-2">{{ course.title }}</h3>
+                        <p class="cyber-muted text-sm">{{ course.category }}</p>
+                    </div>
+                    {% if course.is_free %}
+                    <span class="badge badge-green">FREE</span>
+                    {% else %}
+                    <span class="badge badge-blue">${{ course.price }}</span>
+                    {% endif %}
+                </div>
+                
+                <p class="cyber-muted mb-4 line-clamp-3">{{ course.description[:150] }}...</p>
+                
+                <div class="flex justify-between items-center mb-4">
+                    <div class="flex items-center space-x-4">
+                        <span class="badge badge-orange">{{ course.level }}</span>
+                        {% if course.duration %}
+                        <span class="text-sm cyber-muted">{{ course.duration }}h</span>
+                        {% endif %}
+                    </div>
+                    {% if course.rating %}
+                    <div class="flex items-center">
+                        <i class="fas fa-star cyber-green mr-1"></i>
+                        <span class="cyber-text">{{ course.rating }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <div class="flex justify-between items-center">
+                    <span class="text-sm cyber-muted">
+                        {{ course.enrollment_count }} enrolled
+                    </span>
+                    <a href="/api/courses/{{ course.id }}" class="btn-outline text-sm">
+                        Enroll Now
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center">
+            <a href="/courses" class="btn-primary">
+                <i class="fas fa-book mr-2"></i>
+                View All Courses
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- Content Section -->
+<section id="content" class="py-20 cyber-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold cyber-text mb-4">
+                <i class="fas fa-file-alt cyber-green mr-3"></i>
+                Latest Content
+            </h2>
+            <p class="text-xl cyber-muted max-w-2xl mx-auto">
+                Stay updated with writeups, tutorials, and cybersecurity insights
+            </p>
+        </div>
+
+        <div class="grid-responsive mb-12">
+            {% for item in content %}
+            <div class="card slide-in">
+                {% if item.image_url %}
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" class="w-full h-48 object-cover rounded-lg mb-4">
+                {% endif %}
+                
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold cyber-text mb-2">{{ item.title }}</h3>
+                        <p class="cyber-muted text-sm">{{ item.category }}</p>
+                    </div>
+                    <span class="badge badge-green">{{ item.type }}</span>
+                </div>
+                
+                <p class="cyber-muted mb-4 line-clamp-3">{{ item.description[:150] }}...</p>
+                
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center space-x-4">
+                        <span class="text-sm cyber-muted flex items-center">
+                            <i class="fas fa-eye mr-1"></i>
+                            {{ item.views }}
+                        </span>
+                        <span class="text-sm cyber-muted flex items-center">
+                            <i class="fas fa-heart mr-1"></i>
+                            {{ item.likes }}
+                        </span>
+                    </div>
+                    <a href="/api/content/{{ item.id }}" class="btn-outline text-sm">
+                        Read More
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center">
+            <a href="/content" class="btn-primary">
+                <i class="fas fa-newspaper mr-2"></i>
+                Explore Content
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- Events Section -->
+<section id="events" class="py-20 cyber-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold cyber-text mb-4">
+                <i class="fas fa-calendar-alt cyber-green mr-3"></i>
+                Upcoming Events
+            </h2>
+            <p class="text-xl cyber-muted max-w-2xl mx-auto">
+                Join hackathons, CTFs, conferences, and bug bounty programs
+            </p>
+        </div>
+
+        <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+            {% for event in events %}
+            <div class="card slide-in">
+                {% if event.image_url %}
+                <img src="{{ event.image_url }}" alt="{{ event.title }}" class="w-full h-32 object-cover rounded-lg mb-4">
+                {% endif %}
+                
+                <div class="mb-4">
+                    <span class="badge badge-orange">{{ event.type }}</span>
+                    <h3 class="text-lg font-semibold cyber-text mt-2 mb-2">{{ event.title }}</h3>
+                    <p class="cyber-muted text-sm line-clamp-2">{{ event.description[:100] }}...</p>
+                </div>
+                
+                <div class="space-y-2 mb-4">
+                    <div class="flex items-center text-sm cyber-muted">
+                        <i class="fas fa-calendar mr-2"></i>
+                        {{ event.start_date.strftime('%b %d, %Y') }}
+                    </div>
+                    {% if event.location %}
+                    <div class="flex items-center text-sm cyber-muted">
+                        <i class="fas fa-map-marker-alt mr-2"></i>
+                        {{ event.location }}
+                    </div>
+                    {% endif %}
+                    {% if event.prize_pool %}
+                    <div class="flex items-center text-sm cyber-green">
+                        <i class="fas fa-trophy mr-2"></i>
+                        {{ event.prize_pool }}
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <div class="flex justify-between items-center">
+                    <span class="text-sm cyber-muted">
+                        {{ event.participant_count }} participants
+                    </span>
+                    {% if event.registration_url %}
+                    <a href="{{ event.registration_url }}" class="btn-outline text-sm" target="_blank">
+                        Register
+                    </a>
+                    {% else %}
+                    <a href="/api/events/{{ event.id }}" class="btn-outline text-sm">
+                        View Details
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center">
+            <a href="/events" class="btn-primary">
+                <i class="fas fa-calendar mr-2"></i>
+                View All Events
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- News Section -->
+<section id="news" class="py-20 cyber-dark">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl md:text-4xl font-bold cyber-text mb-4">
+                <i class="fas fa-newspaper cyber-green mr-3"></i>
+                Latest News
+            </h2>
+            <p class="text-xl cyber-muted max-w-2xl mx-auto">
+                Stay informed with the latest cybersecurity news and updates
+            </p>
+        </div>
+
+        <div class="grid-responsive mb-12">
+            {% for article in news %}
+            <div class="card slide-in">
+                {% if article.image_url %}
+                <img src="{{ article.image_url }}" alt="{{ article.title }}" class="w-full h-48 object-cover rounded-lg mb-4">
+                {% endif %}
+                
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold cyber-text mb-2">{{ article.title }}</h3>
+                        <p class="cyber-muted text-sm">{{ article.category }}</p>
+                    </div>
+                    {% if article.is_breaking %}
+                    <span class="badge badge-red pulse-green">BREAKING</span>
+                    {% endif %}
+                </div>
+                
+                <p class="cyber-muted mb-4 line-clamp-3">{{ article.description[:150] }}...</p>
+                
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center space-x-4">
+                        {% if article.author %}
+                        <span class="text-sm cyber-muted">By {{ article.author }}</span>
+                        {% endif %}
+                        <span class="text-sm cyber-muted flex items-center">
+                            <i class="fas fa-eye mr-1"></i>
+                            {{ article.views }}
+                        </span>
+                    </div>
+                    <a href="/api/news/{{ article.id }}" class="btn-outline text-sm">
+                        Read More
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="text-center">
+            <a href="/news" class="btn-primary">
+                <i class="fas fa-rss mr-2"></i>
+                All News
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

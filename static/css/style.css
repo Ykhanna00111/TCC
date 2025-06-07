@@ -1,0 +1,343 @@
+/* Tailwind CSS Framework */
+@import url('https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css');
+
+/* Cybersecurity Theme Colors */
+:root {
+  --cyber-bg: #0a0a0a;
+  --cyber-secondary: #111111;
+  --cyber-tertiary: #1a1a1a;
+  --cyber-text: #e0e0e0;
+  --cyber-muted: #888888;
+  --cyber-green: #00ff88;
+  --cyber-green-dark: #00cc6a;
+  --cyber-border: #333333;
+  --cyber-red: #ff3366;
+  --cyber-blue: #00aaff;
+  --cyber-orange: #ff8800;
+}
+
+/* Base Styles */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  line-height: 1.6;
+}
+
+/* Dark Theme */
+.cyber-dark {
+  background-color: var(--cyber-bg);
+}
+
+.cyber-secondary {
+  background-color: var(--cyber-secondary);
+}
+
+.cyber-tertiary {
+  background-color: var(--cyber-tertiary);
+}
+
+.cyber-text {
+  color: var(--cyber-text);
+}
+
+.cyber-muted {
+  color: var(--cyber-muted);
+}
+
+.cyber-green {
+  color: var(--cyber-green);
+}
+
+.cyber-green-bg {
+  background-color: var(--cyber-green);
+}
+
+.cyber-border {
+  border-color: var(--cyber-border);
+}
+
+/* Matrix Glow Effect */
+.matrix-glow {
+  text-shadow: 0 0 10px var(--cyber-green);
+}
+
+/* Buttons */
+.btn-primary {
+  background-color: var(--cyber-green);
+  color: black;
+  padding: 0.75rem 1.5rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-block;
+  transition: all 0.2s;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background-color: var(--cyber-green-dark);
+  transform: translateY(-1px);
+}
+
+.btn-outline {
+  background-color: transparent;
+  color: var(--cyber-green);
+  padding: 0.75rem 1.5rem;
+  border: 2px solid var(--cyber-green);
+  border-radius: 0.5rem;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-block;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.btn-outline:hover {
+  background-color: var(--cyber-green);
+  color: black;
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--cyber-text);
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-block;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.btn-ghost:hover {
+  background-color: var(--cyber-tertiary);
+}
+
+/* Cards */
+.card {
+  background-color: var(--cyber-secondary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  transition: all 0.3s ease;
+}
+
+.card:hover {
+  border-color: var(--cyber-green);
+  transform: translateY(-4px);
+  box-shadow: 0 8px 25px rgba(0, 255, 136, 0.1);
+}
+
+/* Hero Section */
+.hero-gradient {
+  background: linear-gradient(135deg, var(--cyber-bg) 0%, var(--cyber-secondary) 100%);
+}
+
+.code-block {
+  background-color: var(--cyber-tertiary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  font-family: 'Courier New', monospace;
+  color: var(--cyber-green);
+  overflow-x: auto;
+}
+
+/* Dropdowns */
+.dropdown {
+  position: relative;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  background-color: var(--cyber-secondary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0;
+  min-width: 12rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px);
+  transition: all 0.2s ease;
+  z-index: 50;
+}
+
+.dropdown:hover .dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.dropdown-item {
+  display: block;
+  padding: 0.5rem 1rem;
+  color: var(--cyber-text);
+  text-decoration: none;
+  transition: all 0.2s;
+}
+
+.dropdown-item:hover {
+  background-color: var(--cyber-tertiary);
+  color: var(--cyber-green);
+}
+
+/* Badges */
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.badge-green {
+  background-color: rgba(0, 255, 136, 0.1);
+  color: var(--cyber-green);
+  border: 1px solid var(--cyber-green);
+}
+
+.badge-blue {
+  background-color: rgba(0, 170, 255, 0.1);
+  color: var(--cyber-blue);
+  border: 1px solid var(--cyber-blue);
+}
+
+.badge-orange {
+  background-color: rgba(255, 136, 0, 0.1);
+  color: var(--cyber-orange);
+  border: 1px solid var(--cyber-orange);
+}
+
+.badge-red {
+  background-color: rgba(255, 51, 102, 0.1);
+  color: var(--cyber-red);
+  border: 1px solid var(--cyber-red);
+}
+
+/* Section Dividers */
+.section-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyber-green), transparent);
+  margin: 4rem 0;
+}
+
+/* Animations */
+@keyframes pulse-green {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.pulse-green {
+  animation: pulse-green 2s infinite;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.slide-in {
+  animation: slide-in 0.6s ease-out;
+}
+
+/* Grid Layout */
+.grid-responsive {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .grid-responsive {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid-responsive {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Forms */
+.form-input {
+  width: 100%;
+  padding: 0.75rem;
+  background-color: var(--cyber-tertiary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.5rem;
+  color: var(--cyber-text);
+  font-size: 1rem;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--cyber-green);
+  box-shadow: 0 0 0 3px rgba(0, 255, 136, 0.1);
+}
+
+.form-textarea {
+  width: 100%;
+  padding: 0.75rem;
+  background-color: var(--cyber-tertiary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.5rem;
+  color: var(--cyber-text);
+  font-size: 1rem;
+  resize: vertical;
+  min-height: 120px;
+}
+
+.form-textarea:focus {
+  outline: none;
+  border-color: var(--cyber-green);
+  box-shadow: 0 0 0 3px rgba(0, 255, 136, 0.1);
+}
+
+.form-select {
+  width: 100%;
+  padding: 0.75rem;
+  background-color: var(--cyber-tertiary);
+  border: 1px solid var(--cyber-border);
+  border-radius: 0.5rem;
+  color: var(--cyber-text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.form-select:focus {
+  outline: none;
+  border-color: var(--cyber-green);
+  box-shadow: 0 0 0 3px rgba(0, 255, 136, 0.1);
+}
+
+/* Responsive Utilities */
+@media (max-width: 767px) {
+  .hidden-mobile {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .hidden-desktop {
+    display: none;
+  }
+}

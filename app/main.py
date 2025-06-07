@@ -126,7 +126,7 @@ def create_job(
     db: Session = Depends(get_db)
 ):
     user = require_auth(request, db)
-    return crud.create_job(db=db, job=job, creator_id=user.id)
+    return crud.create_job(db=db, job=job, creator_id=str(user.id))
 
 @app.put("/api/jobs/{job_id}", response_model=schemas.Job)
 def update_job(
@@ -176,7 +176,7 @@ def create_course(
     db: Session = Depends(get_db)
 ):
     user = require_auth(request, db)
-    return crud.create_course(db=db, course=course, instructor_id=user.id)
+    return crud.create_course(db=db, course=course, instructor_id=str(user.id))
 
 # Content API routes
 @app.get("/api/content", response_model=List[schemas.Content])
@@ -206,7 +206,7 @@ def create_content(
     db: Session = Depends(get_db)
 ):
     user = require_auth(request, db)
-    return crud.create_content(db=db, content=content, author_id=user.id)
+    return crud.create_content(db=db, content=content, author_id=str(user.id))
 
 @app.post("/api/content/{content_id}/like")
 def like_content(content_id: int, request: Request, db: Session = Depends(get_db)):
