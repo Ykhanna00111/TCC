@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - CyberInfoSec{% endblock %}
+
+{% block content %}
+<div class="min-h-screen cyber-dark py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold cyber-text mb-2">Dashboard</h1>
+            <p class="cyber-muted">Welcome back, {{ user.first_name or "User" }}! Manage your cybersecurity platform activities.</p>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="card">
+                <div class="flex items-center">
+                    <div class="cyber-green-bg text-black p-3 rounded-lg mr-4">
+                        <i class="fas fa-briefcase text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-bold cyber-text">12</h3>
+                        <p class="cyber-muted">Active Job Posts</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="flex items-center">
+                    <div class="cyber-green-bg text-black p-3 rounded-lg mr-4">
+                        <i class="fas fa-graduation-cap text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-bold cyber-text">5</h3>
+                        <p class="cyber-muted">Published Courses</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="flex items-center">
+                    <div class="cyber-green-bg text-black p-3 rounded-lg mr-4">
+                        <i class="fas fa-file-alt text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-bold cyber-text">18</h3>
+                        <p class="cyber-muted">Content Items</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="flex items-center">
+                    <div class="cyber-green-bg text-black p-3 rounded-lg mr-4">
+                        <i class="fas fa-calendar-alt text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-bold cyber-text">3</h3>
+                        <p class="cyber-muted">Upcoming Events</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="card hover:border-green-400 cursor-pointer transition-all duration-200">
+                <div class="text-center">
+                    <div class="cyber-green-bg text-black p-4 rounded-lg inline-block mb-4">
+                        <i class="fas fa-plus text-2xl"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold cyber-text mb-2">Post Job</h3>
+                    <p class="cyber-muted text-sm">Create a new job listing</p>
+                </div>
+            </div>
+
+            <div class="card hover:border-green-400 cursor-pointer transition-all duration-200">
+                <div class="text-center">
+                    <div class="cyber-green-bg text-black p-4 rounded-lg inline-block mb-4">
+                        <i class="fas fa-book text-2xl"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold cyber-text mb-2">Create Course</h3>
+                    <p class="cyber-muted text-sm">Build a new course</p>
+                </div>
+            </div>
+
+            <div class="card hover:border-green-400 cursor-pointer transition-all duration-200">
+                <div class="text-center">
+                    <div class="cyber-green-bg text-black p-4 rounded-lg inline-block mb-4">
+                        <i class="fas fa-edit text-2xl"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold cyber-text mb-2">Write Content</h3>
+                    <p class="cyber-muted text-sm">Share your expertise</p>
+                </div>
+            </div>
+
+            <div class="card hover:border-green-400 cursor-pointer transition-all duration-200">
+                <div class="text-center">
+                    <div class="cyber-green-bg text-black p-4 rounded-lg inline-block mb-4">
+                        <i class="fas fa-calendar-plus text-2xl"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold cyber-text mb-2">Plan Event</h3>
+                    <p class="cyber-muted text-sm">Organize a cybersec event</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="grid lg:grid-cols-2 gap-8">
+            <!-- Recent Jobs -->
+            <div class="card">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-semibold cyber-text">Recent Job Posts</h2>
+                    <a href="/jobs" class="cyber-green hover:text-green-300 text-sm">View All</a>
+                </div>
+                <div class="space-y-4">
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">Senior Cybersecurity Analyst</h3>
+                        <p class="cyber-muted text-sm">TechSecure Inc. • 2 days ago</p>
+                        <div class="flex space-x-2 mt-2">
+                            <span class="badge badge-green">senior</span>
+                            <span class="badge badge-blue">full-time</span>
+                        </div>
+                    </div>
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">Penetration Tester</h3>
+                        <p class="cyber-muted text-sm">CyberDefense Corp • 1 day ago</p>
+                        <div class="flex space-x-2 mt-2">
+                            <span class="badge badge-orange">mid</span>
+                            <span class="badge badge-blue">remote</span>
+                        </div>
+                    </div>
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">SOC Analyst</h3>
+                        <p class="cyber-muted text-sm">SecureNet Solutions • 3 days ago</p>
+                        <div class="flex space-x-2 mt-2">
+                            <span class="badge badge-green">entry</span>
+                            <span class="badge badge-blue">hybrid</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Content -->
+            <div class="card">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-semibold cyber-text">Recent Content</h2>
+                    <a href="/content" class="cyber-green hover:text-green-300 text-sm">View All</a>
+                </div>
+                <div class="space-y-4">
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">Advanced SQL Injection Techniques</h3>
+                        <p class="cyber-muted text-sm">Writeup • 5 days ago</p>
+                        <div class="flex items-center space-x-4 mt-2 text-sm cyber-muted">
+                            <span><i class="fas fa-eye mr-1"></i>3,420</span>
+                            <span><i class="fas fa-heart mr-1"></i>186</span>
+                        </div>
+                    </div>
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">Network Security Monitoring Tutorial</h3>
+                        <p class="cyber-muted text-sm">Tutorial • 8 days ago</p>
+                        <div class="flex items-center space-x-4 mt-2 text-sm cyber-muted">
+                            <span><i class="fas fa-eye mr-1"></i>2,180</span>
+                            <span><i class="fas fa-heart mr-1"></i>124</span>
+                        </div>
+                    </div>
+                    <div class="border-l-4 border-green-400 pl-4">
+                        <h3 class="font-semibold cyber-text">OWASP Top 10 2024 Analysis</h3>
+                        <p class="cyber-muted text-sm">Research • 10 days ago</p>
+                        <div class="flex items-center space-x-4 mt-2 text-sm cyber-muted">
+                            <span><i class="fas fa-eye mr-1"></i>5,670</span>
+                            <span><i class="fas fa-heart mr-1"></i>298</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upcoming Events -->
+        <div class="card mt-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-semibold cyber-text">Upcoming Events</h2>
+                <a href="/events" class="cyber-green hover:text-green-300 text-sm">View All</a>
+            </div>
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="cyber-secondary p-4 rounded-lg border cyber-border">
+                    <div class="flex items-center mb-3">
+                        <span class="badge badge-orange mr-3">CTF</span>
+                        <span class="cyber-muted text-sm">Jan 15-17, 2025</span>
+                    </div>
+                    <h3 class="font-semibold cyber-text mb-2">Global CTF Championship 2024</h3>
+                    <p class="cyber-muted text-sm mb-3">Join the world's largest capture-the-flag competition with $50,000 in prizes.</p>
+                    <div class="flex items-center text-sm cyber-green">
+                        <i class="fas fa-trophy mr-2"></i>
+                        $50,000 Prize Pool
+                    </div>
+                </div>
+
+                <div class="cyber-secondary p-4 rounded-lg border cyber-border">
+                    <div class="flex items-center mb-3">
+                        <span class="badge badge-blue mr-3">Hackathon</span>
+                        <span class="cyber-muted text-sm">Jan 25-27, 2025</span>
+                    </div>
+                    <h3 class="font-semibold cyber-text mb-2">CyberSec Hackathon 2024</h3>
+                    <p class="cyber-muted text-sm mb-3">48-hour hackathon focused on developing innovative cybersecurity solutions.</p>
+                    <div class="flex items-center text-sm cyber-green">
+                        <i class="fas fa-map-marker-alt mr-2"></i>
+                        New York, NY
+                    </div>
+                </div>
+
+                <div class="cyber-secondary p-4 rounded-lg border cyber-border">
+                    <div class="flex items-center mb-3">
+                        <span class="badge badge-green mr-3">Conference</span>
+                        <span class="cyber-muted text-sm">Feb 5-7, 2025</span>
+                    </div>
+                    <h3 class="font-semibold cyber-text mb-2">SecCon 2025</h3>
+                    <p class="cyber-muted text-sm mb-3">Leading cybersecurity conference featuring industry experts and cutting-edge research.</p>
+                    <div class="flex items-center text-sm cyber-green">
+                        <i class="fas fa-users mr-2"></i>
+                        5,000+ Attendees
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -275,188 +275,238 @@ async def logout(request: Request):
     return response
 
 @app.get("/api/auth/user")
-async def get_current_user_api(request: Request, db: Session = Depends(get_db)):
+async def get_current_user_api(request: Request):
     """Get current user info"""
-    user = get_current_user(request, db)
+    user = get_current_user(request)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user
 
 # Dashboard routes
 @app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request, db: Session = Depends(get_db)):
-    user = require_auth(request, db)
+async def dashboard(request: Request):
+    user = require_auth(request)
     return templates.TemplateResponse("dashboard.html", {
         "request": request,
         "user": user
     })
 
 # Job API routes
-@app.get("/api/jobs", response_model=List[schemas.Job])
+@app.get("/api/jobs")
 def read_jobs(
     skip: int = 0,
     limit: int = 100,
     location: Optional[str] = Query(None),
     type: Optional[str] = Query(None),
     level: Optional[str] = Query(None),
-    search: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    search: Optional[str] = Query(None)
 ):
-    return crud.get_jobs(db, skip=skip, limit=limit, location=location, 
-                        job_type=type, level=level, search=search)
+    jobs = storage.jobs
+    
+    # Apply filters
+    if location and location != "all":
+        jobs = [j for j in jobs if location.lower() in j["location"].lower()]
+    if type:
+        jobs = [j for j in jobs if j["type"] == type]
+    if level:
+        jobs = [j for j in jobs if j["level"] == level]
+    if search:
+        jobs = [j for j in jobs if search.lower() in j["title"].lower() or 
+                search.lower() in j["company"].lower() or 
+                search.lower() in j["description"].lower()]
+    
+    return jobs[skip:skip+limit]
 
-@app.get("/api/jobs/{job_id}", response_model=schemas.Job)
-def read_job(job_id: int, db: Session = Depends(get_db)):
-    job = crud.get_job(db, job_id=job_id)
+@app.get("/api/jobs/{job_id}")
+def read_job(job_id: int):
+    job = next((j for j in storage.jobs if j["id"] == job_id), None)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return job
 
-@app.post("/api/jobs", response_model=schemas.Job)
-def create_job(
-    job: schemas.JobCreate, 
-    request: Request,
-    db: Session = Depends(get_db)
-):
-    user = require_auth(request, db)
-    return crud.create_job(db=db, job=job, creator_id=str(user.id))
+@app.post("/api/jobs")
+def create_job(job: schemas.JobCreate, request: Request):
+    user = require_auth(request)
+    new_job = job.dict()
+    new_job["id"] = len(storage.jobs) + 1
+    new_job["creator_id"] = user["id"]
+    new_job["created_at"] = datetime.now()
+    new_job["updated_at"] = datetime.now()
+    storage.jobs.append(new_job)
+    return new_job
 
-@app.put("/api/jobs/{job_id}", response_model=schemas.Job)
-def update_job(
-    job_id: int,
-    job_update: schemas.JobUpdate,
-    request: Request,
-    db: Session = Depends(get_db)
-):
-    user = require_auth(request, db)
-    job = crud.update_job(db, job_id=job_id, job_update=job_update)
+@app.put("/api/jobs/{job_id}")
+def update_job(job_id: int, job_update: schemas.JobUpdate, request: Request):
+    user = require_auth(request)
+    job = next((j for j in storage.jobs if j["id"] == job_id), None)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    
+    update_data = job_update.dict(exclude_unset=True)
+    job.update(update_data)
+    job["updated_at"] = datetime.now()
     return job
 
 @app.delete("/api/jobs/{job_id}")
-def delete_job(job_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_auth(request, db)
-    job = crud.delete_job(db, job_id=job_id)
+def delete_job(job_id: int, request: Request):
+    user = require_auth(request)
+    job = next((j for j in storage.jobs if j["id"] == job_id), None)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    job["is_active"] = False
     return {"message": "Job deleted successfully"}
 
 # Course API routes
-@app.get("/api/courses", response_model=List[schemas.Course])
+@app.get("/api/courses")
 def read_courses(
     skip: int = 0,
     limit: int = 100,
     category: Optional[str] = Query(None),
     level: Optional[str] = Query(None),
-    is_free: Optional[bool] = Query(None),
-    db: Session = Depends(get_db)
+    is_free: Optional[bool] = Query(None)
 ):
-    return crud.get_courses(db, skip=skip, limit=limit, category=category,
-                           level=level, is_free=is_free)
+    courses = storage.courses
+    
+    # Apply filters
+    if category:
+        courses = [c for c in courses if c["category"] == category]
+    if level:
+        courses = [c for c in courses if c["level"] == level]
+    if is_free is not None:
+        courses = [c for c in courses if c["is_free"] == is_free]
+    
+    return courses[skip:skip+limit]
 
-@app.get("/api/courses/{course_id}", response_model=schemas.Course)
-def read_course(course_id: int, db: Session = Depends(get_db)):
-    course = crud.get_course(db, course_id=course_id)
+@app.get("/api/courses/{course_id}")
+def read_course(course_id: int):
+    course = next((c for c in storage.courses if c["id"] == course_id), None)
     if course is None:
         raise HTTPException(status_code=404, detail="Course not found")
     return course
 
-@app.post("/api/courses", response_model=schemas.Course)
-def create_course(
-    course: schemas.CourseCreate,
-    request: Request,
-    db: Session = Depends(get_db)
-):
-    user = require_auth(request, db)
-    return crud.create_course(db=db, course=course, instructor_id=str(user.id))
+@app.post("/api/courses")
+def create_course(course: schemas.CourseCreate, request: Request):
+    user = require_auth(request)
+    new_course = course.dict()
+    new_course["id"] = len(storage.courses) + 1
+    new_course["instructor_id"] = user["id"]
+    new_course["created_at"] = datetime.now()
+    new_course["updated_at"] = datetime.now()
+    storage.courses.append(new_course)
+    return new_course
 
 # Content API routes
-@app.get("/api/content", response_model=List[schemas.Content])
+@app.get("/api/content")
 def read_content(
     skip: int = 0,
     limit: int = 100,
     type: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    category: Optional[str] = Query(None)
 ):
-    return crud.get_content(db, skip=skip, limit=limit, content_type=type,
-                           category=category)
+    content = storage.content
+    
+    # Apply filters
+    if type:
+        content = [c for c in content if c["type"] == type]
+    if category:
+        content = [c for c in content if c["category"] == category]
+    
+    return content[skip:skip+limit]
 
-@app.get("/api/content/{content_id}", response_model=schemas.Content)
-def read_content_item(content_id: int, db: Session = Depends(get_db)):
-    content = crud.get_content_item(db, content_id=content_id)
+@app.get("/api/content/{content_id}")
+def read_content_item(content_id: int):
+    content = next((c for c in storage.content if c["id"] == content_id), None)
     if content is None:
         raise HTTPException(status_code=404, detail="Content not found")
     # Increment views
-    crud.increment_content_views(db, content_id=content_id)
+    content["views"] += 1
     return content
 
-@app.post("/api/content", response_model=schemas.Content)
-def create_content(
-    content: schemas.ContentCreate,
-    request: Request,
-    db: Session = Depends(get_db)
-):
-    user = require_auth(request, db)
-    return crud.create_content(db=db, content=content, author_id=str(user.id))
+@app.post("/api/content")
+def create_content(content: schemas.ContentCreate, request: Request):
+    user = require_auth(request)
+    new_content = content.dict()
+    new_content["id"] = len(storage.content) + 1
+    new_content["author_id"] = user["id"]
+    new_content["created_at"] = datetime.now()
+    new_content["updated_at"] = datetime.now()
+    storage.content.append(new_content)
+    return new_content
 
 @app.post("/api/content/{content_id}/like")
-def like_content(content_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_auth(request, db)
-    content = crud.increment_content_likes(db, content_id=content_id)
+def like_content(content_id: int, request: Request):
+    user = require_auth(request)
+    content = next((c for c in storage.content if c["id"] == content_id), None)
     if content is None:
         raise HTTPException(status_code=404, detail="Content not found")
+    content["likes"] += 1
     return {"message": "Content liked successfully"}
 
 # Event API routes
-@app.get("/api/events", response_model=List[schemas.Event])
+@app.get("/api/events")
 def read_events(
     skip: int = 0,
     limit: int = 100,
-    type: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    type: Optional[str] = Query(None)
 ):
-    return crud.get_events(db, skip=skip, limit=limit, event_type=type)
+    events = storage.events
+    
+    # Apply filters
+    if type:
+        events = [e for e in events if e["type"] == type]
+    
+    return events[skip:skip+limit]
 
-@app.get("/api/events/{event_id}", response_model=schemas.Event)
-def read_event(event_id: int, db: Session = Depends(get_db)):
-    event = crud.get_event(db, event_id=event_id)
+@app.get("/api/events/{event_id}")
+def read_event(event_id: int):
+    event = next((e for e in storage.events if e["id"] == event_id), None)
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     return event
 
-@app.post("/api/events", response_model=schemas.Event)
-def create_event(
-    event: schemas.EventCreate,
-    request: Request,
-    db: Session = Depends(get_db)
-):
-    user = require_auth(request, db)
-    return crud.create_event(db=db, event=event, creator_id=str(user.id))
+@app.post("/api/events")
+def create_event(event: schemas.EventCreate, request: Request):
+    user = require_auth(request)
+    new_event = event.dict()
+    new_event["id"] = len(storage.events) + 1
+    new_event["creator_id"] = user["id"]
+    new_event["created_at"] = datetime.now()
+    new_event["updated_at"] = datetime.now()
+    storage.events.append(new_event)
+    return new_event
 
 # News API routes
-@app.get("/api/news", response_model=List[schemas.News])
+@app.get("/api/news")
 def read_news(
     skip: int = 0,
     limit: int = 100,
-    category: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    category: Optional[str] = Query(None)
 ):
-    return crud.get_news(db, skip=skip, limit=limit, category=category)
+    news = storage.news
+    
+    # Apply filters
+    if category:
+        news = [n for n in news if n["category"] == category]
+    
+    return news[skip:skip+limit]
 
-@app.get("/api/news/{news_id}", response_model=schemas.News)
-def read_news_item(news_id: int, db: Session = Depends(get_db)):
-    news = crud.get_news_item(db, news_id=news_id)
+@app.get("/api/news/{news_id}")
+def read_news_item(news_id: int):
+    news = next((n for n in storage.news if n["id"] == news_id), None)
     if news is None:
         raise HTTPException(status_code=404, detail="News not found")
     # Increment views
-    crud.increment_news_views(db, news_id=news_id)
+    news["views"] += 1
     return news
 
-@app.post("/api/news", response_model=schemas.News)
-def create_news(news: schemas.NewsCreate, db: Session = Depends(get_db)):
-    return crud.create_news(db=db, news=news)
+@app.post("/api/news")
+def create_news(news: schemas.NewsCreate):
+    new_news = news.dict()
+    new_news["id"] = len(storage.news) + 1
+    new_news["created_at"] = datetime.now()
+    new_news["updated_at"] = datetime.now()
+    storage.news.append(new_news)
+    return new_news
 
 if __name__ == "__main__":
     import uvicorn
