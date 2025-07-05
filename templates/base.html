@@ -45,17 +45,13 @@
                             </button>
                             <div class="dropdown-menu cyber-dark cyber-border">
                                 <a href="/dashboard" class="dropdown-item">Dashboard</a>
-                                <form method="post" action="/auth/logout" class="inline">
-                                    <button type="submit" class="dropdown-item w-full text-left">Sign Out</button>
-                                </form>
+                                <button onclick="handleLogout()" class="dropdown-item w-full text-left">Sign Out</button>
                             </div>
                         </div>
                     {% else %}
-                        <form method="post" action="/auth/login" class="inline">
-                            <button type="submit" class="cyber-green-bg text-black px-4 py-2 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200">
-                                Sign In
-                            </button>
-                        </form>
+                        <button onclick="handleLogin()" class="cyber-green-bg text-black px-4 py-2 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200">
+                            Sign In
+                        </button>
                     {% endif %}
                     <button class="btn-ghost md:hidden cyber-green">
                         <i class="fas fa-bars text-xl"></i>

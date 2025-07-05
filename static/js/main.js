@@ -158,10 +158,69 @@ async function apiRequest(url, options = {}) {
     }
 }
 
+// Authentication functions
+function handleLogin() {
+    // Show loading state
+    const button = event.target;
+    const originalText = button.textContent;
+    button.textContent = 'Signing In...';
+    button.disabled = true;
+    
+    // Perform login
+    fetch('/auth/login', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => {
+        if (response.ok) {
+            showNotification('Successfully signed in!', 'success');
+            // Redirect to dashboard or reload page
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        } else {
+            throw new Error('Login failed');
+        }
+    })
+    .catch(error => {
+        console.error('Login error:', error);
+        showNotification('Sign in failed. Please try again.', 'error');
+        button.textContent = originalText;
+        button.disabled = false;
+    });
+}
+
+function handleLogout() {
+    fetch('/auth/logout', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => {
+        if (response.ok) {
+            showNotification('Successfully signed out!', 'success');
+            setTimeout(() => {
+                window.location.href = '/';
+            }, 1000);
+        } else {
+            throw new Error('Logout failed');
+        }
+    })
+    .catch(error => {
+        console.error('Logout error:', error);
+        showNotification('Sign out failed. Please try again.', 'error');
+    });
+}
+
 // Export functions for use in other scripts
 window.CyberInfoSec = {
     showNotification,
     validateEmail,
     validateRequired,
-    apiRequest
+    apiRequest,
+    handleLogin,
+    handleLogout
 };
