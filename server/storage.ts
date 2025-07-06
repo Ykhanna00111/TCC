@@ -81,152 +81,38 @@ export class MemStorage implements IStorage {
   }
 
   private initSampleData() {
-    // Add sample user
-    const sampleUser: User = {
-      id: "demo_user",
-      email: "demo@cyberinfosec.com",
-      firstName: "Demo",
+    // Create two demo users: one regular user, one content creator
+    const regularUser: User = {
+      id: "user_demo",
+      email: "user@cyberinfosec.com",
+      firstName: "Regular",
       lastName: "User",
-      profileImageUrl: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?ixlib=rb-1.2.1&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80",
+      profileImageUrl: null,
       role: "user",
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    this.users.set(sampleUser.id, sampleUser);
+    
+    const creatorUser: User = {
+      id: "creator_demo", 
+      email: "creator@cyberinfosec.com",
+      firstName: "Content",
+      lastName: "Creator",
+      profileImageUrl: null,
+      role: "creator",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    
+    this.users.set(regularUser.id, regularUser);
+    this.users.set(creatorUser.id, creatorUser);
 
-    // Add sample jobs
-    this.jobs = [
-      {
-        id: this.idCounter++,
-        title: "Senior Cybersecurity Analyst",
-        company: "CyberDefense Corp",
-        location: "San Francisco, CA",
-        salary: "$120,000 - $150,000",
-        type: "full-time",
-        level: "senior",
-        description: "Lead cybersecurity initiatives and threat analysis for enterprise clients.",
-        requirements: "5+ years experience, CISSP certification preferred",
-        companyLogo: "https://images.unsplash.com/photo-1560472354-b33ff0c44a43?w=64&h=64&fit=crop&crop=center",
-        isActive: true,
-        creatorId: "demo_user",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: this.idCounter++,
-        title: "Penetration Tester",
-        company: "SecureNet Solutions",
-        location: "Remote",
-        salary: "$90,000 - $120,000",
-        type: "remote",
-        level: "mid",
-        description: "Conduct penetration testing and vulnerability assessments.",
-        requirements: "CEH or OSCP certification, 3+ years experience",
-        companyLogo: "https://images.unsplash.com/photo-1560472355-536de3962603?w=64&h=64&fit=crop&crop=center",
-        isActive: true,
-        creatorId: "demo_user",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-
-    // Add sample courses
-    this.courses = [
-      {
-        id: this.idCounter++,
-        title: "Ethical Hacking Fundamentals",
-        description: "Learn the basics of ethical hacking and penetration testing",
-        instructorId: "demo_user",
-        price: "0",
-        isFree: true,
-        duration: 20,
-        level: "beginner",
-        category: "penetration-testing",
-        imageUrl: "https://images.unsplash.com/photo-1563206767-5b18f218e8de?w=400&h=300&fit=crop",
-        rating: "4.8",
-        enrollmentCount: 1250,
-        isPublished: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: this.idCounter++,
-        title: "Advanced Malware Analysis",
-        description: "Deep dive into malware analysis techniques and tools",
-        instructorId: "demo_user",
-        price: "199.99",
-        isFree: false,
-        duration: 40,
-        level: "advanced",
-        category: "malware-analysis",
-        imageUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af2176?w=400&h=300&fit=crop",
-        rating: "4.9",
-        enrollmentCount: 450,
-        isPublished: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-
-    // Add sample content
-    this.content = [
-      {
-        id: this.idCounter++,
-        title: "Top 10 OWASP Vulnerabilities 2024",
-        description: "Complete guide to the latest OWASP Top 10 security vulnerabilities",
-        authorId: "demo_user",
-        type: "writeup",
-        category: "web-security",
-        content: "Detailed analysis of the OWASP Top 10 vulnerabilities...",
-        imageUrl: "https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=400&h=300&fit=crop",
-        videoUrl: null,
-        views: 2850,
-        likes: 156,
-        isPublished: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-
-    // Add sample events
-    this.events = [
-      {
-        id: this.idCounter++,
-        title: "Global CTF Championship 2024",
-        description: "Join the world's largest capture-the-flag competition",
-        type: "ctf",
-        location: "Virtual",
-        startDate: new Date('2024-12-15T10:00:00Z'),
-        endDate: new Date('2024-12-17T18:00:00Z'),
-        prizePool: "$50,000",
-        registrationUrl: "https://ctf.example.com/register",
-        imageUrl: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=400&h=300&fit=crop",
-        participantCount: 2500,
-        isActive: true,
-        creatorId: "demo_user",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-
-    // Add sample news
-    this.news = [
-      {
-        id: this.idCounter++,
-        title: "Major Data Breach Affects 50 Million Users",
-        description: "Breaking: Major tech company confirms massive security incident",
-        content: "A major technology company has confirmed a significant data breach...",
-        category: "breaking",
-        imageUrl: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=400&h=300&fit=crop",
-        author: "CyberNews Team",
-        sourceUrl: "https://example.com/news",
-        isBreaking: true,
-        views: 15420,
-        isPublished: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
+    // Initialize empty arrays - no mock content
+    this.jobs = [];
+    this.courses = [];
+    this.content = [];
+    this.events = [];
+    this.news = [];
   }
 
   // User operations (mandatory for Replit Auth)

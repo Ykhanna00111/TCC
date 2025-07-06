@@ -8,10 +8,78 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
-  // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+  // Dual login system
+  app.post('/api/auth/login/user', async (req, res) => {
     try {
-      const userId = req.user.claims.sub;
+      // Login as regular user
+      const user = await storage.getUser("user_demo");
+      if (user) {
+        (req as any).session.userId = user.id;
+        (req as any).session.userRole = user.role;
+        res.json({ success: true, user, redirectTo: '/dashboard/user' });
+      } else {
+        res.status(401).json({ message: "User not found" });
+      }
+    } catch (error) {
+      console.error("User login error:", error);
+      res.status(500).json({ message: "Login failed" });
+    }
+  });
+
+  app.post('/api/auth/login/creator', async (req, res) => {
+    try {
+      // Login as content creator
+      const user = await storage.getUser("creator_demo");
+      if (user) {
+        (req as any).session.userId = user.id;
+        (req as any).session.userRole = user.role;
+        res.json({ success: true, user, redirectTo: '/dashboard/creator' });
+      } else {
+        res.status(401).json({ message: "Creator not found" });
+      }
+    } catch (error) {
+      console.error("Creator login error:", error);
+      res.status(500).json({ message: "Login failed" });
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    try {
+      (req as any).session.destroy((err: any) => {
+        if (err) {
+          console.error("Logout error:", err);
+          res.status(500).json({ message: "Logout failed" });
+        } else {
+          res.json({ success: true });
+        }
+      });
+    } catch (error) {
+      console.error("Logout error:", error);
+      res.status(500).json({ message: "Logout failed" });
+    }
+  });
+
+  // Middleware to check if user is authenticated
+  const checkAuth = (req: any, res: any, next: any) => {
+    if (req.session && req.session.userId) {
+      next();
+    } else {
+      res.status(401).json({ message: "Unauthorized" });
+    }
+  };
+
+  // Middleware to check if user is a creator
+  const checkCreator = (req: any, res: any, next: any) => {
+    if (req.session && req.session.userId && req.session.userRole === 'creator') {
+      next();
+    } else {
+      res.status(403).json({ message: "Creator access required" });
+    }
+  };
+
+  app.get('/api/auth/user', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
       const user = await storage.getUser(userId);
       res.json(user);
     } catch (error) {
@@ -58,9 +126,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/jobs', isAuthenticated, async (req, res) => {
+  app.post('/api/jobs', checkCreator, async (req, res) => {
     try {
-      const jobData = insertJobSchema.parse(req.body);
+      const jobData = insertJobSchema.parse({
+        ...req.body,
+        creatorId: req.session.userId
+      });
       const job = await storage.createJob(jobData);
       res.status(201).json(job);
     } catch (error) {
