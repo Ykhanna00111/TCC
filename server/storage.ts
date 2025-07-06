@@ -81,38 +81,62 @@ export class MemStorage implements IStorage {
   }
 
   private initSampleData() {
-    // Create two demo users: one regular user, one content creator
-    const regularUser: User = {
-      id: "user_demo",
-      email: "user@cyberinfosec.com",
-      firstName: "Regular",
-      lastName: "User",
-      profileImageUrl: null,
-      role: "user",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    
-    const creatorUser: User = {
-      id: "creator_demo", 
-      email: "creator@cyberinfosec.com",
-      firstName: "Content",
-      lastName: "Creator",
-      profileImageUrl: null,
-      role: "creator",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    
-    this.users.set(regularUser.id, regularUser);
-    this.users.set(creatorUser.id, creatorUser);
-
-    // Initialize empty arrays - no mock content
+    // Initialize empty arrays - no users created initially
     this.jobs = [];
     this.courses = [];
     this.content = [];
     this.events = [];
     this.news = [];
+  }
+
+  // Authentication methods
+  async createAccount(email: string, password: string, firstName: string, lastName: string, role: 'user' | 'creator'): Promise<User> {
+    // Simple password hashing (in production, use bcrypt)
+    const hashedPassword = Buffer.from(password).toString('base64');
+    const userId = `${role}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    
+    const user: User = {
+      id: userId,
+      email,
+      firstName,
+      lastName,
+      profileImageUrl: null,
+      role,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    // Store user with password (extend user object temporarily for storage)
+    const userWithPassword = { ...user, password: hashedPassword };
+    this.users.set(userId, userWithPassword as any);
+    
+    return user;
+  }
+
+  async authenticateUser(email: string, password: string): Promise<User | null> {
+    // Simple password verification (in production, use bcrypt)
+    const hashedPassword = Buffer.from(password).toString('base64');
+    
+    for (const [id, userData] of this.users.entries()) {
+      const userWithPassword = userData as any;
+      if (userWithPassword.email === email && userWithPassword.password === hashedPassword) {
+        // Return user without password
+        const { password: _, ...user } = userWithPassword;
+        return user as User;
+      }
+    }
+    
+    return null;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    for (const [id, userData] of this.users.entries()) {
+      if (userData.email === email) {
+        const { password: _, ...user } = userData as any;
+        return user as User;
+      }
+    }
+    return undefined;
   }
 
   // User operations (mandatory for Replit Auth)

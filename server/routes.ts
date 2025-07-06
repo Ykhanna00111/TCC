@@ -8,37 +8,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
-  // Dual login system
-  app.post('/api/auth/login/user', async (req, res) => {
+  // Authentication routes
+  app.post('/api/auth/register', async (req, res) => {
     try {
-      // Login as regular user
-      const user = await storage.getUser("user_demo");
-      if (user) {
-        (req as any).session.userId = user.id;
-        (req as any).session.userRole = user.role;
-        res.json({ success: true, user, redirectTo: '/dashboard/user' });
-      } else {
-        res.status(401).json({ message: "User not found" });
+      const { email, password, firstName, lastName, role } = req.body;
+      
+      if (!email || !password || !firstName || !lastName || !role) {
+        return res.status(400).json({ message: "All fields are required" });
       }
+
+      if (role !== 'user' && role !== 'creator') {
+        return res.status(400).json({ message: "Invalid role" });
+      }
+
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ message: "User already exists" });
+      }
+
+      const user = await storage.createAccount(email, password, firstName, lastName, role);
+      
+      // Auto login after registration
+      (req as any).session.userId = user.id;
+      (req as any).session.userRole = user.role;
+      
+      const redirectTo = role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
+      res.status(201).json({ success: true, user, redirectTo });
     } catch (error) {
-      console.error("User login error:", error);
-      res.status(500).json({ message: "Login failed" });
+      console.error("Registration error:", error);
+      res.status(500).json({ message: "Registration failed" });
     }
   });
 
-  app.post('/api/auth/login/creator', async (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     try {
-      // Login as content creator
-      const user = await storage.getUser("creator_demo");
-      if (user) {
-        (req as any).session.userId = user.id;
-        (req as any).session.userRole = user.role;
-        res.json({ success: true, user, redirectTo: '/dashboard/creator' });
-      } else {
-        res.status(401).json({ message: "Creator not found" });
+      const { email, password } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ message: "Email and password are required" });
       }
+
+      const user = await storage.authenticateUser(email, password);
+      if (!user) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+
+      (req as any).session.userId = user.id;
+      (req as any).session.userRole = user.role;
+      
+      const redirectTo = user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
+      res.json({ success: true, user, redirectTo });
     } catch (error) {
-      console.error("Creator login error:", error);
+      console.error("Login error:", error);
       res.status(500).json({ message: "Login failed" });
     }
   });

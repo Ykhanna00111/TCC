@@ -20,37 +20,20 @@ export default function Hero() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <Button 
-                onClick={async () => {
-                  try {
-                    const response = await fetch('/api/auth/login/user', { method: 'POST' });
-                    if (response.ok) {
-                      const data = await response.json();
-                      window.location.href = data.redirectTo;
-                    }
-                  } catch (error) {
-                    console.error('Login failed:', error);
-                  }
-                }}
+                onClick={() => window.location.href = '/login'}
                 className="cyber-green-bg text-black px-8 py-4 rounded-lg font-semibold text-lg hover:bg-opacity-80 transition-all duration-200 pulse-green"
               >
-                Login as User
+                Get Started
               </Button>
               <Button 
-                onClick={async () => {
-                  try {
-                    const response = await fetch('/api/auth/login/creator', { method: 'POST' });
-                    if (response.ok) {
-                      const data = await response.json();
-                      window.location.href = data.redirectTo;
-                    }
-                  } catch (error) {
-                    console.error('Creator login failed:', error);
-                  }
+                onClick={() => {
+                  const element = document.getElementById('platform-overview');
+                  element?.scrollIntoView({ behavior: 'smooth' });
                 }}
                 variant="outline"
                 className="border-green-400 text-green-400 px-8 py-4 rounded-lg font-semibold text-lg hover:bg-green-400 hover:text-black transition-all duration-200"
               >
-                Login as Creator
+                Explore Platform
               </Button>
             </div>
           </div>
