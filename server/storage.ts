@@ -81,12 +81,194 @@ export class MemStorage implements IStorage {
   }
 
   private initSampleData() {
-    // Initialize empty arrays - no users created initially
-    this.jobs = [];
-    this.courses = [];
-    this.content = [];
-    this.events = [];
-    this.news = [];
+    // Initialize with sample data for demonstration
+    this.jobs = [
+      {
+        id: 1,
+        title: "Senior Cybersecurity Analyst",
+        company: "CyberTech Solutions",
+        location: "San Francisco, CA",
+        salary: "$95,000 - $125,000",
+        type: "full-time",
+        level: "senior",
+        description: "Join our SOC team to monitor, analyze, and respond to security incidents. You'll work with cutting-edge security tools and technologies to protect our clients' digital assets.",
+        requirements: "Bachelor's degree in Computer Science or related field, 5+ years of cybersecurity experience, CISSP or similar certification preferred, experience with SIEM tools, incident response, and threat hunting.",
+        companyLogo: null,
+        isActive: true,
+        createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+      },
+      {
+        id: 2,
+        title: "Penetration Tester",
+        company: "SecureNet Consulting",
+        location: "Remote",
+        salary: "$80,000 - $110,000",
+        type: "full-time",
+        level: "mid",
+        description: "Conduct penetration testing and vulnerability assessments for enterprise clients. Develop comprehensive security reports and work with clients to remediate findings.",
+        requirements: "3+ years of penetration testing experience, CEH or OSCP certification, experience with web application testing, network security, and security tools like Metasploit, Burp Suite, and Nessus.",
+        companyLogo: null,
+        isActive: true,
+        createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000)
+      },
+      {
+        id: 3,
+        title: "Junior Security Engineer",
+        company: "TechStart Inc",
+        location: "New York, NY",
+        salary: "$65,000 - $85,000",
+        type: "full-time",
+        level: "entry",
+        description: "Entry-level position for new graduates passionate about cybersecurity. You'll learn on the job while supporting our security team with monitoring, analysis, and basic incident response.",
+        requirements: "Bachelor's degree in Cybersecurity, Computer Science, or related field, Security+ certification preferred, basic knowledge of networking and security concepts, eager to learn and grow.",
+        companyLogo: null,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }
+    ];
+
+    this.courses = [
+      {
+        id: 1,
+        title: "Introduction to Ethical Hacking",
+        description: "Learn the fundamentals of ethical hacking and penetration testing. This comprehensive course covers reconnaissance, vulnerability assessment, and exploitation techniques.",
+        instructorId: "instructor_1",
+        price: "49.99",
+        isFree: false,
+        duration: 20,
+        level: "beginner",
+        category: "Penetration Testing",
+        imageUrl: null,
+        rating: "4.8",
+        enrollmentCount: 1250,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000)
+      },
+      {
+        id: 2,
+        title: "Network Security Fundamentals",
+        description: "Master the basics of network security, including firewalls, VPNs, intrusion detection systems, and network monitoring. Perfect for beginners in cybersecurity.",
+        instructorId: "instructor_2",
+        price: "0.00",
+        isFree: true,
+        duration: 15,
+        level: "beginner",
+        category: "Network Security",
+        imageUrl: null,
+        rating: "4.6",
+        enrollmentCount: 2100,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
+      }
+    ];
+
+    this.content = [
+      {
+        id: 1,
+        title: "Complete Guide to SQL Injection Prevention",
+        description: "Learn how to identify, exploit, and prevent SQL injection vulnerabilities in web applications. Includes practical examples and best practices.",
+        authorId: "author_1",
+        type: "tutorial",
+        category: "Web Security",
+        content: "This comprehensive guide covers everything you need to know about SQL injection attacks and how to prevent them...",
+        imageUrl: null,
+        videoUrl: null,
+        views: 1450,
+        likes: 98,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
+      },
+      {
+        id: 2,
+        title: "Building a Home Lab for Cybersecurity Practice",
+        description: "Step-by-step guide to setting up your own cybersecurity lab for learning and practice. Includes virtualization, network setup, and tool installation.",
+        authorId: "author_2",
+        type: "writeup",
+        category: "Education",
+        content: "Setting up a home lab is essential for any cybersecurity professional. Here's how to do it right...",
+        imageUrl: null,
+        videoUrl: null,
+        views: 890,
+        likes: 67,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000)
+      }
+    ];
+
+    this.events = [
+      {
+        id: 1,
+        title: "CyberDefense CTF 2024",
+        description: "Join thousands of cybersecurity enthusiasts in this exciting capture-the-flag competition. Categories include web security, cryptography, forensics, and more.",
+        type: "ctf",
+        location: "Online",
+        startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        endDate: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000),
+        prizePool: "$25,000",
+        registrationUrl: "https://ctf.example.com",
+        imageUrl: null,
+        participantCount: 1200,
+        isActive: true,
+        createdAt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 15 * 24 * 60 * 60 * 1000)
+      },
+      {
+        id: 2,
+        title: "Global Cybersecurity Conference 2024",
+        description: "Three-day conference featuring keynotes from industry leaders, hands-on workshops, and networking opportunities. Topics include AI in cybersecurity, cloud security, and incident response.",
+        type: "conference",
+        location: "Las Vegas, NV",
+        startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        endDate: new Date(Date.now() + 32 * 24 * 60 * 60 * 1000),
+        prizePool: null,
+        registrationUrl: "https://conference.example.com",
+        imageUrl: null,
+        participantCount: 850,
+        isActive: true,
+        createdAt: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000)
+      }
+    ];
+
+    this.news = [
+      {
+        id: 1,
+        title: "Major Security Vulnerability Discovered in Popular Enterprise Software",
+        description: "A critical remote code execution vulnerability has been found in widely-used enterprise software, affecting millions of organizations worldwide.",
+        content: "Security researchers have discovered a critical vulnerability that could allow attackers to execute arbitrary code remotely...",
+        category: "breaking",
+        imageUrl: null,
+        author: "CyberNews Team",
+        sourceUrl: "https://example.com/news/1",
+        isBreaking: true,
+        views: 5420,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000)
+      },
+      {
+        id: 2,
+        title: "New Cybersecurity Regulations Announced by Federal Government",
+        description: "Government announces new cybersecurity requirements for critical infrastructure organizations, with compliance deadline set for next year.",
+        content: "The federal government has announced comprehensive new cybersecurity regulations that will impact thousands of organizations...",
+        category: "policy",
+        imageUrl: null,
+        author: "Policy Update Team",
+        sourceUrl: "https://example.com/news/2",
+        isBreaking: false,
+        views: 2180,
+        isPublished: true,
+        createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 6 * 60 * 60 * 1000)
+      }
+    ];
   }
 
   // Authentication methods
@@ -438,6 +620,9 @@ export class MemStorage implements IStorage {
 export class DatabaseStorage implements IStorage {
   // User operations (mandatory for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
