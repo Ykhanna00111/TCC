@@ -2,8 +2,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Briefcase, Calendar, FileText, LogOut, Plus, User } from "lucide-react";
+import { BookOpen, Briefcase, Calendar, FileText, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import Header from "@/components/Header";
 
 export default function CreatorDashboard() {
   const { user, isLoading } = useAuth();
@@ -29,16 +30,7 @@ export default function CreatorDashboard() {
     enabled: !isLoading,
   });
 
-  const handleLogout = async () => {
-    try {
-      const response = await fetch('/api/auth/logout', { method: 'POST' });
-      if (response.ok) {
-        window.location.href = '/';
-      }
-    } catch (error) {
-      console.error('Logout failed:', error);
-    }
-  };
+
 
   if (isLoading) {
     return (
@@ -52,37 +44,8 @@ export default function CreatorDashboard() {
   }
 
   return (
-    <div className="min-h-screen cyber-dark cyber-text">
-      {/* Header */}
-      <header className="cyber-secondary border-b cyber-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
-              <h1 className="text-xl font-bold cyber-green">Creator Dashboard</h1>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2">
-                <User className="w-5 h-5 cyber-green" />
-                <span className="cyber-muted">
-                  {user?.firstName} {user?.lastName}
-                </span>
-                <span className="px-2 py-1 text-xs bg-green-400 text-black rounded-full">
-                  Creator
-                </span>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleLogout}
-                className="border-red-400 text-red-400 hover:bg-red-400 hover:text-black"
-              >
-                <LogOut className="w-4 h-4 mr-2" />
-                Logout
-              </Button>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-gray-900 text-gray-100">
+      <Header />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -93,7 +56,7 @@ export default function CreatorDashboard() {
               <Briefcase className="h-4 w-4 cyber-green" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold cyber-text">{jobs.length}</div>
+              <div className="text-2xl font-bold text-white">{(jobs as any[]).length}</div>
             </CardContent>
           </Card>
 
@@ -103,7 +66,7 @@ export default function CreatorDashboard() {
               <BookOpen className="h-4 w-4 cyber-green" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold cyber-text">{courses.length}</div>
+              <div className="text-2xl font-bold text-white">{(courses as any[]).length}</div>
             </CardContent>
           </Card>
 
@@ -113,7 +76,7 @@ export default function CreatorDashboard() {
               <Calendar className="h-4 w-4 cyber-green" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold cyber-text">{events.length}</div>
+              <div className="text-2xl font-bold text-white">{(events as any[]).length}</div>
             </CardContent>
           </Card>
 
@@ -123,7 +86,7 @@ export default function CreatorDashboard() {
               <FileText className="h-4 w-4 cyber-green" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold cyber-text">{content.length}</div>
+              <div className="text-2xl font-bold text-white">{(content as any[]).length}</div>
             </CardContent>
           </Card>
         </div>

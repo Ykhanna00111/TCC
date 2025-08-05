@@ -14,6 +14,7 @@ import { insertJobSchema } from "@shared/schema";
 import { useLocation } from "wouter";
 import { ArrowLeft, Briefcase } from "lucide-react";
 import { Link } from "wouter";
+import Header from "@/components/Header";
 
 export default function CreateJob() {
   const [, setLocation] = useLocation();
@@ -60,7 +61,8 @@ export default function CreateJob() {
   };
 
   return (
-    <div className="min-h-screen cyber-dark cyber-text">
+    <div className="min-h-screen bg-gray-900 text-gray-100">
+      <Header />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="flex items-center mb-8">

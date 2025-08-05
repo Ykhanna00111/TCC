@@ -11,13 +11,11 @@ import {
   Newspaper,
   Users,
   TrendingUp,
-  LogOut,
   Plus
 } from "lucide-react";
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
-import { queryClient } from "@/lib/queryClient";
-import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
+import Header from "@/components/Header";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -28,93 +26,11 @@ export default function Dashboard() {
   const { data: events = [] } = useQuery({ queryKey: ["/api/events"] });
   const { data: news = [] } = useQuery({ queryKey: ["/api/news"] });
 
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-      queryClient.clear();
-      window.location.reload();
-    } catch (error) {
-      console.error('Logout error:', error);
-    }
-  };
-
-  const isCreator = user?.role === 'creator';
+  const isCreator = (user as any)?.role === 'creator';
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100">
-      <style>{`
-        .logo-container-small {
-          perspective: 1000px;
-        }
-        
-        .logo-flip-small {
-          animation: logoFlipSmall 6s linear infinite;
-          transform-style: preserve-3d;
-          position: relative;
-        }
-        
-        .logo-front-small, .logo-back-small {
-          position: absolute;
-          top: 0;
-          left: 0;
-          backface-visibility: hidden;
-        }
-        
-        .logo-back-small {
-          transform: rotateY(180deg);
-        }
-        
-        @keyframes logoFlipSmall {
-          0% {
-            transform: rotateY(0deg);
-          }
-          100% {
-            transform: rotateY(360deg);
-          }
-        }
-      `}</style>
-      {/* Header */}
-      <header className="bg-gray-800 border-b border-gray-700">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-3">
-              <div className="logo-container-small">
-                <div className="logo-flip-small w-10 h-10">
-                  <img 
-                    src={logoPath} 
-                    alt="CyberInfoSec Logo" 
-                    className="logo-front-small w-10 h-10 object-contain"
-                  />
-                  <img 
-                    src={logoPath} 
-                    alt="CyberInfoSec Logo" 
-                    className="logo-back-small w-10 h-10 object-contain"
-                  />
-                </div>
-              </div>
-              <span className="text-xl font-bold text-white">CyberInfoSec</span>
-            </div>
-            
-            <div className="flex items-center space-x-4">
-              <span className="text-gray-300">
-                Welcome, {user?.firstName || user?.email}
-              </span>
-              <Badge variant={isCreator ? "default" : "secondary"}>
-                {isCreator ? "Creator" : "User"}
-              </Badge>
-              <Button
-                onClick={handleLogout}
-                variant="ghost"
-                size="sm"
-                className="text-gray-300 hover:text-white"
-              >
-                <LogOut className="w-4 h-4 mr-2" />
-                Logout
-              </Button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <Header />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Welcome Section */}
@@ -133,7 +49,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <Briefcase className="text-blue-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{jobs.length}</p>
+                <p className="text-2xl font-bold text-white">{(jobs as any[]).length}</p>
                 <p className="text-gray-400 text-sm">Open Jobs</p>
               </div>
             </CardContent>
@@ -143,7 +59,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <GraduationCap className="text-green-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{courses.length}</p>
+                <p className="text-2xl font-bold text-white">{(courses as any[]).length}</p>
                 <p className="text-gray-400 text-sm">Courses</p>
               </div>
             </CardContent>
@@ -153,7 +69,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <FileText className="text-purple-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{content.length}</p>
+                <p className="text-2xl font-bold text-white">{(content as any[]).length}</p>
                 <p className="text-gray-400 text-sm">Articles</p>
               </div>
             </CardContent>
@@ -163,7 +79,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <Calendar className="text-orange-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{events.length}</p>
+                <p className="text-2xl font-bold text-white">{(events as any[]).length}</p>
                 <p className="text-gray-400 text-sm">Events</p>
               </div>
             </CardContent>
@@ -173,7 +89,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <Newspaper className="text-red-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{news.length}</p>
+                <p className="text-2xl font-bold text-white">{(news as any[]).length}</p>
                 <p className="text-gray-400 text-sm">News</p>
               </div>
             </CardContent>
