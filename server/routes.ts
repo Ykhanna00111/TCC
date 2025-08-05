@@ -1,12 +1,21 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import session from "express-session";
 import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Auth middleware
-  await setupAuth(app);
+  // Simple session management for development
+  app.use(session({
+    secret: process.env.SESSION_SECRET || 'cybersec-dev-secret-key',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: false, // Set to true in production with HTTPS
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
+  }));
 
   // Authentication routes
   app.post('/api/auth/register', async (req, res) => {
@@ -193,11 +202,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/courses', isAuthenticated, async (req: any, res) => {
+  app.post('/api/courses', checkCreator, async (req: any, res) => {
     try {
       const courseData = insertCourseSchema.parse({
         ...req.body,
-        instructorId: req.user.claims.sub
+        instructorId: req.session.userId
       });
       const course = await storage.createCourse(courseData);
       res.status(201).json(course);
@@ -241,11 +250,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/content', isAuthenticated, async (req: any, res) => {
+  app.post('/api/content', checkCreator, async (req: any, res) => {
     try {
       const contentData = insertContentSchema.parse({
         ...req.body,
-        authorId: req.user.claims.sub
+        authorId: req.session.userId
       });
       const content = await storage.createContent(contentData);
       res.status(201).json(content);
@@ -255,7 +264,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/content/:id/like', isAuthenticated, async (req, res) => {
+  app.post('/api/content/:id/like', checkAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.incrementContentLikes(id);
@@ -295,7 +304,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/events', isAuthenticated, async (req, res) => {
+  app.post('/api/events', checkCreator, async (req, res) => {
     try {
       const eventData = insertEventSchema.parse(req.body);
       const event = await storage.createEvent(eventData);
@@ -339,7 +348,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/news', isAuthenticated, async (req, res) => {
+  app.post('/api/news', checkCreator, async (req, res) => {
     try {
       const newsData = insertNewsSchema.parse(req.body);
       const news = await storage.createNews(newsData);
