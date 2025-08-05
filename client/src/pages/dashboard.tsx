@@ -17,7 +17,7 @@ import {
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { queryClient } from "@/lib/queryClient";
-import logoPath from "@assets/Elegant Cybersecurity Logo with Metallic Silver Accents_1754388906077.png";
+import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -57,13 +57,13 @@ export default function Dashboard() {
             transform: rotateY(0deg);
           }
           20% {
-            transform: rotateY(180deg);
+            transform: rotateY(90deg);
           }
           40% {
             transform: rotateY(180deg) scaleX(-1);
           }
           60% {
-            transform: rotateY(360deg) scaleX(-1);
+            transform: rotateY(270deg) scaleX(-1);
           }
           80% {
             transform: rotateY(360deg);
@@ -82,7 +82,7 @@ export default function Dashboard() {
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-flip-small w-8 h-8 object-contain"
+                  className="logo-flip-small w-10 h-10 object-contain"
                 />
               </div>
               <span className="text-xl font-bold text-white">CyberInfoSec</span>

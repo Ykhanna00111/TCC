@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Shield, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
-import logoPath from "@assets/Elegant Cybersecurity Logo with Metallic Silver Accents_1754388906077.png";
+import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 
 export default function CleanLogin() {
   const [isLogin, setIsLogin] = useState(true);
@@ -88,13 +88,13 @@ export default function CleanLogin() {
             transform: rotateY(0deg);
           }
           25% {
-            transform: rotateY(180deg);
+            transform: rotateY(90deg);
           }
           50% {
             transform: rotateY(180deg) scaleX(-1);
           }
           75% {
-            transform: rotateY(360deg) scaleX(-1);
+            transform: rotateY(270deg) scaleX(-1);
           }
           100% {
             transform: rotateY(360deg);
@@ -104,15 +104,14 @@ export default function CleanLogin() {
       <div className="w-full max-w-md space-y-8">
         {/* Company Header */}
         <div className="text-center space-y-6">
-          <div className="flex items-center justify-center space-x-4">
+          <div className="flex items-center justify-center">
             <div className="logo-container">
               <img 
                 src={logoPath} 
                 alt="CyberInfoSec Logo" 
-                className="logo-flip w-16 h-16 object-contain"
+                className="logo-flip w-32 h-32 object-contain"
               />
             </div>
-            <span className="text-3xl font-bold text-white">CyberInfoSec</span>
           </div>
           <p className="text-gray-400 text-lg">
             Cybersecurity Community Platform
