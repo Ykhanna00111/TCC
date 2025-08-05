@@ -339,7 +339,7 @@ export default function CleanLogin() {
             </div>
           </div>
           <div className="cyber-tagline">
-            <h2 className="text-lg sm:text-xl md:text-2xl font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent whitespace-nowrap">
+            <h2 className="text-sm sm:text-base md:text-lg font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent whitespace-nowrap">
               CYBERSECURITY COMMUNITY PLATFORM
             </h2>
           </div>
