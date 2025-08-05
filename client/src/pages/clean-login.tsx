@@ -72,7 +72,7 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 py-8 relative overflow-hidden">
       <style>{`
         /* Advanced cybersecurity background */
         body {
@@ -204,7 +204,7 @@ export default function CleanLogin() {
         /* Cyber tagline styling */
         .cyber-tagline {
           text-align: center;
-          margin-top: 1rem;
+          margin-top: 0.5rem;
         }
         
         .cyber-tagline h2 {
@@ -319,21 +319,21 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-8 relative z-10 mx-8">
+      <div className="w-full max-w-md space-y-6 relative z-10 mx-8">
         {/* Company Header */}
-        <div className="text-center space-y-6">
+        <div className="text-center space-y-4">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-48 h-48">
+              <div className="logo-flip w-32 h-32">
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-front w-48 h-48 object-contain"
+                  className="logo-front w-32 h-32 object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-back w-48 h-48 object-contain"
+                  className="logo-back w-32 h-32 object-contain"
                 />
               </div>
             </div>
