@@ -212,10 +212,7 @@ export default function CleanLogin() {
           animation: glow-pulse 3s ease-in-out infinite;
         }
         
-        .cyber-tagline p {
-          text-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
-          animation: glow-pulse-blue 3s ease-in-out infinite;
-        }
+
         
         @keyframes glow-pulse {
           0%, 100% {
@@ -226,14 +223,7 @@ export default function CleanLogin() {
           }
         }
         
-        @keyframes glow-pulse-blue {
-          0%, 100% {
-            text-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
-          }
-          50% {
-            text-shadow: 0 0 25px rgba(0, 255, 255, 0.7), 0 0 35px rgba(34, 197, 94, 0.3);
-          }
-        }
+
         
         /* Enhanced form styling */
         .cyber-form {
@@ -349,12 +339,9 @@ export default function CleanLogin() {
             </div>
           </div>
           <div className="cyber-tagline">
-            <h2 className="text-2xl font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent mb-2">
-              CYBERSECURITY
+            <h2 className="text-2xl font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent">
+              CYBERSECURITY COMMUNITY PLATFORM
             </h2>
-            <p className="text-xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-cyan-300 bg-clip-text text-transparent tracking-widest">
-              COMMUNITY PLATFORM
-            </p>
           </div>
         </div>
 
