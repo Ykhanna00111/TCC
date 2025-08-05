@@ -17,6 +17,7 @@ import {
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { queryClient } from "@/lib/queryClient";
+import logoPath from "@assets/Elegant Cybersecurity Logo with Metallic Silver Accents_1754388906077.png";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -41,12 +42,49 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100">
+      <style>{`
+        .logo-container-small {
+          perspective: 1000px;
+        }
+        
+        .logo-flip-small {
+          animation: logoFlipSmall 6s ease-in-out infinite;
+          transform-style: preserve-3d;
+        }
+        
+        @keyframes logoFlipSmall {
+          0% {
+            transform: rotateY(0deg);
+          }
+          20% {
+            transform: rotateY(180deg);
+          }
+          40% {
+            transform: rotateY(180deg) scaleX(-1);
+          }
+          60% {
+            transform: rotateY(360deg) scaleX(-1);
+          }
+          80% {
+            transform: rotateY(360deg);
+          }
+          100% {
+            transform: rotateY(360deg);
+          }
+        }
+      `}</style>
       {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-3">
-              <Shield className="text-green-400 w-8 h-8" />
+              <div className="logo-container-small">
+                <img 
+                  src={logoPath} 
+                  alt="CyberInfoSec Logo" 
+                  className="logo-flip-small w-8 h-8 object-contain"
+                />
+              </div>
               <span className="text-xl font-bold text-white">CyberInfoSec</span>
             </div>
             

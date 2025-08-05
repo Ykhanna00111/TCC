@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Shield, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
+import logoPath from "@assets/Elegant Cybersecurity Logo with Metallic Silver Accents_1754388906077.png";
 
 export default function CleanLogin() {
   const [isLogin, setIsLogin] = useState(true);
@@ -72,11 +73,45 @@ export default function CleanLogin() {
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center px-4">
+      <style>{`
+        .logo-container {
+          perspective: 1000px;
+        }
+        
+        .logo-flip {
+          animation: logoFlip 4s ease-in-out infinite;
+          transform-style: preserve-3d;
+        }
+        
+        @keyframes logoFlip {
+          0% {
+            transform: rotateY(0deg);
+          }
+          25% {
+            transform: rotateY(180deg);
+          }
+          50% {
+            transform: rotateY(180deg) scaleX(-1);
+          }
+          75% {
+            transform: rotateY(360deg) scaleX(-1);
+          }
+          100% {
+            transform: rotateY(360deg);
+          }
+        }
+      `}</style>
       <div className="w-full max-w-md space-y-8">
         {/* Company Header */}
         <div className="text-center space-y-6">
-          <div className="flex items-center justify-center space-x-3">
-            <Shield className="text-green-400 w-10 h-10" />
+          <div className="flex items-center justify-center space-x-4">
+            <div className="logo-container">
+              <img 
+                src={logoPath} 
+                alt="CyberInfoSec Logo" 
+                className="logo-flip w-16 h-16 object-contain"
+              />
+            </div>
             <span className="text-3xl font-bold text-white">CyberInfoSec</span>
           </div>
           <p className="text-gray-400 text-lg">
