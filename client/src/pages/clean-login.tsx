@@ -148,76 +148,21 @@ export default function CleanLogin() {
           animation: scanner-sweep 6s ease-in-out infinite;
         }
         
-        .hexagon-pattern {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          background-image: 
-            radial-gradient(circle at 50% 50%, rgba(0, 255, 65, 0.1) 2px, transparent 2px);
-          background-size: 60px 60px;
-          animation: hexagon-drift 20s linear infinite;
-          opacity: 0.3;
-        }
-        
-        .cyber-glitch {
-          position: absolute;
-          top: 20%;
-          right: 10%;
-          width: 300px;
-          height: 200px;
-          background: linear-gradient(45deg, rgba(0, 255, 65, 0.1), rgba(0, 255, 255, 0.1));
-          filter: blur(1px);
-          animation: glitch-effect 3s ease-in-out infinite;
-          border-radius: 10px;
-        }
-        
-        .energy-orb {
-          position: absolute;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(0, 255, 65, 0.8) 0%, rgba(0, 255, 65, 0.4) 30%, rgba(0, 255, 255, 0.2) 60%, transparent 100%);
-          animation: energy-pulse 4s ease-in-out infinite;
-          filter: blur(2px);
-        }
-        
-        .energy-orb-1 {
-          width: 120px;
-          height: 120px;
-          top: 15%;
-          left: 10%;
-          animation-delay: 0s;
-        }
-        
-        .energy-orb-2 {
-          width: 80px;
-          height: 80px;
-          bottom: 25%;
-          right: 20%;
-          animation-delay: 2s;
-        }
-        
-        .energy-orb-3 {
-          width: 60px;
-          height: 60px;
-          top: 60%;
-          left: 80%;
-          animation-delay: 1s;
-        }
+
         
         @keyframes matrix-fall {
           0% {
-            transform: translateY(-100vh);
+            transform: translateY(-120vh);
             opacity: 0;
           }
-          10% {
+          5% {
             opacity: 1;
           }
-          90% {
+          95% {
             opacity: 1;
           }
           100% {
-            transform: translateY(100vh);
+            transform: translateY(120vh);
             opacity: 0;
           }
         }
@@ -250,50 +195,7 @@ export default function CleanLogin() {
           }
         }
         
-        @keyframes hexagon-drift {
-          0% {
-            transform: translateX(0) translateY(0);
-          }
-          100% {
-            transform: translateX(-60px) translateY(-60px);
-          }
-        }
-        
-        @keyframes glitch-effect {
-          0%, 100% {
-            transform: translateX(0) skew(0deg);
-            opacity: 0.7;
-          }
-          20% {
-            transform: translateX(-5px) skew(2deg);
-            opacity: 0.9;
-          }
-          40% {
-            transform: translateX(5px) skew(-1deg);
-            opacity: 0.6;
-          }
-          60% {
-            transform: translateX(-2px) skew(1deg);
-            opacity: 0.8;
-          }
-          80% {
-            transform: translateX(3px) skew(-0.5deg);
-            opacity: 0.7;
-          }
-        }
-        
-        @keyframes energy-pulse {
-          0%, 100% {
-            transform: scale(1);
-            opacity: 0.6;
-            filter: blur(2px);
-          }
-          50% {
-            transform: scale(1.3);
-            opacity: 0.9;
-            filter: blur(1px);
-          }
-        }
+
         
         /* Enhanced form styling */
         .cyber-form {
@@ -383,32 +285,23 @@ export default function CleanLogin() {
       {/* Scanning Line */}
       <div className="scanner-line"></div>
       
-      {/* Hexagon Pattern */}
-      <div className="hexagon-pattern"></div>
-      
-      {/* Glitch Effect */}
-      <div className="cyber-glitch"></div>
-      
-      {/* Energy Orbs */}
-      <div className="energy-orb energy-orb-1"></div>
-      <div className="energy-orb energy-orb-2"></div>
-      <div className="energy-orb energy-orb-3"></div>
+
       
       <div className="w-full max-w-md space-y-8 relative z-10">
         {/* Company Header */}
         <div className="text-center space-y-6">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-32 h-32">
+              <div className="logo-flip w-40 h-40">
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-front w-32 h-32 object-contain"
+                  className="logo-front w-40 h-40 object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-back w-32 h-32 object-contain"
+                  className="logo-back w-40 h-40 object-contain"
                 />
               </div>
             </div>
