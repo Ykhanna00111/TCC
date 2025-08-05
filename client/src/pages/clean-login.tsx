@@ -212,12 +212,26 @@ export default function CleanLogin() {
           animation: glow-pulse 3s ease-in-out infinite;
         }
         
+        .cyber-tagline p {
+          text-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+          animation: glow-pulse-blue 3s ease-in-out infinite;
+        }
+        
         @keyframes glow-pulse {
           0%, 100% {
             text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
           }
           50% {
             text-shadow: 0 0 30px rgba(34, 197, 94, 0.8), 0 0 40px rgba(0, 255, 255, 0.3);
+          }
+        }
+        
+        @keyframes glow-pulse-blue {
+          0%, 100% {
+            text-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+          }
+          50% {
+            text-shadow: 0 0 25px rgba(0, 255, 255, 0.7), 0 0 35px rgba(34, 197, 94, 0.3);
           }
         }
         
@@ -315,7 +329,7 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-8 relative z-10">
+      <div className="w-full max-w-md space-y-8 relative z-10 mx-8">
         {/* Company Header */}
         <div className="text-center space-y-6">
           <div className="flex items-center justify-center">
@@ -338,8 +352,8 @@ export default function CleanLogin() {
             <h2 className="text-2xl font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent mb-2">
               CYBERSECURITY
             </h2>
-            <p className="text-lg text-gray-300 font-medium tracking-wide">
-              Community Platform
+            <p className="text-xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-cyan-300 bg-clip-text text-transparent tracking-widest">
+              COMMUNITY PLATFORM
             </p>
           </div>
         </div>
