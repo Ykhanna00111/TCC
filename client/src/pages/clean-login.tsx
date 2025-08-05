@@ -85,11 +85,7 @@ export default function CleanLogin() {
           left: 0;
           width: 100%;
           height: 100%;
-          background: 
-            radial-gradient(circle at 20% 50%, rgba(0, 20, 0, 0.2) 0%, transparent 60%),
-            radial-gradient(circle at 80% 20%, rgba(0, 10, 0, 0.1) 0%, transparent 60%),
-            radial-gradient(circle at 40% 80%, rgba(0, 15, 0, 0.15) 0%, transparent 60%),
-            linear-gradient(135deg, #000000 0%, #0a0a0a 25%, #050505 50%, #000000 75%, #000000 100%);
+          background: #000000;
         }
         
         .matrix-rain {
