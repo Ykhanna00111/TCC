@@ -204,7 +204,7 @@ export default function CleanLogin() {
         /* Cyber tagline styling */
         .cyber-tagline {
           text-align: center;
-          margin-top: 0.5rem;
+          margin-top: 0.25rem;
         }
         
         .cyber-tagline h2 {
@@ -321,19 +321,19 @@ export default function CleanLogin() {
       
       <div className="w-full max-w-md space-y-6 relative z-10 mx-8">
         {/* Company Header */}
-        <div className="text-center space-y-4">
+        <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-32 h-32">
+              <div className="logo-flip w-40 h-40">
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-front w-32 h-32 object-contain"
+                  className="logo-front w-40 h-40 object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-back w-32 h-32 object-contain"
+                  className="logo-back w-40 h-40 object-contain"
                 />
               </div>
             </div>
