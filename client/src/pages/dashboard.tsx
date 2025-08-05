@@ -48,22 +48,22 @@ export default function Dashboard() {
         }
         
         .logo-flip-small {
-          animation: logoFlipSmall 6s ease-in-out infinite;
+          animation: logoFlipSmall 6s linear infinite;
           transform-style: preserve-3d;
         }
         
         @keyframes logoFlipSmall {
           0% {
-            transform: rotateY(0deg);
+            transform: rotateY(0deg) scaleX(1);
           }
-          25% {
-            transform: rotateY(90deg);
+          49% {
+            transform: rotateY(179deg) scaleX(1);
           }
           50% {
             transform: rotateY(180deg) scaleX(-1);
           }
-          75% {
-            transform: rotateY(270deg) scaleX(-1);
+          99% {
+            transform: rotateY(359deg) scaleX(-1);
           }
           100% {
             transform: rotateY(360deg) scaleX(1);
