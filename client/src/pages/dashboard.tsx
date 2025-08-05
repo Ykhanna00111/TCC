@@ -56,15 +56,6 @@ export default function Dashboard() {
           0% {
             transform: rotateY(0deg);
           }
-          25% {
-            transform: rotateY(90deg);
-          }
-          50% {
-            transform: rotateY(180deg) scaleX(-1) scaleY(-1);
-          }
-          75% {
-            transform: rotateY(270deg) scaleX(-1) scaleY(-1);
-          }
           100% {
             transform: rotateY(360deg);
           }
