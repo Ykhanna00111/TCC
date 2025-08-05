@@ -81,6 +81,18 @@ export default function CleanLogin() {
         .logo-flip {
           animation: logoFlip 4s linear infinite;
           transform-style: preserve-3d;
+          position: relative;
+        }
+        
+        .logo-front, .logo-back {
+          position: absolute;
+          top: 0;
+          left: 0;
+          backface-visibility: hidden;
+        }
+        
+        .logo-back {
+          transform: rotateY(180deg);
         }
         
         @keyframes logoFlip {
@@ -97,11 +109,18 @@ export default function CleanLogin() {
         <div className="text-center space-y-6">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <img 
-                src={logoPath} 
-                alt="CyberInfoSec Logo" 
-                className="logo-flip w-32 h-32 object-contain"
-              />
+              <div className="logo-flip w-32 h-32">
+                <img 
+                  src={logoPath} 
+                  alt="CyberInfoSec Logo" 
+                  className="logo-front w-32 h-32 object-contain"
+                />
+                <img 
+                  src={logoPath} 
+                  alt="CyberInfoSec Logo" 
+                  className="logo-back w-32 h-32 object-contain"
+                />
+              </div>
             </div>
           </div>
           <p className="text-gray-400 text-lg">

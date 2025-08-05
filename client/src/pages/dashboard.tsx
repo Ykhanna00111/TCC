@@ -50,6 +50,18 @@ export default function Dashboard() {
         .logo-flip-small {
           animation: logoFlipSmall 6s linear infinite;
           transform-style: preserve-3d;
+          position: relative;
+        }
+        
+        .logo-front-small, .logo-back-small {
+          position: absolute;
+          top: 0;
+          left: 0;
+          backface-visibility: hidden;
+        }
+        
+        .logo-back-small {
+          transform: rotateY(180deg);
         }
         
         @keyframes logoFlipSmall {
@@ -67,11 +79,18 @@ export default function Dashboard() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-3">
               <div className="logo-container-small">
-                <img 
-                  src={logoPath} 
-                  alt="CyberInfoSec Logo" 
-                  className="logo-flip-small w-10 h-10 object-contain"
-                />
+                <div className="logo-flip-small w-10 h-10">
+                  <img 
+                    src={logoPath} 
+                    alt="CyberInfoSec Logo" 
+                    className="logo-front-small w-10 h-10 object-contain"
+                  />
+                  <img 
+                    src={logoPath} 
+                    alt="CyberInfoSec Logo" 
+                    className="logo-back-small w-10 h-10 object-contain"
+                  />
+                </div>
               </div>
               <span className="text-xl font-bold text-white">CyberInfoSec</span>
             </div>
