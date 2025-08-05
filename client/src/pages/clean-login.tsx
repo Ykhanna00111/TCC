@@ -72,154 +72,261 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-blue-900 to-gray-800 text-gray-100 flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 relative overflow-hidden">
       <style>{`
-        /* Animated background elements */
-        .cyber-grid {
+        /* Advanced cybersecurity background */
+        body {
+          overflow: hidden;
+        }
+        
+        .cyber-bg {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background: 
+            radial-gradient(circle at 20% 50%, rgba(120, 119, 198, 0.3) 0%, transparent 50%),
+            radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.1) 0%, transparent 50%),
+            radial-gradient(circle at 40% 80%, rgba(120, 119, 198, 0.2) 0%, transparent 50%),
+            linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 25%, #16213e 50%, #0f3460 75%, #0a0a0a 100%);
+        }
+        
+        .matrix-rain {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          overflow: hidden;
+        }
+        
+        .matrix-column {
+          position: absolute;
+          top: -100%;
+          width: 20px;
+          color: #00ff41;
+          font-family: 'Courier New', monospace;
+          font-size: 14px;
+          line-height: 1.2;
+          animation: matrix-fall linear infinite;
+          text-shadow: 0 0 5px #00ff41;
+          opacity: 0.7;
+        }
+        
+        .matrix-column:nth-child(1) { left: 5%; animation-duration: 8s; animation-delay: 0s; }
+        .matrix-column:nth-child(2) { left: 15%; animation-duration: 12s; animation-delay: 2s; }
+        .matrix-column:nth-child(3) { left: 25%; animation-duration: 10s; animation-delay: 4s; }
+        .matrix-column:nth-child(4) { left: 35%; animation-duration: 9s; animation-delay: 1s; }
+        .matrix-column:nth-child(5) { left: 45%; animation-duration: 11s; animation-delay: 3s; }
+        .matrix-column:nth-child(6) { left: 55%; animation-duration: 13s; animation-delay: 5s; }
+        .matrix-column:nth-child(7) { left: 65%; animation-duration: 8s; animation-delay: 2.5s; }
+        .matrix-column:nth-child(8) { left: 75%; animation-duration: 14s; animation-delay: 1.5s; }
+        .matrix-column:nth-child(9) { left: 85%; animation-duration: 9s; animation-delay: 4.5s; }
+        .matrix-column:nth-child(10) { left: 95%; animation-duration: 10s; animation-delay: 0.5s; }
+        
+        .circuit-lines {
           position: absolute;
           top: 0;
           left: 0;
           width: 100%;
           height: 100%;
           background-image: 
-            linear-gradient(rgba(34, 197, 94, 0.1) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(34, 197, 94, 0.1) 1px, transparent 1px);
-          background-size: 50px 50px;
-          animation: gridMove 20s linear infinite;
+            linear-gradient(90deg, transparent 0%, rgba(0, 255, 65, 0.1) 50%, transparent 100%),
+            linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.1) 50%, transparent 100%);
+          background-size: 200px 200px, 300px 300px;
+          animation: circuit-pulse 8s ease-in-out infinite;
+        }
+        
+        .scanner-line {
+          position: absolute;
+          width: 100%;
+          height: 2px;
+          background: linear-gradient(90deg, transparent 0%, #00ff41 50%, transparent 100%);
+          box-shadow: 0 0 20px #00ff41;
+          animation: scanner-sweep 6s ease-in-out infinite;
+        }
+        
+        .hexagon-pattern {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background-image: 
+            radial-gradient(circle at 50% 50%, rgba(0, 255, 65, 0.1) 2px, transparent 2px);
+          background-size: 60px 60px;
+          animation: hexagon-drift 20s linear infinite;
           opacity: 0.3;
         }
         
-        .floating-particles {
+        .cyber-glitch {
           position: absolute;
-          width: 100%;
-          height: 100%;
-          overflow: hidden;
+          top: 20%;
+          right: 10%;
+          width: 300px;
+          height: 200px;
+          background: linear-gradient(45deg, rgba(0, 255, 65, 0.1), rgba(0, 255, 255, 0.1));
+          filter: blur(1px);
+          animation: glitch-effect 3s ease-in-out infinite;
+          border-radius: 10px;
         }
         
-        .particle {
+        .energy-orb {
           position: absolute;
-          background: #22c55e;
           border-radius: 50%;
-          animation: float 15s infinite ease-in-out;
-          opacity: 0.6;
+          background: radial-gradient(circle, rgba(0, 255, 65, 0.8) 0%, rgba(0, 255, 65, 0.4) 30%, rgba(0, 255, 255, 0.2) 60%, transparent 100%);
+          animation: energy-pulse 4s ease-in-out infinite;
+          filter: blur(2px);
         }
         
-        .particle:nth-child(1) {
-          width: 4px;
-          height: 4px;
+        .energy-orb-1 {
+          width: 120px;
+          height: 120px;
+          top: 15%;
           left: 10%;
           animation-delay: 0s;
-          animation-duration: 12s;
         }
         
-        .particle:nth-child(2) {
-          width: 6px;
-          height: 6px;
-          left: 20%;
+        .energy-orb-2 {
+          width: 80px;
+          height: 80px;
+          bottom: 25%;
+          right: 20%;
           animation-delay: 2s;
-          animation-duration: 18s;
         }
         
-        .particle:nth-child(3) {
-          width: 3px;
-          height: 3px;
-          left: 30%;
-          animation-delay: 4s;
-          animation-duration: 15s;
-        }
-        
-        .particle:nth-child(4) {
-          width: 5px;
-          height: 5px;
-          left: 60%;
-          animation-delay: 1s;
-          animation-duration: 20s;
-        }
-        
-        .particle:nth-child(5) {
-          width: 4px;
-          height: 4px;
+        .energy-orb-3 {
+          width: 60px;
+          height: 60px;
+          top: 60%;
           left: 80%;
-          animation-delay: 3s;
-          animation-duration: 14s;
+          animation-delay: 1s;
         }
         
-        .particle:nth-child(6) {
-          width: 7px;
-          height: 7px;
-          left: 90%;
-          animation-delay: 5s;
-          animation-duration: 16s;
-        }
-        
-        .glow-orb {
-          position: absolute;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(34, 197, 94, 0.3) 0%, rgba(34, 197, 94, 0.1) 40%, transparent 70%);
-          animation: pulse 4s ease-in-out infinite;
-        }
-        
-        .glow-orb-1 {
-          width: 200px;
-          height: 200px;
-          top: 10%;
-          right: 10%;
-          animation-delay: 0s;
-        }
-        
-        .glow-orb-2 {
-          width: 150px;
-          height: 150px;
-          bottom: 20%;
-          left: 15%;
-          animation-delay: 2s;
-        }
-        
-        @keyframes gridMove {
+        @keyframes matrix-fall {
           0% {
-            transform: translate(0, 0);
-          }
-          100% {
-            transform: translate(50px, 50px);
-          }
-        }
-        
-        @keyframes float {
-          0%, 100% {
-            transform: translateY(0px) rotate(0deg);
+            transform: translateY(-100vh);
             opacity: 0;
           }
           10% {
-            opacity: 0.6;
-          }
-          50% {
-            transform: translateY(-100vh) rotate(180deg);
-            opacity: 0.3;
+            opacity: 1;
           }
           90% {
-            opacity: 0.6;
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(100vh);
+            opacity: 0;
           }
         }
         
-        @keyframes pulse {
+        @keyframes circuit-pulse {
           0%, 100% {
-            transform: scale(1);
             opacity: 0.3;
+            transform: scale(1);
           }
           50% {
-            transform: scale(1.2);
-            opacity: 0.1;
+            opacity: 0.8;
+            transform: scale(1.05);
           }
         }
         
-        /* Form styling */
+        @keyframes scanner-sweep {
+          0% {
+            top: -2px;
+            opacity: 0;
+          }
+          10% {
+            opacity: 1;
+          }
+          90% {
+            opacity: 1;
+          }
+          100% {
+            top: 100%;
+            opacity: 0;
+          }
+        }
+        
+        @keyframes hexagon-drift {
+          0% {
+            transform: translateX(0) translateY(0);
+          }
+          100% {
+            transform: translateX(-60px) translateY(-60px);
+          }
+        }
+        
+        @keyframes glitch-effect {
+          0%, 100% {
+            transform: translateX(0) skew(0deg);
+            opacity: 0.7;
+          }
+          20% {
+            transform: translateX(-5px) skew(2deg);
+            opacity: 0.9;
+          }
+          40% {
+            transform: translateX(5px) skew(-1deg);
+            opacity: 0.6;
+          }
+          60% {
+            transform: translateX(-2px) skew(1deg);
+            opacity: 0.8;
+          }
+          80% {
+            transform: translateX(3px) skew(-0.5deg);
+            opacity: 0.7;
+          }
+        }
+        
+        @keyframes energy-pulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 0.6;
+            filter: blur(2px);
+          }
+          50% {
+            transform: scale(1.3);
+            opacity: 0.9;
+            filter: blur(1px);
+          }
+        }
+        
+        /* Enhanced form styling */
         .cyber-form {
-          background: rgba(15, 23, 42, 0.8);
-          backdrop-filter: blur(10px);
-          border: 1px solid rgba(34, 197, 94, 0.2);
+          background: rgba(0, 0, 0, 0.85);
+          backdrop-filter: blur(20px);
+          border: 2px solid;
+          border-image: linear-gradient(45deg, #00ff41, #00ffff, #00ff41) 1;
           box-shadow: 
-            0 0 50px rgba(34, 197, 94, 0.1),
-            inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            0 0 50px rgba(0, 255, 65, 0.3),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1),
+            0 0 100px rgba(0, 255, 255, 0.1);
+          position: relative;
+          overflow: hidden;
+        }
+        
+        .cyber-form::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: -100%;
+          width: 100%;
+          height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.1), transparent);
+          animation: form-scan 3s linear infinite;
+        }
+        
+        @keyframes form-scan {
+          0% {
+            left: -100%;
+          }
+          100% {
+            left: 100%;
+          }
         }
         
         .logo-container {
@@ -253,18 +360,39 @@ export default function CleanLogin() {
         }
       `}</style>
       
-      {/* Animated Background Elements */}
-      <div className="cyber-grid"></div>
-      <div className="floating-particles">
-        <div className="particle"></div>
-        <div className="particle"></div>
-        <div className="particle"></div>
-        <div className="particle"></div>
-        <div className="particle"></div>
-        <div className="particle"></div>
+      {/* Advanced Cybersecurity Background */}
+      <div className="cyber-bg"></div>
+      
+      {/* Matrix Rain Effect */}
+      <div className="matrix-rain">
+        <div className="matrix-column">01100001<br/>11010110<br/>00110101<br/>10101010<br/>01011001<br/>11001100<br/>00101101<br/>10110011<br/>01001010<br/>11100001</div>
+        <div className="matrix-column">10011010<br/>01100011<br/>11010101<br/>00101110<br/>10110001<br/>01011100<br/>11001010<br/>00110111<br/>10101001<br/>01110010</div>
+        <div className="matrix-column">01110100<br/>10010101<br/>00101011<br/>11000110<br/>01011010<br/>10100011<br/>00111001<br/>11010100<br/>01001110<br/>10110101</div>
+        <div className="matrix-column">11001001<br/>00110110<br/>10101100<br/>01010011<br/>11100001<br/>00101010<br/>10011101<br/>01110010<br/>10100110<br/>00011011</div>
+        <div className="matrix-column">00101110<br/>11010001<br/>01001101<br/>10110010<br/>00110100<br/>11001011<br/>01010110<br/>10101001<br/>00111010<br/>11100100</div>
+        <div className="matrix-column">10110011<br/>01001010<br/>11000101<br/>00101101<br/>10010110<br/>01110001<br/>10101100<br/>00110010<br/>11001001<br/>01011010</div>
+        <div className="matrix-column">01100010<br/>10011001<br/>00101011<br/>11010100<br/>01001110<br/>10110101<br/>00110001<br/>11001010<br/>01010011<br/>10100110</div>
+        <div className="matrix-column">11010101<br/>00100110<br/>10001011<br/>01110010<br/>11001001<br/>00101101<br/>10110100<br/>01001010<br/>11000011<br/>00110110</div>
+        <div className="matrix-column">00111001<br/>11010010<br/>01001101<br/>10100110<br/>00110011<br/>11001100<br/>01010001<br/>10110010<br/>00101110<br/>11000101</div>
+        <div className="matrix-column">10101001<br/>01001110<br/>11010011<br/>00110101<br/>10100010<br/>01110110<br/>11001001<br/>00101011<br/>10010100<br/>01110001</div>
       </div>
-      <div className="glow-orb glow-orb-1"></div>
-      <div className="glow-orb glow-orb-2"></div>
+      
+      {/* Circuit Pattern */}
+      <div className="circuit-lines"></div>
+      
+      {/* Scanning Line */}
+      <div className="scanner-line"></div>
+      
+      {/* Hexagon Pattern */}
+      <div className="hexagon-pattern"></div>
+      
+      {/* Glitch Effect */}
+      <div className="cyber-glitch"></div>
+      
+      {/* Energy Orbs */}
+      <div className="energy-orb energy-orb-1"></div>
+      <div className="energy-orb energy-orb-2"></div>
+      <div className="energy-orb energy-orb-3"></div>
       
       <div className="w-full max-w-md space-y-8 relative z-10">
         {/* Company Header */}
