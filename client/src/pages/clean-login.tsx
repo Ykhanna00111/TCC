@@ -97,7 +97,7 @@ export default function CleanLogin() {
             transform: rotateY(270deg) scaleX(-1);
           }
           100% {
-            transform: rotateY(360deg);
+            transform: rotateY(360deg) scaleX(1);
           }
         }
       `}</style>
