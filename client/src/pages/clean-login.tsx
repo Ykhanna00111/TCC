@@ -72,11 +72,11 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 py-8 relative overflow-hidden">
+    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 py-8 relative overflow-y-auto">
       <style>{`
         /* Advanced cybersecurity background */
         body {
-          overflow: hidden;
+          overflow-x: hidden;
         }
         
         .cyber-bg {
@@ -315,7 +315,7 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-6 relative z-10 mx-8">
+      <div className="w-full max-w-md space-y-6 relative z-10 mx-8 my-8">
         {/* Company Header */}
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
