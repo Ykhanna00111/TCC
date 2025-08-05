@@ -320,11 +320,11 @@ export default function CleanLogin() {
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-40 h-40">
+              <div className="logo-flip w-52 h-52">
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-front w-40 h-40 object-contain"
+                  className="logo-front w-52 h-52 object-contain"
                 />
                 <img 
                   src={logoPath} 
