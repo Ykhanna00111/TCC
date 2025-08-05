@@ -86,10 +86,10 @@ export default function CleanLogin() {
           width: 100%;
           height: 100%;
           background: 
-            radial-gradient(circle at 20% 50%, rgba(120, 119, 198, 0.3) 0%, transparent 50%),
-            radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.1) 0%, transparent 50%),
-            radial-gradient(circle at 40% 80%, rgba(120, 119, 198, 0.2) 0%, transparent 50%),
-            linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 25%, #16213e 50%, #0f3460 75%, #0a0a0a 100%);
+            radial-gradient(circle at 20% 50%, rgba(0, 20, 0, 0.2) 0%, transparent 60%),
+            radial-gradient(circle at 80% 20%, rgba(0, 10, 0, 0.1) 0%, transparent 60%),
+            radial-gradient(circle at 40% 80%, rgba(0, 15, 0, 0.15) 0%, transparent 60%),
+            linear-gradient(135deg, #000000 0%, #0a0a0a 25%, #050505 50%, #000000 75%, #000000 100%);
         }
         
         .matrix-rain {
@@ -111,8 +111,8 @@ export default function CleanLogin() {
           font-size: 14px;
           line-height: 1.2;
           animation: matrix-fall linear infinite;
-          text-shadow: 0 0 5px #00ff41;
-          opacity: 0.7;
+          text-shadow: 0 0 8px #00ff41, 0 0 15px #00ff41;
+          opacity: 0.8;
         }
         
         .matrix-column:nth-child(1) { left: 3%; animation-duration: 8s; animation-delay: 0s; }
@@ -137,8 +137,8 @@ export default function CleanLogin() {
           width: 100%;
           height: 100%;
           background-image: 
-            linear-gradient(90deg, transparent 0%, rgba(0, 255, 65, 0.1) 50%, transparent 100%),
-            linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.1) 50%, transparent 100%);
+            linear-gradient(90deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%),
+            linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%);
           background-size: 200px 200px, 300px 300px;
           animation: circuit-pulse 8s ease-in-out infinite;
         }
@@ -146,9 +146,9 @@ export default function CleanLogin() {
         .scanner-line {
           position: absolute;
           width: 100%;
-          height: 2px;
+          height: 3px;
           background: linear-gradient(90deg, transparent 0%, #00ff41 50%, transparent 100%);
-          box-shadow: 0 0 20px #00ff41;
+          box-shadow: 0 0 30px #00ff41, 0 0 50px #00ff41;
           animation: scanner-sweep 6s ease-in-out infinite;
         }
         
