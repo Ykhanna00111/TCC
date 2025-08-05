@@ -72,8 +72,156 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-blue-900 to-gray-800 text-gray-100 flex items-center justify-center px-4 relative overflow-hidden">
       <style>{`
+        /* Animated background elements */
+        .cyber-grid {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background-image: 
+            linear-gradient(rgba(34, 197, 94, 0.1) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(34, 197, 94, 0.1) 1px, transparent 1px);
+          background-size: 50px 50px;
+          animation: gridMove 20s linear infinite;
+          opacity: 0.3;
+        }
+        
+        .floating-particles {
+          position: absolute;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+        }
+        
+        .particle {
+          position: absolute;
+          background: #22c55e;
+          border-radius: 50%;
+          animation: float 15s infinite ease-in-out;
+          opacity: 0.6;
+        }
+        
+        .particle:nth-child(1) {
+          width: 4px;
+          height: 4px;
+          left: 10%;
+          animation-delay: 0s;
+          animation-duration: 12s;
+        }
+        
+        .particle:nth-child(2) {
+          width: 6px;
+          height: 6px;
+          left: 20%;
+          animation-delay: 2s;
+          animation-duration: 18s;
+        }
+        
+        .particle:nth-child(3) {
+          width: 3px;
+          height: 3px;
+          left: 30%;
+          animation-delay: 4s;
+          animation-duration: 15s;
+        }
+        
+        .particle:nth-child(4) {
+          width: 5px;
+          height: 5px;
+          left: 60%;
+          animation-delay: 1s;
+          animation-duration: 20s;
+        }
+        
+        .particle:nth-child(5) {
+          width: 4px;
+          height: 4px;
+          left: 80%;
+          animation-delay: 3s;
+          animation-duration: 14s;
+        }
+        
+        .particle:nth-child(6) {
+          width: 7px;
+          height: 7px;
+          left: 90%;
+          animation-delay: 5s;
+          animation-duration: 16s;
+        }
+        
+        .glow-orb {
+          position: absolute;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(34, 197, 94, 0.3) 0%, rgba(34, 197, 94, 0.1) 40%, transparent 70%);
+          animation: pulse 4s ease-in-out infinite;
+        }
+        
+        .glow-orb-1 {
+          width: 200px;
+          height: 200px;
+          top: 10%;
+          right: 10%;
+          animation-delay: 0s;
+        }
+        
+        .glow-orb-2 {
+          width: 150px;
+          height: 150px;
+          bottom: 20%;
+          left: 15%;
+          animation-delay: 2s;
+        }
+        
+        @keyframes gridMove {
+          0% {
+            transform: translate(0, 0);
+          }
+          100% {
+            transform: translate(50px, 50px);
+          }
+        }
+        
+        @keyframes float {
+          0%, 100% {
+            transform: translateY(0px) rotate(0deg);
+            opacity: 0;
+          }
+          10% {
+            opacity: 0.6;
+          }
+          50% {
+            transform: translateY(-100vh) rotate(180deg);
+            opacity: 0.3;
+          }
+          90% {
+            opacity: 0.6;
+          }
+        }
+        
+        @keyframes pulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 0.3;
+          }
+          50% {
+            transform: scale(1.2);
+            opacity: 0.1;
+          }
+        }
+        
+        /* Form styling */
+        .cyber-form {
+          background: rgba(15, 23, 42, 0.8);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(34, 197, 94, 0.2);
+          box-shadow: 
+            0 0 50px rgba(34, 197, 94, 0.1),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+        
         .logo-container {
           perspective: 1000px;
         }
@@ -104,7 +252,21 @@ export default function CleanLogin() {
           }
         }
       `}</style>
-      <div className="w-full max-w-md space-y-8">
+      
+      {/* Animated Background Elements */}
+      <div className="cyber-grid"></div>
+      <div className="floating-particles">
+        <div className="particle"></div>
+        <div className="particle"></div>
+        <div className="particle"></div>
+        <div className="particle"></div>
+        <div className="particle"></div>
+        <div className="particle"></div>
+      </div>
+      <div className="glow-orb glow-orb-1"></div>
+      <div className="glow-orb glow-orb-2"></div>
+      
+      <div className="w-full max-w-md space-y-8 relative z-10">
         {/* Company Header */}
         <div className="text-center space-y-6">
           <div className="flex items-center justify-center">
@@ -129,7 +291,7 @@ export default function CleanLogin() {
         </div>
 
         {/* Login Form */}
-        <Card className="bg-gray-800 border-gray-700">
+        <Card className="cyber-form">
           <CardHeader className="text-center">
             <CardTitle className="text-xl text-white">
               {isLogin ? "Sign In" : "Create Account"}
