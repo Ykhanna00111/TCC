@@ -256,14 +256,17 @@ export default function CleanLogin() {
         }
         
         .logo-container {
-          perspective: 1000px;
+          perspective: none;
+          display: inline-block;
         }
         
         .logo-flip {
           animation: logoFlip 4s linear infinite;
           transform-style: preserve-3d;
           position: relative;
-          transform-origin: center center;
+          display: block;
+          width: 208px;
+          height: 208px;
         }
         
         .logo-front, .logo-back {
@@ -271,7 +274,8 @@ export default function CleanLogin() {
           top: 0;
           left: 0;
           backface-visibility: hidden;
-          transform-origin: center center;
+          width: 100%;
+          height: 100%;
         }
         
         .logo-back {
@@ -280,19 +284,10 @@ export default function CleanLogin() {
         
         @keyframes logoFlip {
           0% {
-            transform: rotateY(0deg) scale(1);
-          }
-          25% {
-            transform: rotateY(90deg) scale(1);
-          }
-          50% {
-            transform: rotateY(180deg) scale(1);
-          }
-          75% {
-            transform: rotateY(270deg) scale(1);
+            transform: rotateY(0deg);
           }
           100% {
-            transform: rotateY(360deg) scale(1);
+            transform: rotateY(360deg);
           }
         }
       `}</style>
