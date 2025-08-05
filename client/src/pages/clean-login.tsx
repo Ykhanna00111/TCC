@@ -115,16 +115,20 @@ export default function CleanLogin() {
           opacity: 0.7;
         }
         
-        .matrix-column:nth-child(1) { left: 5%; animation-duration: 8s; animation-delay: 0s; }
-        .matrix-column:nth-child(2) { left: 15%; animation-duration: 12s; animation-delay: 2s; }
-        .matrix-column:nth-child(3) { left: 25%; animation-duration: 10s; animation-delay: 4s; }
-        .matrix-column:nth-child(4) { left: 35%; animation-duration: 9s; animation-delay: 1s; }
-        .matrix-column:nth-child(5) { left: 45%; animation-duration: 11s; animation-delay: 3s; }
-        .matrix-column:nth-child(6) { left: 55%; animation-duration: 13s; animation-delay: 5s; }
-        .matrix-column:nth-child(7) { left: 65%; animation-duration: 8s; animation-delay: 2.5s; }
-        .matrix-column:nth-child(8) { left: 75%; animation-duration: 14s; animation-delay: 1.5s; }
-        .matrix-column:nth-child(9) { left: 85%; animation-duration: 9s; animation-delay: 4.5s; }
-        .matrix-column:nth-child(10) { left: 95%; animation-duration: 10s; animation-delay: 0.5s; }
+        .matrix-column:nth-child(1) { left: 3%; animation-duration: 8s; animation-delay: 0s; }
+        .matrix-column:nth-child(2) { left: 10%; animation-duration: 12s; animation-delay: 2s; }
+        .matrix-column:nth-child(3) { left: 17%; animation-duration: 10s; animation-delay: 4s; }
+        .matrix-column:nth-child(4) { left: 24%; animation-duration: 9s; animation-delay: 1s; }
+        .matrix-column:nth-child(5) { left: 31%; animation-duration: 11s; animation-delay: 3s; }
+        .matrix-column:nth-child(6) { left: 38%; animation-duration: 13s; animation-delay: 5s; }
+        .matrix-column:nth-child(7) { left: 45%; animation-duration: 8s; animation-delay: 2.5s; }
+        .matrix-column:nth-child(8) { left: 52%; animation-duration: 14s; animation-delay: 1.5s; }
+        .matrix-column:nth-child(9) { left: 59%; animation-duration: 9s; animation-delay: 4.5s; }
+        .matrix-column:nth-child(10) { left: 66%; animation-duration: 10s; animation-delay: 0.5s; }
+        .matrix-column:nth-child(11) { left: 73%; animation-duration: 11s; animation-delay: 3.5s; }
+        .matrix-column:nth-child(12) { left: 80%; animation-duration: 9s; animation-delay: 1.8s; }
+        .matrix-column:nth-child(13) { left: 87%; animation-duration: 13s; animation-delay: 4.2s; }
+        .matrix-column:nth-child(14) { left: 94%; animation-duration: 10s; animation-delay: 2.8s; }
         
         .circuit-lines {
           position: absolute;
@@ -196,6 +200,26 @@ export default function CleanLogin() {
         }
         
 
+        
+        /* Cyber tagline styling */
+        .cyber-tagline {
+          text-align: center;
+          margin-top: 1rem;
+        }
+        
+        .cyber-tagline h2 {
+          text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
+          animation: glow-pulse 3s ease-in-out infinite;
+        }
+        
+        @keyframes glow-pulse {
+          0%, 100% {
+            text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
+          }
+          50% {
+            text-shadow: 0 0 30px rgba(34, 197, 94, 0.8), 0 0 40px rgba(0, 255, 255, 0.3);
+          }
+        }
         
         /* Enhanced form styling */
         .cyber-form {
@@ -277,6 +301,10 @@ export default function CleanLogin() {
         <div className="matrix-column">11010101<br/>00100110<br/>10001011<br/>01110010<br/>11001001<br/>00101101<br/>10110100<br/>01001010<br/>11000011<br/>00110110</div>
         <div className="matrix-column">00111001<br/>11010010<br/>01001101<br/>10100110<br/>00110011<br/>11001100<br/>01010001<br/>10110010<br/>00101110<br/>11000101</div>
         <div className="matrix-column">10101001<br/>01001110<br/>11010011<br/>00110101<br/>10100010<br/>01110110<br/>11001001<br/>00101011<br/>10010100<br/>01110001</div>
+        <div className="matrix-column">11010110<br/>00100101<br/>10111001<br/>01010100<br/>11000011<br/>00101110<br/>10110010<br/>01001101<br/>11010001<br/>00110110</div>
+        <div className="matrix-column">01001010<br/>11100110<br/>00101001<br/>10010101<br/>01110011<br/>10001100<br/>00110110<br/>11010010<br/>01001011<br/>10100001</div>
+        <div className="matrix-column">10110011<br/>00101100<br/>11010001<br/>01001110<br/>10100101<br/>00111010<br/>11000110<br/>01010011<br/>10011001<br/>00110100</div>
+        <div className="matrix-column">00111001<br/>10101010<br/>01100011<br/>11010100<br/>00101001<br/>10110110<br/>01001010<br/>11000101<br/>00110010<br/>10101001</div>
       </div>
       
       {/* Circuit Pattern */}
@@ -292,23 +320,28 @@ export default function CleanLogin() {
         <div className="text-center space-y-6">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-40 h-40">
+              <div className="logo-flip w-48 h-48">
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-front w-40 h-40 object-contain"
+                  className="logo-front w-48 h-48 object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="CyberInfoSec Logo" 
-                  className="logo-back w-40 h-40 object-contain"
+                  className="logo-back w-48 h-48 object-contain"
                 />
               </div>
             </div>
           </div>
-          <p className="text-gray-400 text-lg">
-            Cybersecurity Community Platform
-          </p>
+          <div className="cyber-tagline">
+            <h2 className="text-2xl font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent mb-2">
+              CYBERSECURITY
+            </h2>
+            <p className="text-lg text-gray-300 font-medium tracking-wide">
+              Community Platform
+            </p>
+          </div>
         </div>
 
         {/* Login Form */}
