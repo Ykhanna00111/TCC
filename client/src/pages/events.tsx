@@ -22,9 +22,9 @@ export default function EventsPage() {
                          event.description.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "all" || event.type === typeFilter;
     const matchesStatus = statusFilter === "all" || 
-                         (statusFilter === "upcoming" && new Date(event.date) > new Date()) ||
-                         (statusFilter === "ongoing" && event.status === "ongoing") ||
-                         (statusFilter === "completed" && new Date(event.date) < new Date());
+                         (statusFilter === "upcoming" && new Date(event.startDate) > new Date()) ||
+                         (statusFilter === "ongoing" && new Date(event.startDate) <= new Date() && new Date(event.endDate) >= new Date()) ||
+                         (statusFilter === "completed" && new Date(event.endDate) < new Date());
     
     return matchesSearch && matchesType && matchesStatus;
   });
@@ -107,7 +107,7 @@ export default function EventsPage() {
                   <div className="flex-1">
                     <CardTitle className="text-white text-lg">{event.title}</CardTitle>
                     <CardDescription className="text-gray-400 mt-1">
-                      {event.organizer}
+                      {event.type} • {event.location}
                     </CardDescription>
                   </div>
                   <Trophy className="w-6 h-6 text-yellow-400" />
@@ -121,11 +121,11 @@ export default function EventsPage() {
                 <div className="space-y-2 text-sm text-gray-400">
                   <div className="flex items-center">
                     <Calendar className="w-4 h-4 mr-2" />
-                    <span>{new Date(event.date).toLocaleDateString()}</span>
+                    <span>{new Date(event.startDate).toLocaleDateString()}</span>
                   </div>
                   <div className="flex items-center">
                     <Clock className="w-4 h-4 mr-2" />
-                    <span>{event.duration || '2 days'}</span>
+                    <span>{Math.ceil((new Date(event.endDate).getTime() - new Date(event.startDate).getTime()) / (1000 * 60 * 60 * 24))} days</span>
                   </div>
                   <div className="flex items-center">
                     <MapPin className="w-4 h-4 mr-2" />
@@ -133,7 +133,7 @@ export default function EventsPage() {
                   </div>
                   <div className="flex items-center">
                     <Users className="w-4 h-4 mr-2" />
-                    <span>{event.maxParticipants} participants max</span>
+                    <span>{event.participantCount} participants</span>
                   </div>
                 </div>
 
@@ -143,12 +143,16 @@ export default function EventsPage() {
                   </Badge>
                   {event.prizePool && (
                     <Badge variant="outline" className="text-yellow-400 border-yellow-400">
-                      ${event.prizePool} prize
+                      {event.prizePool} prize
                     </Badge>
                   )}
-                  {new Date(event.date) > new Date() ? (
+                  {new Date(event.startDate) > new Date() ? (
                     <Badge className="bg-blue-500 text-white">
                       Upcoming
+                    </Badge>
+                  ) : new Date(event.startDate) <= new Date() && new Date(event.endDate) >= new Date() ? (
+                    <Badge className="bg-red-500 text-white">
+                      Ongoing
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="text-gray-400 border-gray-400">
@@ -158,13 +162,20 @@ export default function EventsPage() {
                 </div>
 
                 <div className="pt-2">
-                  {new Date(event.date) > new Date() ? (
-                    <Button className="w-full bg-green-600 hover:bg-green-700">
+                  {new Date(event.startDate) > new Date() ? (
+                    <Button 
+                      className="w-full bg-green-600 hover:bg-green-700"
+                      onClick={() => alert(`Event Details for: ${event.title}\n\nType: ${event.type}\nLocation: ${event.location}\nStart: ${new Date(event.startDate).toLocaleDateString()}\nEnd: ${new Date(event.endDate).toLocaleDateString()}\nParticipants: ${event.participantCount}\nPrize Pool: ${event.prizePool || 'N/A'}\n\nDescription: ${event.description}\n\nRegistration: ${event.registrationUrl}`)}
+                    >
                       <Calendar className="w-4 h-4 mr-2" />
                       Register Now
                     </Button>
                   ) : (
-                    <Button variant="outline" className="w-full border-gray-600 text-gray-400">
+                    <Button 
+                      variant="outline" 
+                      className="w-full border-gray-600 text-gray-400"
+                      onClick={() => alert(`Event Details for: ${event.title}\n\nType: ${event.type}\nLocation: ${event.location}\nStart: ${new Date(event.startDate).toLocaleDateString()}\nEnd: ${new Date(event.endDate).toLocaleDateString()}\nParticipants: ${event.participantCount}\nPrize Pool: ${event.prizePool || 'N/A'}\n\nDescription: ${event.description}\n\nThis event has ended. Results may be available at: ${event.registrationUrl}`)}
+                    >
                       <Trophy className="w-4 h-4 mr-2" />
                       View Results
                     </Button>

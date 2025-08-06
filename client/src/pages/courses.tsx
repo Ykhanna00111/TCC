@@ -68,10 +68,12 @@ export default function CoursesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem value="network-security">Network Security</SelectItem>
-              <SelectItem value="penetration-testing">Penetration Testing</SelectItem>
-              <SelectItem value="incident-response">Incident Response</SelectItem>
-              <SelectItem value="malware-analysis">Malware Analysis</SelectItem>
+              <SelectItem value="Network Security">Network Security</SelectItem>
+              <SelectItem value="Penetration Testing">Penetration Testing</SelectItem>
+              <SelectItem value="Incident Response">Incident Response</SelectItem>
+              <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
+              <SelectItem value="Web Security">Web Security</SelectItem>
+              <SelectItem value="Education">Education</SelectItem>
             </SelectContent>
           </Select>
           <Select value={levelFilter} onValueChange={setLevelFilter}>
@@ -123,7 +125,7 @@ export default function CoursesPage() {
                   </div>
                   <div className="flex items-center text-yellow-400">
                     <Star className="w-4 h-4 fill-current" />
-                    <span className="ml-1 text-sm">4.8</span>
+                    <span className="ml-1 text-sm">{course.rating}</span>
                   </div>
                 </div>
               </CardHeader>
@@ -135,11 +137,11 @@ export default function CoursesPage() {
                 <div className="flex items-center justify-between text-sm text-gray-400">
                   <div className="flex items-center">
                     <Clock className="w-4 h-4 mr-1" />
-                    <span>{course.duration || '8 weeks'}</span>
+                    <span>{course.duration} hours</span>
                   </div>
                   <div className="flex items-center">
                     <Users className="w-4 h-4 mr-1" />
-                    <span>1.2k students</span>
+                    <span>{course.enrollmentCount} students</span>
                   </div>
                 </div>
 
@@ -159,10 +161,13 @@ export default function CoursesPage() {
                 </div>
 
                 <div className="flex items-center text-gray-400 text-sm">
-                  <span>Instructor: {course.instructor}</span>
+                  <span>Students: {course.enrollmentCount}</span>
                 </div>
 
-                <Button className="w-full bg-green-600 hover:bg-green-700">
+                <Button 
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  onClick={() => alert(`Course Details for: ${course.title}\n\nCategory: ${course.category}\nLevel: ${course.level}\nDuration: ${course.duration} hours\nPrice: ${course.isFree ? 'Free' : '$' + course.price}\nRating: ${course.rating}/5\nStudents: ${course.enrollmentCount}\n\nDescription: ${course.description}`)}
+                >
                   <GraduationCap className="w-4 h-4 mr-2" />
                   {course.isFree ? 'Start Free Course' : 'Enroll Now'}
                 </Button>

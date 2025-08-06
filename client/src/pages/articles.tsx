@@ -21,7 +21,7 @@ export default function ArticlesPage() {
     const matchesSearch = article.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          article.description.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory = categoryFilter === "all" || article.category === categoryFilter;
-    const matchesDifficulty = difficultyFilter === "all" || article.difficulty === difficultyFilter;
+    const matchesDifficulty = difficultyFilter === "all" || article.type === difficultyFilter;
     
     return matchesSearch && matchesCategory && matchesDifficulty;
   });
@@ -64,21 +64,22 @@ export default function ArticlesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem value="tutorial">Tutorial</SelectItem>
-              <SelectItem value="writeup">Writeup</SelectItem>
-              <SelectItem value="research">Research</SelectItem>
-              <SelectItem value="news">News</SelectItem>
+              <SelectItem value="Web Security">Web Security</SelectItem>
+              <SelectItem value="Education">Education</SelectItem>
+              <SelectItem value="Network Security">Network Security</SelectItem>
+              <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
             </SelectContent>
           </Select>
           <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
             <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Difficulty" />
+              <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Levels</SelectItem>
-              <SelectItem value="beginner">Beginner</SelectItem>
-              <SelectItem value="intermediate">Intermediate</SelectItem>
-              <SelectItem value="advanced">Advanced</SelectItem>
+              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="tutorial">Tutorial</SelectItem>
+              <SelectItem value="writeup">Writeup</SelectItem>
+              <SelectItem value="research">Research</SelectItem>
+              <SelectItem value="guide">Guide</SelectItem>
             </SelectContent>
           </Select>
           <Button 
@@ -117,38 +118,38 @@ export default function ArticlesPage() {
                 <div className="flex items-center justify-between text-sm text-gray-400">
                   <div className="flex items-center">
                     <User className="w-4 h-4 mr-1" />
-                    <span>{article.author}</span>
+                    <span>Author</span>
                   </div>
                   <div className="flex items-center">
                     <Calendar className="w-4 h-4 mr-1" />
-                    <span>{new Date(article.publishedAt).toLocaleDateString()}</span>
+                    <span>{new Date(article.createdAt).toLocaleDateString()}</span>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="outline" className="text-purple-400 border-purple-400">
-                    {article.category}
+                    {article.type}
                   </Badge>
                   <Badge variant="outline" className="text-blue-400 border-blue-400">
-                    {article.difficulty || 'intermediate'}
-                  </Badge>
-                  <Badge variant="outline" className="text-gray-400 border-gray-400">
-                    {article.readTime || '5 min read'}
+                    {article.category}
                   </Badge>
                 </div>
 
                 <div className="flex items-center justify-between text-sm text-gray-400">
                   <div className="flex items-center">
                     <Eye className="w-4 h-4 mr-1" />
-                    <span>{article.views || '1.2k'} views</span>
+                    <span>{article.views} views</span>
                   </div>
                   <div className="flex items-center">
                     <ThumbsUp className="w-4 h-4 mr-1" />
-                    <span>{article.likes || '42'} likes</span>
+                    <span>{article.likes} likes</span>
                   </div>
                 </div>
 
-                <Button className="w-full bg-purple-600 hover:bg-purple-700">
+                <Button 
+                  className="w-full bg-purple-600 hover:bg-purple-700"
+                  onClick={() => alert(`Article: ${article.title}\n\nType: ${article.type}\nCategory: ${article.category}\nPublished: ${new Date(article.createdAt).toLocaleDateString()}\nViews: ${article.views}\nLikes: ${article.likes}\n\nDescription: ${article.description}\n\nContent: ${article.content}`)}
+                >
                   <FileText className="w-4 h-4 mr-2" />
                   Read Article
                 </Button>

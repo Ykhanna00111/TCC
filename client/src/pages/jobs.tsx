@@ -67,7 +67,6 @@ export default function JobsPage() {
               <SelectItem value="full-time">Full Time</SelectItem>
               <SelectItem value="part-time">Part Time</SelectItem>
               <SelectItem value="contract">Contract</SelectItem>
-              <SelectItem value="remote">Remote</SelectItem>
             </SelectContent>
           </Select>
           <Select value={levelFilter} onValueChange={setLevelFilter}>
@@ -145,7 +144,10 @@ export default function JobsPage() {
                   {job.description}
                 </p>
 
-                <Button className="w-full bg-green-600 hover:bg-green-700">
+                <Button 
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  onClick={() => alert(`Job Details for: ${job.title}\n\nCompany: ${job.company}\nLocation: ${job.location}\nSalary: ${job.salary}\nType: ${job.type}\nLevel: ${job.level}\n\nDescription: ${job.description}\n\nRequirements: ${job.requirements}`)}
+                >
                   <Briefcase className="w-4 h-4 mr-2" />
                   View Details
                 </Button>

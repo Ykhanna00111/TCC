@@ -19,9 +19,9 @@ export default function NewsPage() {
 
   const filteredNews = (news as any[]).filter(article => {
     const matchesSearch = article.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         article.summary.toLowerCase().includes(searchTerm.toLowerCase());
+                         article.description.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesSeverity = severityFilter === "all" || article.severity === severityFilter;
-    const matchesType = typeFilter === "all" || article.type === typeFilter;
+    const matchesType = typeFilter === "all" || article.category === typeFilter;
     
     return matchesSearch && matchesSeverity && matchesType;
   });
@@ -76,10 +76,11 @@ export default function NewsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="breaking">Breaking News</SelectItem>
+              <SelectItem value="policy">Policy Update</SelectItem>
               <SelectItem value="vulnerability">Vulnerability</SelectItem>
               <SelectItem value="breach">Data Breach</SelectItem>
               <SelectItem value="malware">Malware</SelectItem>
-              <SelectItem value="phishing">Phishing</SelectItem>
               <SelectItem value="industry">Industry News</SelectItem>
             </SelectContent>
           </Select>
@@ -106,7 +107,7 @@ export default function NewsPage() {
                     <CardTitle className="text-white text-lg line-clamp-2">{article.title}</CardTitle>
                     <CardDescription className="text-gray-400 mt-1 flex items-center">
                       <Calendar className="w-4 h-4 mr-1" />
-                      {new Date(article.publishedAt).toLocaleDateString()}
+                      {new Date(article.createdAt).toLocaleDateString()}
                     </CardDescription>
                   </div>
                   <TrendingUp className="w-6 h-6 text-red-400" />
@@ -114,24 +115,18 @@ export default function NewsPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-gray-300 text-sm line-clamp-4">
-                  {article.summary}
+                  {article.description}
                 </p>
 
                 <div className="flex flex-wrap gap-2">
-                  <Badge 
-                    variant="outline" 
-                    className={`${
-                      article.severity === 'critical' ? 'text-red-400 border-red-400' :
-                      article.severity === 'high' ? 'text-orange-400 border-orange-400' :
-                      article.severity === 'medium' ? 'text-yellow-400 border-yellow-400' :
-                      'text-green-400 border-green-400'
-                    }`}
-                  >
-                    {article.severity || 'medium'}
-                  </Badge>
                   <Badge variant="outline" className="text-purple-400 border-purple-400">
-                    {article.type || 'vulnerability'}
+                    {article.category}
                   </Badge>
+                  {article.isBreaking && (
+                    <Badge className="bg-red-500 text-white">
+                      Breaking
+                    </Badge>
+                  )}
                   {article.cveId && (
                     <Badge variant="outline" className="text-blue-400 border-blue-400">
                       {article.cveId}
@@ -140,22 +135,29 @@ export default function NewsPage() {
                 </div>
 
                 <div className="flex items-center justify-between text-sm text-gray-400">
-                  <span>Source: {article.source}</span>
-                  {article.trending && (
-                    <div className="flex items-center text-red-400">
-                      <TrendingUp className="w-4 h-4 mr-1" />
-                      <span>Trending</span>
-                    </div>
-                  )}
+                  <span>By: {article.author}</span>
+                  <div className="flex items-center text-blue-400">
+                    <TrendingUp className="w-4 h-4 mr-1" />
+                    <span>{article.views} views</span>
+                  </div>
                 </div>
 
                 <div className="flex gap-2">
-                  <Button className="flex-1 bg-red-600 hover:bg-red-700" size="sm">
+                  <Button 
+                    className="flex-1 bg-red-600 hover:bg-red-700" 
+                    size="sm"
+                    onClick={() => alert(`News Article: ${article.title}\n\nCategory: ${article.category}\nAuthor: ${article.author}\nPublished: ${new Date(article.createdAt).toLocaleDateString()}\nViews: ${article.views}\n\nDescription: ${article.description}\n\nFull Content: ${article.content}`)}
+                  >
                     <Newspaper className="w-4 h-4 mr-2" />
                     Read More
                   </Button>
                   {article.sourceUrl && (
-                    <Button variant="outline" size="sm" className="border-gray-600 text-gray-400">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="border-gray-600 text-gray-400"
+                      onClick={() => window.open(article.sourceUrl, '_blank')}
+                    >
                       <ExternalLink className="w-4 h-4" />
                     </Button>
                   )}
