@@ -14,23 +14,24 @@ A comprehensive cybersecurity platform built with Python FastAPI that serves as 
 ## Core Features
 1. **Job Board**: Cybersecurity job listings with filtering and search
 2. **Course Platform**: Free and paid courses with instructor management
-3. **Content Publishing**: Writeups, tutorials, and educational content
+3. **Content Publishing**: Blogs, writeups, walkthroughs, tutorials, and video content
 4. **Event Management**: CTFs, hackathons, conferences, bug bounties
 5. **News Aggregation**: Latest cybersecurity news and alerts
-6. **User Dashboard**: Centralized management interface
+6. **User Dashboard**: Centralized management interface with role-based features
+7. **Profile Analytics**: User tracking for enrollments/completions, creator analytics for content performance
 
 ## Recent Changes
+- **Jan 6, 2025**: Removed "Share Your Knowledge" section from user dashboard and added simple "Content" preview section
+- **Jan 6, 2025**: Updated creator dashboard with organized creation options for jobs, events, courses, content, and updates
+- **Jan 6, 2025**: Created content viewing page for users to browse blogs, writeups, walkthroughs by creators
+- **Jan 6, 2025**: Built user profile page with enrollment tracking, completions, wishlist, and completion statistics
+- **Jan 6, 2025**: Implemented creator profile page with content analytics including views, likes, and performance metrics
+- **Jan 6, 2025**: Added profile links to header component with role-based routing to correct profile page
 - **Jan 6, 2025**: Updated user dashboard to remove navigation tabs and focus on content preview sections
 - **Jan 6, 2025**: Added Events & CTFs preview section to maintain 4-column layout
 - **Jan 6, 2025**: Restored platform statistics section with community metrics
 - **Jan 6, 2025**: Implemented consistent "Cyber" (white) and "InfoSec" (green) branding throughout UI
 - **Jan 6, 2025**: Replaced shield icon with company logo in welcome section
-- **Jan 6, 2025**: Updated navigation buttons to use proper routing with Link components
-- **Jan 5, 2025**: Implemented clean, minimal login-first approach hiding all content until authentication
-- **Jan 5, 2025**: Added animated logo with Y-axis rotation maintaining readable orientation on both sides
-- **Jan 5, 2025**: Updated to use new logo design without embedded text for cleaner appearance
-- **Jan 5, 2025**: Fixed logo animation to show correct orientation after 180-degree rotation using scaleX technique
-- **Jan 5, 2025**: Created comprehensive dashboard with role-based features and content overview
 
 ## Current Status
 The platform now features a clean, minimal login-first approach with:

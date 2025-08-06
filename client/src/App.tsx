@@ -18,6 +18,9 @@ import Courses from "@/pages/courses";
 import Events from "@/pages/events";
 import Articles from "@/pages/articles";
 import News from "@/pages/news";
+import Content from "@/pages/content";
+import UserProfile from "@/pages/user-profile";
+import CreatorProfile from "@/pages/creator-profile";
 import NotFound from "@/pages/not-found";
 
 function AuthenticatedRouter() {
@@ -32,11 +35,14 @@ function AuthenticatedRouter() {
       <Route path="/events" component={Events} />
       <Route path="/articles" component={Articles} />
       <Route path="/news" component={News} />
+      <Route path="/content" component={Content} />
       <Route path="/create-job" component={CreateJob} />
       <Route path="/create-course" component={CreateCourse} />
       <Route path="/create-content" component={CreateContentPage} />
       <Route path="/my-content" component={MyContent} />
       <Route path="/create-event" component={CreateEvent} />
+      <Route path="/profile" component={UserProfile} />
+      <Route path="/creator-profile" component={CreatorProfile} />
       <Route component={NotFound} />
     </Switch>
   );

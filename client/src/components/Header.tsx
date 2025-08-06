@@ -94,6 +94,17 @@ export default function Header() {
             </div>
           )}
           
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="text-gray-300 hover:text-white"
+            asChild
+          >
+            <Link href={(user as any)?.accountType === 'creator' ? '/creator-profile' : '/profile'}>
+              Profile
+            </Link>
+          </Button>
+          
           <Button
             variant="outline"
             size="sm"

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Briefcase, BookOpen, Calendar, FileText, Newspaper, TrendingUp, Users, Target, Shield, PlusCircle, User, Map, Video } from "lucide-react";
+import { Briefcase, BookOpen, Calendar, FileText, Newspaper, TrendingUp, Users, Target, Shield } from "lucide-react";
 import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 import Header from "@/components/Header";
 import { Link } from "wouter";
@@ -183,120 +183,27 @@ export default function UserDashboard() {
             </CardContent>
           </Card>
 
-          {/* Latest News & Articles Preview */}
+          {/* Content Preview */}
           <Card className="bg-gray-800 border-gray-700">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
-                <Newspaper className="w-5 h-5 mr-2 text-red-400" />
-                Latest Updates
+                <FileText className="w-5 h-5 mr-2 text-yellow-400" />
+                Latest Content
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {(news as any[]).slice(0, 2).map((article: any) => (
+              {(content as any[]).slice(0, 3).map((article: any) => (
                 <div key={article.id} className="p-3 bg-gray-900 rounded-lg">
-                  <h4 className="font-semibold text-white text-sm line-clamp-2">{article.title}</h4>
-                  <p className="text-gray-400 text-xs">{article.source}</p>
-                  <Badge variant="outline" className="text-xs mt-1 text-red-400 border-red-400">
-                    {article.severity || 'Medium'}
-                  </Badge>
-                </div>
-              ))}
-              {(content as any[]).slice(0, 1).map((article: any) => (
-                <div key={article.id} className="p-3 bg-gray-900 rounded-lg">
-                  <h4 className="font-semibold text-white text-sm line-clamp-2">{article.title}</h4>
-                  <p className="text-gray-400 text-xs">{article.author}</p>
+                  <h4 className="font-semibold text-white text-sm">{article.title}</h4>
+                  <p className="text-gray-400 text-xs">{article.category}</p>
                   <Badge variant="outline" className="text-xs mt-1 text-yellow-400 border-yellow-400">
-                    Article
+                    {article.type}
                   </Badge>
                 </div>
               ))}
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1 border-red-400 text-red-400" asChild>
-                  <Link href="/news">News</Link>
-                </Button>
-                <Button variant="outline" size="sm" className="flex-1 border-yellow-400 text-yellow-400" asChild>
-                  <Link href="/articles">Articles</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Content Creation Section */}
-        <div className="mt-8">
-          <Card className="bg-gray-800 border-gray-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center">
-                <PlusCircle className="w-5 h-5 mr-2 text-cyan-400" />
-                Share Your Knowledge
-              </CardTitle>
-              <CardDescription className="text-gray-400">
-                Create and share blogs, writeups, walkthroughs, and more with the cybersecurity community
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Button 
-                  className="bg-green-600 hover:bg-green-700 h-20 flex-col"
-                  asChild
-                >
-                  <Link href="/create-content?type=blog">
-                    <FileText className="w-6 h-6 mb-2" />
-                    Write Blog
-                  </Link>
-                </Button>
-                <Button 
-                  className="bg-purple-600 hover:bg-purple-700 h-20 flex-col"
-                  asChild
-                >
-                  <Link href="/create-content?type=writeup">
-                    <Shield className="w-6 h-6 mb-2" />
-                    Share Writeup
-                  </Link>
-                </Button>
-                <Button 
-                  className="bg-blue-600 hover:bg-blue-700 h-20 flex-col"
-                  asChild
-                >
-                  <Link href="/create-content?type=walkthrough">
-                    <Map className="w-6 h-6 mb-2" />
-                    Create Walkthrough
-                  </Link>
-                </Button>
-                <Button 
-                  className="bg-red-600 hover:bg-red-700 h-20 flex-col"
-                  asChild
-                >
-                  <Link href="/create-content?type=video">
-                    <Video className="w-6 h-6 mb-2" />
-                    Share Video
-                  </Link>
-                </Button>
-              </div>
-              
-              <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="text-center p-4 bg-gray-900 rounded-lg border border-gray-700">
-                  <div className="text-xl font-bold text-cyan-400 mb-1">Easy</div>
-                  <div className="text-sm text-gray-400">Rich text editor with markdown support</div>
-                </div>
-                <div className="text-center p-4 bg-gray-900 rounded-lg border border-gray-700">
-                  <div className="text-xl font-bold text-cyan-400 mb-1">Flexible</div>
-                  <div className="text-sm text-gray-400">Support for images, videos, and links</div>
-                </div>
-                <div className="text-center p-4 bg-gray-900 rounded-lg border border-gray-700">
-                  <div className="text-xl font-bold text-cyan-400 mb-1">Community</div>
-                  <div className="text-sm text-gray-400">Share knowledge with professionals</div>
-                </div>
-              </div>
-
-              <div className="mt-6 text-center">
-                <Button variant="outline" size="lg" className="border-cyan-400 text-cyan-400" asChild>
-                  <Link href="/my-content">
-                    <User className="w-4 h-4 mr-2" />
-                    Manage My Content
-                  </Link>
-                </Button>
-              </div>
+              <Button variant="outline" size="sm" className="w-full border-yellow-400 text-yellow-400" asChild>
+                <Link href="/content">View All Content</Link>
+              </Button>
             </CardContent>
           </Card>
         </div>

@@ -129,6 +129,13 @@ export default function CreatorDashboard() {
                 <Plus className="w-4 h-4 mr-2" />
                 Publish Content
               </Button>
+              <Button
+                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
+                onClick={() => window.location.href = '/create-news'}
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Post Updates
+              </Button>
             </CardContent>
           </Card>
 
