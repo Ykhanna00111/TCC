@@ -3,7 +3,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Briefcase, BookOpen, Calendar, FileText, Newspaper, TrendingUp, Users, Target, Shield } from "lucide-react";
+import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 import Header from "@/components/Header";
+import { Link } from "wouter";
 
 export default function UserDashboard() {
   const { data: jobs = [], isLoading: jobsLoading } = useQuery({
@@ -53,12 +55,14 @@ export default function UserDashboard() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-3xl text-white mb-2">Welcome to CyberInfoSec</CardTitle>
+                  <CardTitle className="text-3xl mb-2">
+                    Welcome to <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+                  </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
                     Your comprehensive cybersecurity community platform
                   </CardDescription>
                 </div>
-                <Shield className="w-16 h-16 text-green-400" />
+                <img src={logoPath} alt="CyberInfoSec Logo" className="w-16 h-16 object-contain" />
               </div>
             </CardHeader>
             <CardContent>
@@ -103,6 +107,45 @@ export default function UserDashboard() {
 
 
 
+        {/* Platform Stats Section */}
+        <div className="mb-8">
+          <Card className="bg-gray-800 border-gray-700">
+            <CardHeader>
+              <CardTitle className="text-white flex items-center">
+                <TrendingUp className="w-5 h-5 mr-2 text-cyan-400" />
+                Platform Statistics
+              </CardTitle>
+              <CardDescription className="text-gray-400">
+                Community insights and engagement metrics
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="text-center p-4 bg-gray-700 rounded-lg">
+                  <div className="text-3xl font-bold text-cyan-400 mb-2">
+                    {jobs.length + courses.length + events.length + content.length + news.length}
+                  </div>
+                  <div className="text-sm text-gray-400">Total Resources</div>
+                </div>
+                <div className="text-center p-4 bg-gray-700 rounded-lg">
+                  <div className="text-3xl font-bold text-cyan-400 mb-2">10,247</div>
+                  <div className="text-sm text-gray-400">Active Members</div>
+                </div>
+                <div className="text-center p-4 bg-gray-700 rounded-lg">
+                  <div className="text-3xl font-bold text-cyan-400 mb-2">+1,204</div>
+                  <div className="text-sm text-gray-400">This Month</div>
+                </div>
+              </div>
+              <div className="mt-6 text-center">
+                <Badge className="bg-cyan-600 text-white px-4 py-2">
+                  <Users className="w-4 h-4 mr-2" />
+                  Growing cybersecurity community
+                </Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
         {/* Quick Highlights */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Latest Jobs Preview */}
@@ -123,8 +166,8 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400" onClick={() => window.location.href = '/jobs'}>
-                View All Jobs
+              <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400" asChild>
+                <Link href="/jobs">View All Jobs</Link>
               </Button>
             </CardContent>
           </Card>
@@ -147,8 +190,8 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-blue-400 text-blue-400" onClick={() => window.location.href = '/courses'}>
-                View All Courses
+              <Button variant="outline" size="sm" className="w-full border-blue-400 text-blue-400" asChild>
+                <Link href="/courses">View All Courses</Link>
               </Button>
             </CardContent>
           </Card>
@@ -171,8 +214,8 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-purple-400 text-purple-400" onClick={() => window.location.href = '/events'}>
-                View All Events
+              <Button variant="outline" size="sm" className="w-full border-purple-400 text-purple-400" asChild>
+                <Link href="/events">View All Events</Link>
               </Button>
             </CardContent>
           </Card>
@@ -205,11 +248,11 @@ export default function UserDashboard() {
                 </div>
               ))}
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1 border-red-400 text-red-400" onClick={() => window.location.href = '/news'}>
-                  News
+                <Button variant="outline" size="sm" className="flex-1 border-red-400 text-red-400" asChild>
+                  <Link href="/news">News</Link>
                 </Button>
-                <Button variant="outline" size="sm" className="flex-1 border-yellow-400 text-yellow-400" onClick={() => window.location.href = '/articles'}>
-                  Articles
+                <Button variant="outline" size="sm" className="flex-1 border-yellow-400 text-yellow-400" asChild>
+                  <Link href="/articles">Articles</Link>
                 </Button>
               </div>
             </CardContent>

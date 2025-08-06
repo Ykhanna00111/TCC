@@ -75,7 +75,9 @@ export default function Header() {
             </div>
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">CyberInfoSec</h1>
+            <h1 className="text-xl font-bold">
+              <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+            </h1>
             <p className="text-xs text-gray-400">Cybersecurity Community Platform</p>
           </div>
         </Link>

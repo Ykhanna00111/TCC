@@ -4,11 +4,12 @@
 A comprehensive cybersecurity platform built with Python FastAPI that serves as a unified hub for the cybersecurity community. The platform integrates job listings, educational courses, content publishing, event management, and news aggregation in one cohesive interface.
 
 ## Project Architecture
-- **Backend**: Python FastAPI (converted from Node.js)
-- **Frontend**: HTML templates with Jinja2
-- **Styling**: Custom CSS with cybersecurity dark theme
+- **Backend**: Node.js Express server with TypeScript
+- **Frontend**: React.js with TypeScript and Vite
+- **Styling**: Tailwind CSS with shadcn/ui components and cybersecurity dark theme
 - **Storage**: In-memory storage for demo (can be extended to PostgreSQL)
-- **Authentication**: Simplified session-based auth for development
+- **Authentication**: Session-based auth with role-based access control
+- **Routing**: Wouter for client-side navigation
 
 ## Core Features
 1. **Job Board**: Cybersecurity job listings with filtering and search
@@ -19,6 +20,12 @@ A comprehensive cybersecurity platform built with Python FastAPI that serves as 
 6. **User Dashboard**: Centralized management interface
 
 ## Recent Changes
+- **Jan 6, 2025**: Updated user dashboard to remove navigation tabs and focus on content preview sections
+- **Jan 6, 2025**: Added Events & CTFs preview section to maintain 4-column layout
+- **Jan 6, 2025**: Restored platform statistics section with community metrics
+- **Jan 6, 2025**: Implemented consistent "Cyber" (white) and "InfoSec" (green) branding throughout UI
+- **Jan 6, 2025**: Replaced shield icon with company logo in welcome section
+- **Jan 6, 2025**: Updated navigation buttons to use proper routing with Link components
 - **Jan 5, 2025**: Implemented clean, minimal login-first approach hiding all content until authentication
 - **Jan 5, 2025**: Added animated logo with Y-axis rotation maintaining readable orientation on both sides
 - **Jan 5, 2025**: Updated to use new logo design without embedded text for cleaner appearance
@@ -53,7 +60,9 @@ Each user is uniquely identified and can only access features appropriate to the
 - Can be extended with proper user management in production
 
 ## User Preferences
-- Platform name: "CyberInfoSec" (finalized)
+- Platform name: "CyberInfoSec" with "Cyber" in white and "InfoSec" in neon green
 - Dark cybersecurity theme with green accent colors
 - Focus on community-driven content and professional job opportunities
 - Emphasis on practical cybersecurity education and events
+- User dashboard should prioritize content preview sections over navigation tabs
+- Maintain platform statistics section for community engagement metrics
