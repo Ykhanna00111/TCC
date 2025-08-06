@@ -10,7 +10,8 @@ import UserDashboard from "@/pages/user-dashboard";
 import CreatorDashboard from "@/pages/creator-dashboard";
 import CreateJob from "@/pages/create-job";
 import CreateCourse from "@/pages/create-course";
-import CreateContent from "@/pages/create-content";
+import CreateContentPage from "@/pages/create-content";
+import MyContent from "@/pages/my-content";
 import CreateEvent from "@/pages/create-event";
 import Jobs from "@/pages/jobs";
 import Courses from "@/pages/courses";
@@ -33,7 +34,8 @@ function AuthenticatedRouter() {
       <Route path="/news" component={News} />
       <Route path="/create-job" component={CreateJob} />
       <Route path="/create-course" component={CreateCourse} />
-      <Route path="/create-content" component={CreateContent} />
+      <Route path="/create-content" component={CreateContentPage} />
+      <Route path="/my-content" component={MyContent} />
       <Route path="/create-event" component={CreateEvent} />
       <Route component={NotFound} />
     </Switch>

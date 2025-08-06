@@ -1,282 +1,325 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Switch } from "@/components/ui/switch";
-import { useToast } from "@/hooks/use-toast";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { FileText, Video, Image, Link as LinkIcon, Save, Eye, ArrowLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
-import { insertContentSchema } from "@shared/schema";
-import { useLocation } from "wouter";
-import { ArrowLeft, FileText } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import Header from "@/components/Header";
 import { Link } from "wouter";
 
-export default function CreateContent() {
-  const [, setLocation] = useLocation();
+export default function CreateContentPage() {
+  const [location] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-
-  const form = useForm({
-    resolver: zodResolver(insertContentSchema),
-    defaultValues: {
-      title: "",
-      description: "",
-      type: "writeup",
-      category: "penetration-testing",
-      content: "",
-      imageUrl: "",
-      videoUrl: "",
-      isPublished: false,
-    },
+  
+  // Parse URL params
+  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const contentType = urlParams.get('type') || 'blog';
+  
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    content: '',
+    type: contentType,
+    category: '',
+    imageUrl: '',
+    videoUrl: '',
+    tags: '',
   });
 
-  const contentType = form.watch("type");
+  const [preview, setPreview] = useState(false);
 
   const createContentMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/content", data),
+    mutationFn: async (data: any) => {
+      return await apiRequest('/api/content', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
     onSuccess: () => {
       toast({
         title: "Success!",
-        description: "Content uploaded successfully",
+        description: "Your content has been created successfully.",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/content"] });
-      setLocation("/dashboard");
+      queryClient.invalidateQueries({ queryKey: ['/api/content'] });
+      // Redirect to my content page
+      window.location.href = '/my-content';
     },
     onError: (error: any) => {
       toast({
         title: "Error",
-        description: error.message || "Failed to upload content",
+        description: error.message || "Failed to create content",
         variant: "destructive",
       });
     },
   });
 
-  const onSubmit = (data: any) => {
-    createContentMutation.mutate(data);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.title || !formData.description || !formData.content || !formData.category) {
+      toast({
+        title: "Validation Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+    createContentMutation.mutate(formData);
+  };
+
+  const getTypeIcon = (type: string) => {
+    switch (type) {
+      case 'video': return <Video className="w-5 h-5" />;
+      case 'writeup': return <FileText className="w-5 h-5" />;
+      case 'walkthrough': return <FileText className="w-5 h-5" />;
+      default: return <FileText className="w-5 h-5" />;
+    }
+  };
+
+  const getTypeColor = (type: string) => {
+    switch (type) {
+      case 'video': return 'text-red-400';
+      case 'writeup': return 'text-purple-400';
+      case 'walkthrough': return 'text-blue-400';
+      default: return 'text-green-400';
+    }
   };
 
   return (
-    <div className="min-h-screen cyber-dark cyber-text">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="flex items-center mb-8">
-          <Link href="/dashboard">
-            <Button variant="ghost" className="cyber-green mr-4">
+    <div className="min-h-screen bg-gray-900 text-gray-100">
+      <Header />
+      
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mb-8">
+          <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
+            <Link href="/dashboard">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Dashboard
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold flex items-center">
-              <FileText className="cyber-green mr-3" />
-              Upload Content
+            </Link>
+          </Button>
+          
+          <div className="flex items-center gap-3 mb-2">
+            <div className={getTypeColor(formData.type)}>
+              {getTypeIcon(formData.type)}
+            </div>
+            <h1 className="text-3xl font-bold text-white">
+              Create {formData.type.charAt(0).toUpperCase() + formData.type.slice(1)}
             </h1>
-            <p className="cyber-muted">Share your knowledge through writeups, tutorials, videos, and tools</p>
           </div>
+          <p className="text-gray-400">Share your knowledge with the cybersecurity community</p>
         </div>
 
-        <Card className="cyber-secondary cyber-border">
-          <CardHeader>
-            <CardTitle className="cyber-text">Content Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                <FormField
-                  control={form.control}
-                  name="title"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="cyber-text">Content Title</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="e.g. SQL Injection Walkthrough - TryHackMe"
-                          className="cyber-dark cyber-border cyber-text"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Main Form */}
+          <div className="lg:col-span-2">
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white">Content Details</CardTitle>
+                <CardDescription className="text-gray-400">
+                  Fill in the details for your {formData.type}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="title" className="text-white">Title *</Label>
+                    <Input
+                      id="title"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      placeholder="Enter a compelling title..."
+                      className="bg-gray-700 border-gray-600 text-white"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="type" className="text-white">Content Type</Label>
+                      <Select value={formData.type} onValueChange={(value) => setFormData({ ...formData, type: value })}>
+                        <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="blog">Blog Post</SelectItem>
+                          <SelectItem value="writeup">Security Writeup</SelectItem>
+                          <SelectItem value="walkthrough">Walkthrough</SelectItem>
+                          <SelectItem value="tutorial">Tutorial</SelectItem>
+                          <SelectItem value="video">Video Content</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="category" className="text-white">Category *</Label>
+                      <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
+                        <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Web Security">Web Security</SelectItem>
+                          <SelectItem value="Network Security">Network Security</SelectItem>
+                          <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
+                          <SelectItem value="Penetration Testing">Penetration Testing</SelectItem>
+                          <SelectItem value="Incident Response">Incident Response</SelectItem>
+                          <SelectItem value="Cryptography">Cryptography</SelectItem>
+                          <SelectItem value="Education">Education</SelectItem>
+                          <SelectItem value="CTF">CTF</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="description" className="text-white">Description *</Label>
+                    <Textarea
+                      id="description"
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Provide a brief description of your content..."
+                      className="bg-gray-700 border-gray-600 text-white min-h-[80px]"
+                      required
+                    />
+                  </div>
+
+                  {formData.type === 'video' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="videoUrl" className="text-white">Video URL</Label>
+                      <Input
+                        id="videoUrl"
+                        value={formData.videoUrl}
+                        onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                        placeholder="https://youtube.com/watch?v=..."
+                        className="bg-gray-700 border-gray-600 text-white"
+                      />
+                    </div>
                   )}
-                />
 
-                <FormField
-                  control={form.control}
-                  name="description"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="cyber-text">Description</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Brief description of your content..."
-                          className="cyber-dark cyber-border cyber-text"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <div className="space-y-2">
+                    <Label htmlFor="imageUrl" className="text-white">Cover Image URL</Label>
+                    <Input
+                      id="imageUrl"
+                      value={formData.imageUrl}
+                      onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                      placeholder="https://example.com/image.jpg"
+                      className="bg-gray-700 border-gray-600 text-white"
+                    />
+                  </div>
 
-                <div className="grid md:grid-cols-2 gap-6">
-                  <FormField
-                    control={form.control}
-                    name="type"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="cyber-text">Content Type</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger className="cyber-dark cyber-border cyber-text">
-                              <SelectValue placeholder="Select content type" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="cyber-dark cyber-border">
-                            <SelectItem value="writeup">Writeup</SelectItem>
-                            <SelectItem value="tutorial">Tutorial</SelectItem>
-                            <SelectItem value="video">Video</SelectItem>
-                            <SelectItem value="tool">Tool</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  <div className="space-y-2">
+                    <Label htmlFor="content" className="text-white">Content *</Label>
+                    <Textarea
+                      id="content"
+                      value={formData.content}
+                      onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                      placeholder="Write your content here... You can use markdown formatting."
+                      className="bg-gray-700 border-gray-600 text-white min-h-[300px]"
+                      required
+                    />
+                    <p className="text-xs text-gray-500">
+                      Tip: You can use markdown syntax for formatting (headings, links, code blocks, etc.)
+                    </p>
+                  </div>
 
-                  <FormField
-                    control={form.control}
-                    name="category"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="cyber-text">Category</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger className="cyber-dark cyber-border cyber-text">
-                              <SelectValue placeholder="Select category" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="cyber-dark cyber-border">
-                            <SelectItem value="penetration-testing">Penetration Testing</SelectItem>
-                            <SelectItem value="web-security">Web Security</SelectItem>
-                            <SelectItem value="network-security">Network Security</SelectItem>
-                            <SelectItem value="malware-analysis">Malware Analysis</SelectItem>
-                            <SelectItem value="digital-forensics">Digital Forensics</SelectItem>
-                            <SelectItem value="incident-response">Incident Response</SelectItem>
-                            <SelectItem value="cryptography">Cryptography</SelectItem>
-                            <SelectItem value="social-engineering">Social Engineering</SelectItem>
-                            <SelectItem value="osint">OSINT</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {(contentType === "video" || contentType === "tutorial") && (
-                  <FormField
-                    control={form.control}
-                    name="videoUrl"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="cyber-text">Video URL</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="https://youtube.com/watch?v=... or https://vimeo.com/..."
-                            className="cyber-dark cyber-border cyber-text"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
-
-                <FormField
-                  control={form.control}
-                  name="imageUrl"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="cyber-text">Featured Image URL (Optional)</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="https://example.com/image.jpg"
-                          className="cyber-dark cyber-border cyber-text"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="content"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="cyber-text">Content Body</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Write your detailed content here. Use markdown for formatting..."
-                          className="cyber-dark cyber-border cyber-text min-h-[300px]"
-                          {...field}
-                        />
-                      </FormControl>
-                      <div className="text-sm cyber-muted mt-2">
-                        Tip: You can use markdown formatting for better presentation
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="isPublished"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between rounded-lg border cyber-border p-4">
-                      <div className="space-y-0.5">
-                        <FormLabel className="cyber-text text-base">Publish Content</FormLabel>
-                        <div className="cyber-muted text-sm">
-                          Make this content visible to the community immediately
-                        </div>
-                      </div>
-                      <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-
-                <div className="flex justify-end space-x-4 pt-6">
-                  <Link href="/dashboard">
-                    <Button variant="outline" className="border-gray-600 text-gray-400">
-                      Cancel
+                  <div className="flex gap-3">
+                    <Button
+                      type="submit"
+                      className="bg-green-600 hover:bg-green-700"
+                      disabled={createContentMutation.isPending}
+                    >
+                      <Save className="w-4 h-4 mr-2" />
+                      {createContentMutation.isPending ? 'Publishing...' : 'Publish Content'}
                     </Button>
-                  </Link>
-                  <Button
-                    type="submit"
-                    disabled={createContentMutation.isPending}
-                    className="cyber-green-bg text-black px-8"
-                  >
-                    {createContentMutation.isPending ? "Uploading..." : "Upload Content"}
-                  </Button>
+                    
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setPreview(!preview)}
+                      className="border-gray-600 text-gray-300"
+                    >
+                      <Eye className="w-4 h-4 mr-2" />
+                      {preview ? 'Hide Preview' : 'Preview'}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            {/* Content Guidelines */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white text-sm">Content Guidelines</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="text-sm text-gray-400 space-y-2">
+                  <p>• Use clear, descriptive titles</p>
+                  <p>• Provide accurate technical information</p>
+                  <p>• Include proper attribution for sources</p>
+                  <p>• Use appropriate categories and tags</p>
+                  <p>• Follow community guidelines</p>
                 </div>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
-      </div>
+              </CardContent>
+            </Card>
+
+            {/* Markdown Help */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white text-sm">Markdown Formatting</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-xs text-gray-400 space-y-1">
+                  <p><code className="bg-gray-700 px-1 rounded"># Heading</code></p>
+                  <p><code className="bg-gray-700 px-1 rounded">**Bold**</code></p>
+                  <p><code className="bg-gray-700 px-1 rounded">*Italic*</code></p>
+                  <p><code className="bg-gray-700 px-1 rounded">`Code`</code></p>
+                  <p><code className="bg-gray-700 px-1 rounded">[Link](url)</code></p>
+                  <p><code className="bg-gray-700 px-1 rounded">```code block```</code></p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Preview */}
+            {preview && formData.title && (
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white text-sm">Preview</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    <h3 className="font-semibold text-white text-sm">{formData.title}</h3>
+                    <p className="text-xs text-gray-400">{formData.description}</p>
+                    <div className="flex gap-2">
+                      <Badge variant="outline" className="text-xs text-purple-400 border-purple-400">
+                        {formData.type}
+                      </Badge>
+                      {formData.category && (
+                        <Badge variant="outline" className="text-xs text-blue-400 border-blue-400">
+                          {formData.category}
+                        </Badge>
+                      )}
+                    </div>
+                    {formData.content && (
+                      <div className="text-xs text-gray-300 line-clamp-3">
+                        {formData.content.slice(0, 100)}...
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

@@ -157,7 +157,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/jobs', checkCreator, async (req, res) => {
+  app.post('/api/jobs', checkCreator, async (req: any, res) => {
     try {
       const jobData = insertJobSchema.parse({
         ...req.body,
@@ -261,6 +261,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating content:", error);
       res.status(500).json({ message: "Failed to create content" });
+    }
+  });
+
+  app.delete('/api/content/:id', checkCreator, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const content = await storage.getContentById(id);
+      
+      if (!content) {
+        return res.status(404).json({ message: "Content not found" });
+      }
+      
+      // Check if user owns this content
+      if (content.authorId !== req.session.userId) {
+        return res.status(403).json({ message: "Not authorized to delete this content" });
+      }
+      
+      await storage.deleteContent(id);
+      res.json({ message: "Content deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting content:", error);
+      res.status(500).json({ message: "Failed to delete content" });
     }
   });
 
