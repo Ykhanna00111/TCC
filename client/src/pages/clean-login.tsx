@@ -85,7 +85,18 @@ export default function CleanLogin() {
           left: 0;
           width: 100%;
           height: 100%;
-          background: #000000;
+          background: #000000 url('https://images.unsplash.com/photo-1550751827-4bd374c3f58b?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&h=1080') center/cover no-repeat;
+        }
+        
+        .cyber-bg::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background: rgba(0, 0, 0, 0.7);
+          z-index: 1;
         }
         
         .matrix-rain {
@@ -96,6 +107,7 @@ export default function CleanLogin() {
           height: 100%;
           pointer-events: none;
           overflow: hidden;
+          z-index: 2;
         }
         
         .matrix-column {
@@ -137,6 +149,7 @@ export default function CleanLogin() {
             linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%);
           background-size: 200px 200px, 300px 300px;
           animation: circuit-pulse 8s ease-in-out infinite;
+          z-index: 3;
         }
         
         .scanner-line {
@@ -146,6 +159,7 @@ export default function CleanLogin() {
           background: linear-gradient(90deg, transparent 0%, #00ff41 50%, transparent 100%);
           box-shadow: 0 0 30px #00ff41, 0 0 50px #00ff41;
           animation: scanner-sweep 6s ease-in-out infinite;
+          z-index: 4;
         }
         
 
@@ -233,6 +247,7 @@ export default function CleanLogin() {
             0 0 100px rgba(0, 255, 255, 0.1);
           position: relative;
           overflow: hidden;
+          z-index: 10;
         }
         
         .cyber-form::before {
@@ -321,7 +336,7 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-6 relative z-10 mx-8 my-8">
+      <div className="w-full max-w-md space-y-6 relative z-20 mx-8 my-8">
         {/* Company Header */}
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
