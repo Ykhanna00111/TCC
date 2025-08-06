@@ -41,18 +41,36 @@ export default function CleanLogin() {
       const data = await response.json();
 
       if (response.ok) {
-        toast({
-          title: isLogin ? "Login Successful" : "Account Created",
-          description: `Welcome to CyberInfoSec!`,
-        });
-        
-        // Invalidate auth query to trigger re-authentication check
-        queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-        
-        // Small delay for better UX
-        setTimeout(() => {
-          window.location.reload();
-        }, 500);
+        if (isLogin) {
+          toast({
+            title: "Login Successful",
+            description: `Welcome to CyberInfoSec!`,
+          });
+          
+          // Invalidate auth query to trigger re-authentication check
+          queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+          
+          // Small delay for better UX
+          setTimeout(() => {
+            window.location.reload();
+          }, 500);
+        } else {
+          // For signup, show success message and switch to login
+          toast({
+            title: "Account Created Successfully",
+            description: "Please sign in with your new account",
+          });
+          
+          // Reset form and switch to login mode
+          setFormData({
+            email: '',
+            password: '',
+            firstName: '',
+            lastName: '',
+            role: 'user' as 'user' | 'creator'
+          });
+          setIsLogin(true);
+        }
       } else {
         toast({
           title: "Error",

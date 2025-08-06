@@ -12,15 +12,25 @@ import CreateJob from "@/pages/create-job";
 import CreateCourse from "@/pages/create-course";
 import CreateContent from "@/pages/create-content";
 import CreateEvent from "@/pages/create-event";
+import Jobs from "@/pages/jobs";
+import Courses from "@/pages/courses";
+import Events from "@/pages/events";
+import Articles from "@/pages/articles";
+import News from "@/pages/news";
 import NotFound from "@/pages/not-found";
 
 function AuthenticatedRouter() {
   return (
     <Switch>
-      <Route path="/" component={Dashboard} />
+      <Route path="/" component={UserDashboard} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/dashboard/user" component={UserDashboard} />
       <Route path="/dashboard/creator" component={CreatorDashboard} />
+      <Route path="/jobs" component={Jobs} />
+      <Route path="/courses" component={Courses} />
+      <Route path="/events" component={Events} />
+      <Route path="/articles" component={Articles} />
+      <Route path="/news" component={News} />
       <Route path="/create-job" component={CreateJob} />
       <Route path="/create-course" component={CreateCourse} />
       <Route path="/create-content" component={CreateContent} />
