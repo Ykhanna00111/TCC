@@ -98,7 +98,7 @@ export default function UserDashboard() {
               <div className="text-center">
                 <Badge className="bg-green-600 text-white px-4 py-2">
                   <Users className="w-4 h-4 mr-2" />
-                  Join 10,000+ cybersecurity professionals
+                  Join cybersecurity professionals
                 </Badge>
               </div>
             </CardContent>
@@ -107,44 +107,7 @@ export default function UserDashboard() {
 
 
 
-        {/* Platform Stats Section */}
-        <div className="mb-8">
-          <Card className="bg-gray-800 border-gray-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center">
-                <TrendingUp className="w-5 h-5 mr-2 text-cyan-400" />
-                Platform Statistics
-              </CardTitle>
-              <CardDescription className="text-gray-400">
-                Community insights and engagement metrics
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="text-center p-4 bg-gray-700 rounded-lg">
-                  <div className="text-3xl font-bold text-cyan-400 mb-2">
-                    {jobs.length + courses.length + events.length + content.length + news.length}
-                  </div>
-                  <div className="text-sm text-gray-400">Total Resources</div>
-                </div>
-                <div className="text-center p-4 bg-gray-700 rounded-lg">
-                  <div className="text-3xl font-bold text-cyan-400 mb-2">10,247</div>
-                  <div className="text-sm text-gray-400">Active Members</div>
-                </div>
-                <div className="text-center p-4 bg-gray-700 rounded-lg">
-                  <div className="text-3xl font-bold text-cyan-400 mb-2">+1,204</div>
-                  <div className="text-sm text-gray-400">This Month</div>
-                </div>
-              </div>
-              <div className="mt-6 text-center">
-                <Badge className="bg-cyan-600 text-white px-4 py-2">
-                  <Users className="w-4 h-4 mr-2" />
-                  Growing cybersecurity community
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+
 
         {/* Quick Highlights */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
