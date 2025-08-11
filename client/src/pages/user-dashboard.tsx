@@ -50,7 +50,6 @@ export default function UserDashboard() {
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <BackButton className="mb-6" />
         {/* Welcome & Platform Overview */}
         <div className="mb-8">
           <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">

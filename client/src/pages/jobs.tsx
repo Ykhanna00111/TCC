@@ -21,12 +21,15 @@ export default function JobsPage() {
 
   const filteredJobs = (jobs as any[]).filter(job => {
     const matchesSearch = job.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         job.company.toLowerCase().includes(searchTerm.toLowerCase());
+                         job.company.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         job.location.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "all" || job.type === typeFilter;
     const matchesLevel = levelFilter === "all" || job.level === levelFilter;
-    const matchesWorkType = workTypeFilter === "all" || job.workType === workTypeFilter;
+    // Fix work type filtering to handle both workType and work_type field names
+    const jobWorkType = job.workType || job.work_type;
+    const matchesWorkType = workTypeFilter === "all" || jobWorkType === workTypeFilter;
     
-    return matchesSearch && matchesType && matchesLevel && matchesWorkType;
+    return matchesSearch && matchesType && matchesLevel && matchesWorkType && job.isActive;
   });
 
   if (isLoading) {
@@ -148,6 +151,9 @@ export default function JobsPage() {
                   </Badge>
                   <Badge variant="outline" className="text-purple-400 border-purple-400">
                     {job.level}
+                  </Badge>
+                  <Badge variant="outline" className="text-cyan-400 border-cyan-400">
+                    {job.workType}
                   </Badge>
                   {job.isActive && (
                     <Badge className="bg-green-500 text-black">
