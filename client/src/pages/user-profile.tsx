@@ -71,7 +71,7 @@ export default function UserProfile() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard">
+            <Link href="/">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Dashboard
             </Link>
@@ -83,9 +83,9 @@ export default function UserProfile() {
             </div>
             <div>
               <h1 className="text-3xl font-bold text-white">
-                {user?.firstName} {user?.lastName}
+                {(user as any)?.firstName} {(user as any)?.lastName}
               </h1>
-              <p className="text-gray-400">{user?.email}</p>
+              <p className="text-gray-400">{(user as any)?.email}</p>
               <Badge className="mt-1 bg-green-600 text-white">
                 User Account
               </Badge>
