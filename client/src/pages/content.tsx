@@ -44,6 +44,8 @@ export default function ContentPage() {
       case 'article': return <FileText className="w-4 h-4" />;
       case 'writeup': return <FileText className="w-4 h-4" />;
       case 'walkthrough': return <Play className="w-4 h-4" />;
+      case 'video': return <Video className="w-4 h-4" />;
+      case 'lab': return <Calendar className="w-4 h-4" />;
       case 'promotion': return <Heart className="w-4 h-4" />;
       default: return <FileText className="w-4 h-4" />;
     }
@@ -55,6 +57,8 @@ export default function ContentPage() {
       case 'article': return 'text-purple-400 border-purple-400';
       case 'writeup': return 'text-orange-400 border-orange-400';
       case 'walkthrough': return 'text-cyan-400 border-cyan-400';
+      case 'video': return 'text-red-400 border-red-400';
+      case 'lab': return 'text-yellow-400 border-yellow-400';
       case 'promotion': return 'text-pink-400 border-pink-400';
       default: return 'text-green-400 border-green-400';
     }
@@ -85,7 +89,7 @@ export default function ContentPage() {
             <span className="text-white">Cyber</span>
             <span className="text-green-400">InfoSec</span> Content
           </h1>
-          <p className="text-gray-400">Discover research papers, articles, writeups, walkthroughs, and promotional content from cybersecurity experts</p>
+          <p className="text-gray-400">Discover research papers, articles, writeups, walkthroughs, videos, labs, and promotional content from cybersecurity experts</p>
         </div>
 
         {/* Search and Filters */}
@@ -110,6 +114,8 @@ export default function ContentPage() {
               <SelectItem value="article">Articles</SelectItem>
               <SelectItem value="writeup">Writeups</SelectItem>
               <SelectItem value="walkthrough">Walkthroughs</SelectItem>
+              <SelectItem value="video">Videos</SelectItem>
+              <SelectItem value="lab">Labs</SelectItem>
               <SelectItem value="promotion">Promotions</SelectItem>
             </SelectContent>
           </Select>

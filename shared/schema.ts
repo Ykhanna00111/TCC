@@ -80,7 +80,7 @@ export const content = pgTable("content", {
   title: varchar("title").notNull(),
   description: text("description").notNull(),
   authorId: varchar("author_id").references(() => users.id),
-  type: varchar("type").notNull(), // research-paper, article, promotion
+  type: varchar("type").notNull(), // research-paper, article, writeup, walkthrough, video, lab, promotion
   promotionUrl: varchar("promotion_url"), // for LinkedIn, YouTube, etc. links
   category: varchar("category").notNull(),
   content: text("content"), // full content/body

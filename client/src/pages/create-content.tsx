@@ -148,11 +148,13 @@ export default function CreateContentPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="blog">Blog Post</SelectItem>
-                          <SelectItem value="writeup">Security Writeup</SelectItem>
+                          <SelectItem value="research-paper">Research Paper</SelectItem>
+                          <SelectItem value="article">Article</SelectItem>
+                          <SelectItem value="writeup">Writeup</SelectItem>
                           <SelectItem value="walkthrough">Walkthrough</SelectItem>
-                          <SelectItem value="tutorial">Tutorial</SelectItem>
-                          <SelectItem value="video">Video Content</SelectItem>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="lab">Lab</SelectItem>
+                          <SelectItem value="promotion">Promotion</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
