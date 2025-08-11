@@ -311,15 +311,7 @@ export default function CreatorDashboard() {
                 </div>
                 <div className="text-gray-400">Total Items Created</div>
               </div>
-              <div className="pt-4">
-                <Button
-                  variant="outline"
-                  className="w-full border-green-400 text-green-400 hover:bg-green-400 hover:text-black"
-                  onClick={() => window.location.href = '/user-dashboard'}
-                >
-                  Switch to User View
-                </Button>
-              </div>
+
             </CardContent>
           </Card>
         </div>

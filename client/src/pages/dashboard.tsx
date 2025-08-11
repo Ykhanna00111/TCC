@@ -191,50 +191,7 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        {/* Creator Actions */}
-        {isCreator && (
-          <div className="mt-8">
-            <Card className="bg-gray-800 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white flex items-center">
-                  <Plus className="w-5 h-5 mr-2" />
-                  Creator Actions
-                </CardTitle>
-                <CardDescription className="text-gray-400">
-                  Manage your content and contributions
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <Button variant="outline" className="h-20 flex flex-col" asChild>
-                    <Link href="/create-job">
-                      <Briefcase className="w-6 h-6 mb-2" />
-                      Post Job
-                    </Link>
-                  </Button>
-                  <Button variant="outline" className="h-20 flex flex-col" asChild>
-                    <Link href="/create-course">
-                      <GraduationCap className="w-6 h-6 mb-2" />
-                      Create Course
-                    </Link>
-                  </Button>
-                  <Button variant="outline" className="h-20 flex flex-col" asChild>
-                    <Link href="/create-content">
-                      <FileText className="w-6 h-6 mb-2" />
-                      Write Article
-                    </Link>
-                  </Button>
-                  <Button variant="outline" className="h-20 flex flex-col" asChild>
-                    <Link href="/create-event">
-                      <Calendar className="w-6 h-6 mb-2" />
-                      Host Event
-                    </Link>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+
       </div>
     </div>
   );
