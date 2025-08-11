@@ -117,58 +117,9 @@ export default function CleanLogin() {
           z-index: 1;
         }
         
-        .matrix-rain {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          pointer-events: none;
-          overflow: hidden;
-          z-index: 2;
-        }
+
         
-        .matrix-column {
-          position: absolute;
-          top: -100%;
-          width: 20px;
-          color: #00ff41;
-          font-family: 'Courier New', monospace;
-          font-size: 14px;
-          line-height: 1.2;
-          animation: matrix-fall linear infinite;
-          text-shadow: 0 0 8px #00ff41, 0 0 15px #00ff41;
-          opacity: 0.8;
-        }
-        
-        .matrix-column:nth-child(1) { left: 3%; animation-duration: 8s; animation-delay: 0s; }
-        .matrix-column:nth-child(2) { left: 10%; animation-duration: 12s; animation-delay: 2s; }
-        .matrix-column:nth-child(3) { left: 17%; animation-duration: 10s; animation-delay: 4s; }
-        .matrix-column:nth-child(4) { left: 24%; animation-duration: 9s; animation-delay: 1s; }
-        .matrix-column:nth-child(5) { left: 31%; animation-duration: 11s; animation-delay: 3s; }
-        .matrix-column:nth-child(6) { left: 38%; animation-duration: 13s; animation-delay: 5s; }
-        .matrix-column:nth-child(7) { left: 45%; animation-duration: 8s; animation-delay: 2.5s; }
-        .matrix-column:nth-child(8) { left: 52%; animation-duration: 14s; animation-delay: 1.5s; }
-        .matrix-column:nth-child(9) { left: 59%; animation-duration: 9s; animation-delay: 4.5s; }
-        .matrix-column:nth-child(10) { left: 66%; animation-duration: 10s; animation-delay: 0.5s; }
-        .matrix-column:nth-child(11) { left: 73%; animation-duration: 11s; animation-delay: 3.5s; }
-        .matrix-column:nth-child(12) { left: 80%; animation-duration: 9s; animation-delay: 1.8s; }
-        .matrix-column:nth-child(13) { left: 87%; animation-duration: 13s; animation-delay: 4.2s; }
-        .matrix-column:nth-child(14) { left: 94%; animation-duration: 10s; animation-delay: 2.8s; }
-        
-        .circuit-lines {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          background-image: 
-            linear-gradient(90deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%),
-            linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%);
-          background-size: 200px 200px, 300px 300px;
-          animation: circuit-pulse 8s ease-in-out infinite;
-          z-index: 3;
-        }
+
         
         .scanner-line {
           position: absolute;
@@ -182,33 +133,7 @@ export default function CleanLogin() {
         
 
         
-        @keyframes matrix-fall {
-          0% {
-            transform: translateY(-120vh);
-            opacity: 0;
-          }
-          5% {
-            opacity: 1;
-          }
-          95% {
-            opacity: 1;
-          }
-          100% {
-            transform: translateY(120vh);
-            opacity: 0;
-          }
-        }
-        
-        @keyframes circuit-pulse {
-          0%, 100% {
-            opacity: 0.3;
-            transform: scale(1);
-          }
-          50% {
-            opacity: 0.8;
-            transform: scale(1.05);
-          }
-        }
+
         
         @keyframes scanner-sweep {
           0% {
@@ -328,26 +253,9 @@ export default function CleanLogin() {
       {/* Advanced Cybersecurity Background */}
       <div className="cyber-bg"></div>
       
-      {/* Matrix Rain Effect */}
-      <div className="matrix-rain">
-        <div className="matrix-column">01100001<br/>11010110<br/>00110101<br/>10101010<br/>01011001<br/>11001100<br/>00101101<br/>10110011<br/>01001010<br/>11100001</div>
-        <div className="matrix-column">10011010<br/>01100011<br/>11010101<br/>00101110<br/>10110001<br/>01011100<br/>11001010<br/>00110111<br/>10101001<br/>01110010</div>
-        <div className="matrix-column">01110100<br/>10010101<br/>00101011<br/>11000110<br/>01011010<br/>10100011<br/>00111001<br/>11010100<br/>01001110<br/>10110101</div>
-        <div className="matrix-column">11001001<br/>00110110<br/>10101100<br/>01010011<br/>11100001<br/>00101010<br/>10011101<br/>01110010<br/>10100110<br/>00011011</div>
-        <div className="matrix-column">00101110<br/>11010001<br/>01001101<br/>10110010<br/>00110100<br/>11001011<br/>01010110<br/>10101001<br/>00111010<br/>11100100</div>
-        <div className="matrix-column">10110011<br/>01001010<br/>11000101<br/>00101101<br/>10010110<br/>01110001<br/>10101100<br/>00110010<br/>11001001<br/>01011010</div>
-        <div className="matrix-column">01100010<br/>10011001<br/>00101011<br/>11010100<br/>01001110<br/>10110101<br/>00110001<br/>11001010<br/>01010011<br/>10100110</div>
-        <div className="matrix-column">11010101<br/>00100110<br/>10001011<br/>01110010<br/>11001001<br/>00101101<br/>10110100<br/>01001010<br/>11000011<br/>00110110</div>
-        <div className="matrix-column">00111001<br/>11010010<br/>01001101<br/>10100110<br/>00110011<br/>11001100<br/>01010001<br/>10110010<br/>00101110<br/>11000101</div>
-        <div className="matrix-column">10101001<br/>01001110<br/>11010011<br/>00110101<br/>10100010<br/>01110110<br/>11001001<br/>00101011<br/>10010100<br/>01110001</div>
-        <div className="matrix-column">11010110<br/>00100101<br/>10111001<br/>01010100<br/>11000011<br/>00101110<br/>10110010<br/>01001101<br/>11010001<br/>00110110</div>
-        <div className="matrix-column">01001010<br/>11100110<br/>00101001<br/>10010101<br/>01110011<br/>10001100<br/>00110110<br/>11010010<br/>01001011<br/>10100001</div>
-        <div className="matrix-column">10110011<br/>00101100<br/>11010001<br/>01001110<br/>10100101<br/>00111010<br/>11000110<br/>01010011<br/>10011001<br/>00110100</div>
-        <div className="matrix-column">00111001<br/>10101010<br/>01100011<br/>11010100<br/>00101001<br/>10110110<br/>01001010<br/>11000101<br/>00110010<br/>10101001</div>
-      </div>
+
       
-      {/* Circuit Pattern */}
-      <div className="circuit-lines"></div>
+
       
       {/* Scanning Line */}
       <div className="scanner-line"></div>
