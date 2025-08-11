@@ -13,7 +13,8 @@ import {
   Eye, 
   Heart, 
   Calendar,
-  User as UserIcon
+  User as UserIcon,
+  Play
 } from "lucide-react";
 import Header from "@/components/Header";
 import BackButton from "@/components/back-button";
@@ -41,6 +42,8 @@ export default function ContentPage() {
     switch (type) {
       case 'research-paper': return <FileText className="w-4 h-4" />;
       case 'article': return <FileText className="w-4 h-4" />;
+      case 'writeup': return <FileText className="w-4 h-4" />;
+      case 'walkthrough': return <Play className="w-4 h-4" />;
       case 'promotion': return <Heart className="w-4 h-4" />;
       default: return <FileText className="w-4 h-4" />;
     }
@@ -50,6 +53,8 @@ export default function ContentPage() {
     switch (type) {
       case 'research-paper': return 'text-blue-400 border-blue-400';
       case 'article': return 'text-purple-400 border-purple-400';
+      case 'writeup': return 'text-orange-400 border-orange-400';
+      case 'walkthrough': return 'text-cyan-400 border-cyan-400';
       case 'promotion': return 'text-pink-400 border-pink-400';
       default: return 'text-green-400 border-green-400';
     }
@@ -80,7 +85,7 @@ export default function ContentPage() {
             <span className="text-white">Cyber</span>
             <span className="text-green-400">InfoSec</span> Content
           </h1>
-          <p className="text-gray-400">Discover research papers, articles, and promotional content from cybersecurity experts</p>
+          <p className="text-gray-400">Discover research papers, articles, writeups, walkthroughs, and promotional content from cybersecurity experts</p>
         </div>
 
         {/* Search and Filters */}
@@ -103,9 +108,9 @@ export default function ContentPage() {
               <SelectItem value="all">All Types</SelectItem>
               <SelectItem value="research-paper">Research Papers</SelectItem>
               <SelectItem value="article">Articles</SelectItem>
+              <SelectItem value="writeup">Writeups</SelectItem>
+              <SelectItem value="walkthrough">Walkthroughs</SelectItem>
               <SelectItem value="promotion">Promotions</SelectItem>
-              <SelectItem value="tutorial">Tutorials</SelectItem>
-              <SelectItem value="video">Videos</SelectItem>
             </SelectContent>
           </Select>
 

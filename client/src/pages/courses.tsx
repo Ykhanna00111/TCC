@@ -75,6 +75,32 @@ export default function CoursesPage() {
               <SelectItem value="Incident Response">Incident Response</SelectItem>
               <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
               <SelectItem value="Web Security">Web Security</SelectItem>
+              <SelectItem value="Cryptography">Cryptography</SelectItem>
+              <SelectItem value="Digital Forensics">Digital Forensics</SelectItem>
+              <SelectItem value="Cloud Security">Cloud Security</SelectItem>
+              <SelectItem value="Mobile Security">Mobile Security</SelectItem>
+              <SelectItem value="IoT Security">IoT Security</SelectItem>
+              <SelectItem value="DevSecOps">DevSecOps</SelectItem>
+              <SelectItem value="Risk Management">Risk Management</SelectItem>
+              <SelectItem value="Compliance">Compliance</SelectItem>
+              <SelectItem value="Security Architecture">Security Architecture</SelectItem>
+              <SelectItem value="Threat Intelligence">Threat Intelligence</SelectItem>
+              <SelectItem value="Security Operations">Security Operations</SelectItem>
+              <SelectItem value="Vulnerability Management">Vulnerability Management</SelectItem>
+              <SelectItem value="Security Awareness">Security Awareness</SelectItem>
+              <SelectItem value="Phishing">Phishing</SelectItem>
+              <SelectItem value="Social Engineering">Social Engineering</SelectItem>
+              <SelectItem value="Red Team">Red Team</SelectItem>
+              <SelectItem value="Blue Team">Blue Team</SelectItem>
+              <SelectItem value="Purple Team">Purple Team</SelectItem>
+              <SelectItem value="OSINT">OSINT</SelectItem>
+              <SelectItem value="Reverse Engineering">Reverse Engineering</SelectItem>
+              <SelectItem value="Binary Analysis">Binary Analysis</SelectItem>
+              <SelectItem value="API Security">API Security</SelectItem>
+              <SelectItem value="Container Security">Container Security</SelectItem>
+              <SelectItem value="Zero Trust">Zero Trust</SelectItem>
+              <SelectItem value="Identity & Access Management">Identity & Access Management</SelectItem>
+              <SelectItem value="SIEM/SOAR">SIEM/SOAR</SelectItem>
               <SelectItem value="Education">Education</SelectItem>
             </SelectContent>
           </Select>

@@ -80,6 +80,8 @@ export default function ArticlesPage() {
               <SelectItem value="all">All Types</SelectItem>
               <SelectItem value="research-paper">Research Papers</SelectItem>
               <SelectItem value="article">Articles</SelectItem>
+              <SelectItem value="writeup">Writeups</SelectItem>
+              <SelectItem value="walkthrough">Walkthroughs</SelectItem>
               <SelectItem value="promotion">Promotions</SelectItem>
             </SelectContent>
           </Select>
