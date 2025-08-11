@@ -90,19 +90,157 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center px-4 py-8">
+    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 py-8 relative overflow-y-auto">
       <style>{`
+        /* Advanced cybersecurity background */
         body {
-          overflow: hidden;
+          overflow-x: hidden;
         }
         
-        /* Simple login form styling */
-        .login-container {
+        .cyber-bg {
+          position: absolute;
+          top: 0;
+          left: 0;
           width: 100%;
-          max-width: 400px;
-          z-index: 10;
-          position: relative;
+          height: 100%;
+          background: #000000 url('https://images.unsplash.com/photo-1550751827-4bd374c3f58b?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&h=1080') center/cover no-repeat;
         }
+        
+        .cyber-bg::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background: rgba(0, 0, 0, 0.7);
+          z-index: 1;
+        }
+        
+        .matrix-rain {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          overflow: hidden;
+          z-index: 2;
+        }
+        
+        .matrix-column {
+          position: absolute;
+          top: -100%;
+          width: 20px;
+          color: #00ff41;
+          font-family: 'Courier New', monospace;
+          font-size: 14px;
+          line-height: 1.2;
+          animation: matrix-fall linear infinite;
+          text-shadow: 0 0 8px #00ff41, 0 0 15px #00ff41;
+          opacity: 0.8;
+        }
+        
+        .matrix-column:nth-child(1) { left: 3%; animation-duration: 8s; animation-delay: 0s; }
+        .matrix-column:nth-child(2) { left: 10%; animation-duration: 12s; animation-delay: 2s; }
+        .matrix-column:nth-child(3) { left: 17%; animation-duration: 10s; animation-delay: 4s; }
+        .matrix-column:nth-child(4) { left: 24%; animation-duration: 9s; animation-delay: 1s; }
+        .matrix-column:nth-child(5) { left: 31%; animation-duration: 11s; animation-delay: 3s; }
+        .matrix-column:nth-child(6) { left: 38%; animation-duration: 13s; animation-delay: 5s; }
+        .matrix-column:nth-child(7) { left: 45%; animation-duration: 8s; animation-delay: 2.5s; }
+        .matrix-column:nth-child(8) { left: 52%; animation-duration: 14s; animation-delay: 1.5s; }
+        .matrix-column:nth-child(9) { left: 59%; animation-duration: 9s; animation-delay: 4.5s; }
+        .matrix-column:nth-child(10) { left: 66%; animation-duration: 10s; animation-delay: 0.5s; }
+        .matrix-column:nth-child(11) { left: 73%; animation-duration: 11s; animation-delay: 3.5s; }
+        .matrix-column:nth-child(12) { left: 80%; animation-duration: 9s; animation-delay: 1.8s; }
+        .matrix-column:nth-child(13) { left: 87%; animation-duration: 13s; animation-delay: 4.2s; }
+        .matrix-column:nth-child(14) { left: 94%; animation-duration: 10s; animation-delay: 2.8s; }
+        
+        .circuit-lines {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background-image: 
+            linear-gradient(90deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%),
+            linear-gradient(0deg, transparent 0%, rgba(0, 255, 65, 0.2) 50%, transparent 100%);
+          background-size: 200px 200px, 300px 300px;
+          animation: circuit-pulse 8s ease-in-out infinite;
+          z-index: 3;
+        }
+        
+        .scanner-line {
+          position: absolute;
+          width: 100%;
+          height: 3px;
+          background: linear-gradient(90deg, transparent 0%, #00ff41 50%, transparent 100%);
+          box-shadow: 0 0 30px #00ff41, 0 0 50px #00ff41;
+          animation: scanner-sweep 6s ease-in-out infinite;
+          z-index: 4;
+        }
+        
+
+        
+        @keyframes matrix-fall {
+          0% {
+            transform: translateY(-120vh);
+            opacity: 0;
+          }
+          5% {
+            opacity: 1;
+          }
+          95% {
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(120vh);
+            opacity: 0;
+          }
+        }
+        
+        @keyframes circuit-pulse {
+          0%, 100% {
+            opacity: 0.3;
+            transform: scale(1);
+          }
+          50% {
+            opacity: 0.8;
+            transform: scale(1.05);
+          }
+        }
+        
+        @keyframes scanner-sweep {
+          0% {
+            top: -2px;
+            opacity: 0;
+          }
+          10% {
+            opacity: 1;
+          }
+          90% {
+            opacity: 1;
+          }
+          100% {
+            top: 100%;
+            opacity: 0;
+          }
+        }
+        
+
+        
+        /* Cyber tagline styling */
+        .cyber-tagline {
+          text-align: center;
+          margin-top: 0.25rem;
+        }
+        
+        .cyber-tagline h2 {
+          text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
+          animation: glow-pulse 3s ease-in-out infinite;
+        }
+        
+
         
         @keyframes glow-pulse {
           0%, 100% {
