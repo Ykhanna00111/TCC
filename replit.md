@@ -21,6 +21,11 @@ A comprehensive cybersecurity platform built with Python FastAPI that serves as 
 7. **Profile Analytics**: User tracking for enrollments/completions, creator analytics for content performance
 
 ## Recent Changes
+- **Jan 11, 2025**: Made Creator Dashboard the main landing page and default dashboard for all users
+- **Jan 11, 2025**: Added Creator Profile & Actions section with comprehensive filtering options for jobs, courses, content, and events
+- **Jan 11, 2025**: Updated routing structure to make creator dashboard accessible at "/" and "/dashboard"
+- **Jan 11, 2025**: Removed back button from creator dashboard as it's now the main page
+- **Jan 11, 2025**: Fixed user profile navigation to return to main dashboard ("/dashboard")
 - **Jan 6, 2025**: Removed "Share Your Knowledge" section from user dashboard and added simple "Content" preview section
 - **Jan 6, 2025**: Updated creator dashboard with organized creation options for jobs, events, courses, content, and updates
 - **Jan 6, 2025**: Created content viewing page for users to browse blogs, writeups, walkthroughs by creators

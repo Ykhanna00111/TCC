@@ -26,10 +26,10 @@ import NotFound from "@/pages/not-found";
 function AuthenticatedRouter() {
   return (
     <Switch>
-      <Route path="/" component={UserDashboard} />
-      <Route path="/dashboard" component={Dashboard} />
-      <Route path="/dashboard/user" component={UserDashboard} />
-      <Route path="/dashboard/creator" component={CreatorDashboard} />
+      <Route path="/" component={CreatorDashboard} />
+      <Route path="/dashboard" component={CreatorDashboard} />
+      <Route path="/user-dashboard" component={UserDashboard} />
+      <Route path="/creator-dashboard" component={CreatorDashboard} />
       <Route path="/jobs" component={Jobs} />
       <Route path="/courses" component={Courses} />
       <Route path="/events" component={Events} />

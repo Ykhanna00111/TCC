@@ -59,7 +59,7 @@ export default function Header() {
       `}</style>
       
       <div className="flex items-center justify-between max-w-7xl mx-auto">
-        <Link href="/" className="flex items-center space-x-3">
+        <Link href="/dashboard" className="flex items-center space-x-3">
           <div className="header-logo-container">
             <div className="header-logo-flip">
               <img 

@@ -59,7 +59,7 @@ export default function CreatorDashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <BackButton className="mb-6" />
+
         
         {/* Welcome Section */}
         <div className="mb-8">
@@ -315,9 +315,9 @@ export default function CreatorDashboard() {
                 <Button
                   variant="outline"
                   className="w-full border-green-400 text-green-400 hover:bg-green-400 hover:text-black"
-                  onClick={() => window.location.href = '/'}
+                  onClick={() => window.location.href = '/user-dashboard'}
                 >
-                  View Public Platform
+                  Switch to User View
                 </Button>
               </div>
             </CardContent>
