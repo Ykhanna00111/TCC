@@ -171,6 +171,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete('/api/jobs/:id', checkCreator, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const job = await storage.getJobById(id);
+      
+      if (!job) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+      
+      // Check if user owns this job
+      if (job.creatorId !== req.session.userId) {
+        return res.status(403).json({ message: "Not authorized to delete this job" });
+      }
+      
+      await storage.deleteJob(id);
+      res.json({ message: "Job deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting job:", error);
+      res.status(500).json({ message: "Failed to delete job" });
+    }
+  });
+
   // Course routes
   app.get('/api/courses', async (req, res) => {
     try {
@@ -213,6 +235,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating course:", error);
       res.status(500).json({ message: "Failed to create course" });
+    }
+  });
+
+  app.delete('/api/courses/:id', checkCreator, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const course = await storage.getCourseById(id);
+      
+      if (!course) {
+        return res.status(404).json({ message: "Course not found" });
+      }
+      
+      // Check if user owns this course
+      if (course.instructorId !== req.session.userId) {
+        return res.status(403).json({ message: "Not authorized to delete this course" });
+      }
+      
+      await storage.deleteCourse(id);
+      res.json({ message: "Course deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting course:", error);
+      res.status(500).json({ message: "Failed to delete course" });
     }
   });
 
@@ -334,6 +378,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating event:", error);
       res.status(500).json({ message: "Failed to create event" });
+    }
+  });
+
+  app.delete('/api/events/:id', checkCreator, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const event = await storage.getEventById(id);
+      
+      if (!event) {
+        return res.status(404).json({ message: "Event not found" });
+      }
+      
+      // Check if user owns this event
+      if (event.organizerId !== req.session.userId) {
+        return res.status(403).json({ message: "Not authorized to delete this event" });
+      }
+      
+      await storage.deleteEvent(id);
+      res.json({ message: "Event deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting event:", error);
+      res.status(500).json({ message: "Failed to delete event" });
     }
   });
 

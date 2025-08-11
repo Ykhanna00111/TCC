@@ -16,7 +16,9 @@ import {
   Plus, 
   ArrowLeft,
   MoreVertical,
-  Calendar
+  Calendar,
+  Briefcase,
+  GraduationCap
 } from "lucide-react";
 import { 
   DropdownMenu,
@@ -49,39 +51,75 @@ export default function MyContentPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedContent, setSelectedContent] = useState<any>(null);
 
-  const { data: content = [], isLoading } = useQuery({
+  const { data: content = [], isLoading: contentLoading } = useQuery({
     queryKey: ['/api/content'],
   });
+  
+  const { data: jobs = [], isLoading: jobsLoading } = useQuery({
+    queryKey: ['/api/jobs'],
+  });
+  
+  const { data: courses = [], isLoading: coursesLoading } = useQuery({
+    queryKey: ['/api/courses'],
+  });
+  
+  const { data: events = [], isLoading: eventsLoading } = useQuery({
+    queryKey: ['/api/events'],
+  });
+
+  const isLoading = contentLoading || jobsLoading || coursesLoading || eventsLoading;
+
+  // Combine all creator content into one array
+  const allCreatorContent = [
+    ...(content as any[]).map(item => ({ ...item, contentType: 'content' })),
+    ...(jobs as any[]).map(item => ({ ...item, contentType: 'job' })),
+    ...(courses as any[]).map(item => ({ ...item, contentType: 'course' })),
+    ...(events as any[]).map(item => ({ ...item, contentType: 'event' }))
+  ];
 
   // Filter user's content only (in a real app, this would be filtered by user ID on the backend)
-  const userContent = (content as any[]).filter(item => {
-    const matchesSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         item.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = typeFilter === "all" || item.type === typeFilter;
+  const userContent = allCreatorContent.filter(item => {
+    const title = item.title || item.name || '';
+    const description = item.description || '';
+    const matchesSearch = title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         description.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesType = typeFilter === "all" || item.contentType === typeFilter || item.type === typeFilter;
     const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
     
     return matchesSearch && matchesType && matchesCategory;
   });
 
   const deleteContentMutation = useMutation({
-    mutationFn: async (id: number) => {
-      return await apiRequest(`/api/content/${id}`, {
+    mutationFn: async ({ id, contentType }: { id: number, contentType: string }) => {
+      const endpoint = contentType === 'job' ? 'jobs' : 
+                      contentType === 'course' ? 'courses' :
+                      contentType === 'event' ? 'events' : 'content';
+      return await apiRequest(`/api/${endpoint}/${id}`, {
         method: 'DELETE',
       });
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
+      const contentTypeName = variables.contentType === 'job' ? 'Job' :
+                             variables.contentType === 'course' ? 'Course' :
+                             variables.contentType === 'event' ? 'Event' : 'Content';
       toast({
         title: "Success!",
-        description: "Content deleted successfully.",
+        description: `${contentTypeName} deleted successfully.`,
       });
+      
+      // Invalidate all relevant queries
       queryClient.invalidateQueries({ queryKey: ['/api/content'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/events'] });
+      
       setDeleteDialogOpen(false);
       setSelectedContent(null);
     },
     onError: (error: any) => {
       toast({
         title: "Error",
-        description: error.message || "Failed to delete content",
+        description: error.message || "Failed to delete item",
         variant: "destructive",
       });
     },
@@ -94,11 +132,18 @@ export default function MyContentPage() {
 
   const confirmDelete = () => {
     if (selectedContent) {
-      deleteContentMutation.mutate(selectedContent.id);
+      deleteContentMutation.mutate({ 
+        id: selectedContent.id, 
+        contentType: selectedContent.contentType 
+      });
     }
   };
 
-  const getTypeIcon = (type: string) => {
+  const getTypeIcon = (contentType: string, type?: string) => {
+    if (contentType === 'job') return <Briefcase className="w-4 h-4" />;
+    if (contentType === 'course') return <GraduationCap className="w-4 h-4" />;
+    if (contentType === 'event') return <Calendar className="w-4 h-4" />;
+    
     switch (type) {
       case 'video': return <Video className="w-4 h-4" />;
       case 'writeup': return <FileText className="w-4 h-4" />;
@@ -107,7 +152,11 @@ export default function MyContentPage() {
     }
   };
 
-  const getTypeColor = (type: string) => {
+  const getTypeColor = (contentType: string, type?: string) => {
+    if (contentType === 'job') return 'text-green-400 border-green-400';
+    if (contentType === 'course') return 'text-blue-400 border-blue-400';
+    if (contentType === 'event') return 'text-orange-400 border-orange-400';
+    
     switch (type) {
       case 'video': return 'text-red-400 border-red-400';
       case 'writeup': return 'text-purple-400 border-purple-400';
@@ -175,10 +224,12 @@ export default function MyContentPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="blog">Blog Posts</SelectItem>
+              <SelectItem value="job">Jobs</SelectItem>
+              <SelectItem value="course">Courses</SelectItem>
+              <SelectItem value="event">Events</SelectItem>
+              <SelectItem value="content">Articles</SelectItem>
               <SelectItem value="writeup">Writeups</SelectItem>
               <SelectItem value="walkthrough">Walkthroughs</SelectItem>
-              <SelectItem value="tutorial">Tutorials</SelectItem>
               <SelectItem value="video">Videos</SelectItem>
             </SelectContent>
           </Select>
@@ -245,7 +296,7 @@ export default function MyContentPage() {
             <CardContent className="p-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-purple-400">
-                  {userContent.filter(item => item.isPublished).length}
+                  {userContent.filter(item => item.isPublished || item.isActive).length}
                 </div>
                 <div className="text-sm text-gray-400">Published</div>
               </div>
@@ -261,17 +312,22 @@ export default function MyContentPage() {
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <Badge variant="outline" className={`text-xs ${getTypeColor(item.type)}`}>
+                      <Badge variant="outline" className={`text-xs ${getTypeColor(item.contentType, item.type)}`}>
                         <span className="flex items-center gap-1">
-                          {getTypeIcon(item.type)}
-                          {item.type}
+                          {getTypeIcon(item.contentType, item.type)}
+                          {item.contentType === 'content' ? (item.type || 'Article') : 
+                           item.contentType === 'job' ? 'Job' :
+                           item.contentType === 'course' ? 'Course' : 
+                           item.contentType === 'event' ? 'Event' : item.contentType}
                         </span>
                       </Badge>
-                      <Badge variant="outline" className="text-xs text-blue-400 border-blue-400">
-                        {item.category}
-                      </Badge>
+                      {item.category && (
+                        <Badge variant="outline" className="text-xs text-blue-400 border-blue-400">
+                          {item.category}
+                        </Badge>
+                      )}
                     </div>
-                    <CardTitle className="text-white text-lg line-clamp-2">{item.title}</CardTitle>
+                    <CardTitle className="text-white text-lg line-clamp-2">{item.title || item.name}</CardTitle>
                     <CardDescription className="text-gray-400 mt-1">
                       <div className="flex items-center text-xs">
                         <Calendar className="w-3 h-3 mr-1" />
@@ -323,9 +379,9 @@ export default function MyContentPage() {
                   </div>
                   <Badge 
                     variant="outline" 
-                    className={`text-xs ${item.isPublished ? 'text-green-400 border-green-400' : 'text-yellow-400 border-yellow-400'}`}
+                    className={`text-xs ${(item.isPublished || item.isActive) ? 'text-green-400 border-green-400' : 'text-yellow-400 border-yellow-400'}`}
                   >
-                    {item.isPublished ? 'Published' : 'Draft'}
+                    {(item.isPublished || item.isActive) ? 'Published' : 'Draft'}
                   </Badge>
                 </div>
 
