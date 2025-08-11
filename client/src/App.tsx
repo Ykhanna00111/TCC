@@ -24,10 +24,16 @@ import CreatorProfile from "@/pages/creator-profile";
 import NotFound from "@/pages/not-found";
 
 function AuthenticatedRouter() {
+  const { user } = useAuth();
+  const isCreator = (user as any)?.role === 'creator';
+  
+  const HomePage = () => isCreator ? <CreatorDashboard /> : <UserDashboard />;
+  const DashboardPage = () => isCreator ? <CreatorDashboard /> : <UserDashboard />;
+  
   return (
     <Switch>
-      <Route path="/" component={UserDashboard} />
-      <Route path="/dashboard" component={UserDashboard} />
+      <Route path="/" component={HomePage} />
+      <Route path="/dashboard" component={DashboardPage} />
       <Route path="/user-dashboard" component={UserDashboard} />
       <Route path="/creator-dashboard" component={CreatorDashboard} />
       <Route path="/jobs" component={Jobs} />
