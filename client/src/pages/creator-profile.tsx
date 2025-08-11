@@ -75,7 +75,7 @@ export default function CreatorProfile() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard/creator">
+            <Link href="/creator-dashboard">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Dashboard
             </Link>
