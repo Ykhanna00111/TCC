@@ -29,10 +29,9 @@ export default function ContentSection() {
 
   const filterButtons = [
     { key: "all", label: "All Content" },
-    { key: "writeup", label: "Writeups" },
-    { key: "tutorial", label: "Tutorials" },
-    { key: "video", label: "Videos" },
-    { key: "tool", label: "Tools" },
+    { key: "research-paper", label: "Research Papers" },
+    { key: "article", label: "Articles" },
+    { key: "promotion", label: "Promotions" },
   ];
 
   const handleLike = (contentId: number) => {
@@ -70,10 +69,10 @@ export default function ContentSection() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-16">
           <h2 className="text-4xl font-bold mb-4">
-            Expert <span className="matrix-glow">Content</span> & Insights
+            Expert <span className="matrix-glow">Content</span> & Research
           </h2>
           <p className="text-xl cyber-muted max-w-2xl mx-auto">
-            Writeups, blogs, and videos from leading cybersecurity professionals
+            Research papers, articles, and promotional content from cybersecurity professionals
           </p>
         </div>
 
@@ -142,10 +141,15 @@ export default function ContentSection() {
                         variant="ghost"
                         size="sm"
                         className="text-green-400 hover:text-green-400/80"
+                        onClick={() => {
+                          if (item.type === "promotion" && item.promotionUrl) {
+                            window.open(item.promotionUrl, '_blank');
+                          }
+                        }}
                       >
-                        {item.type === "video" ? (
+                        {item.type === "promotion" ? (
                           <>
-                            Watch Now <Play className="w-4 h-4 ml-1" />
+                            Visit Link <ArrowRight className="w-4 h-4 ml-1" />
                           </>
                         ) : (
                           <>

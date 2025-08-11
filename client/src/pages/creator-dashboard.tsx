@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { BookOpen, Briefcase, Calendar, FileText, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
+import BackButton from "@/components/back-button";
 
 export default function CreatorDashboard() {
   const { user, isLoading } = useAuth();
@@ -49,6 +50,7 @@ export default function CreatorDashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <BackButton className="mb-6" />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <Card className="cyber-secondary cyber-border">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

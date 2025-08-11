@@ -16,6 +16,7 @@ import {
   User as UserIcon
 } from "lucide-react";
 import Header from "@/components/Header";
+import BackButton from "@/components/back-button";
 
 export default function ContentPage() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -38,18 +39,18 @@ export default function ContentPage() {
 
   const getTypeIcon = (type: string) => {
     switch (type) {
-      case 'video': return <Video className="w-4 h-4" />;
-      case 'writeup': return <FileText className="w-4 h-4" />;
-      case 'walkthrough': return <FileText className="w-4 h-4" />;
+      case 'research-paper': return <FileText className="w-4 h-4" />;
+      case 'article': return <FileText className="w-4 h-4" />;
+      case 'promotion': return <Heart className="w-4 h-4" />;
       default: return <FileText className="w-4 h-4" />;
     }
   };
 
   const getTypeColor = (type: string) => {
     switch (type) {
-      case 'video': return 'text-red-400 border-red-400';
-      case 'writeup': return 'text-purple-400 border-purple-400';
-      case 'walkthrough': return 'text-blue-400 border-blue-400';
+      case 'research-paper': return 'text-blue-400 border-blue-400';
+      case 'article': return 'text-purple-400 border-purple-400';
+      case 'promotion': return 'text-pink-400 border-pink-400';
       default: return 'text-green-400 border-green-400';
     }
   };
@@ -74,11 +75,12 @@ export default function ContentPage() {
       
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
+          <BackButton className="mb-4" />
           <h1 className="text-3xl font-bold text-white mb-2">
             <span className="text-white">Cyber</span>
             <span className="text-green-400">InfoSec</span> Content
           </h1>
-          <p className="text-gray-400">Discover blogs, writeups, walkthroughs, and tutorials from cybersecurity experts</p>
+          <p className="text-gray-400">Discover research papers, articles, and promotional content from cybersecurity experts</p>
         </div>
 
         {/* Search and Filters */}
@@ -99,9 +101,9 @@ export default function ContentPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="blog">Blog Posts</SelectItem>
-              <SelectItem value="writeup">Writeups</SelectItem>
-              <SelectItem value="walkthrough">Walkthroughs</SelectItem>
+              <SelectItem value="research-paper">Research Papers</SelectItem>
+              <SelectItem value="article">Articles</SelectItem>
+              <SelectItem value="promotion">Promotions</SelectItem>
               <SelectItem value="tutorial">Tutorials</SelectItem>
               <SelectItem value="video">Videos</SelectItem>
             </SelectContent>

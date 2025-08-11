@@ -6,12 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Briefcase, MapPin, Building, DollarSign } from "lucide-react";
 import Header from "@/components/Header";
+import BackButton from "@/components/back-button";
 import { useState } from "react";
 
 export default function JobsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
+  const [workTypeFilter, setWorkTypeFilter] = useState("all");
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ['/api/jobs'],
@@ -22,8 +24,9 @@ export default function JobsPage() {
                          job.company.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === "all" || job.type === typeFilter;
     const matchesLevel = levelFilter === "all" || job.level === levelFilter;
+    const matchesWorkType = workTypeFilter === "all" || job.workType === workTypeFilter;
     
-    return matchesSearch && matchesType && matchesLevel;
+    return matchesSearch && matchesType && matchesLevel && matchesWorkType;
   });
 
   if (isLoading) {
@@ -46,12 +49,13 @@ export default function JobsPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
+          <BackButton className="mb-4" />
           <h1 className="text-3xl font-bold text-white mb-2">Cybersecurity Jobs</h1>
           <p className="text-gray-400">Find your next opportunity in cybersecurity</p>
         </div>
 
         {/* Search and Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
           <Input
             placeholder="Search jobs or companies..."
             value={searchTerm}
@@ -80,12 +84,24 @@ export default function JobsPage() {
               <SelectItem value="senior">Senior Level</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={workTypeFilter} onValueChange={setWorkTypeFilter}>
+            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
+              <SelectValue placeholder="Work Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Work Types</SelectItem>
+              <SelectItem value="remote">Remote</SelectItem>
+              <SelectItem value="onsite">Onsite</SelectItem>
+              <SelectItem value="hybrid">Hybrid</SelectItem>
+            </SelectContent>
+          </Select>
           <Button 
             variant="outline" 
             onClick={() => {
               setSearchTerm("");
               setTypeFilter("all");
               setLevelFilter("all");
+              setWorkTypeFilter("all");
             }}
             className="border-gray-700 text-gray-300 hover:bg-gray-800"
           >

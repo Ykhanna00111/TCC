@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar, MapPin, Clock, Users, Trophy } from "lucide-react";
 import Header from "@/components/Header";
+import BackButton from "@/components/back-button";
 import { useState } from "react";
 
 export default function EventsPage() {
@@ -49,6 +50,7 @@ export default function EventsPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
+          <BackButton className="mb-4" />
           <h1 className="text-3xl font-bold text-white mb-2">Cybersecurity Events</h1>
           <p className="text-gray-400">Join CTFs, conferences, hackathons and more</p>
         </div>
@@ -72,6 +74,7 @@ export default function EventsPage() {
               <SelectItem value="hackathon">Hackathon</SelectItem>
               <SelectItem value="bug-bounty">Bug Bounty</SelectItem>
               <SelectItem value="workshop">Workshop</SelectItem>
+              <SelectItem value="webinar">Webinar</SelectItem>
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>

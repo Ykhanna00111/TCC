@@ -44,7 +44,8 @@ export const jobs = pgTable("jobs", {
   company: varchar("company").notNull(),
   location: varchar("location").notNull(),
   salary: varchar("salary"),
-  type: varchar("type").notNull(), // full-time, part-time, contract, remote
+  type: varchar("type").notNull(), // full-time, part-time, contract
+  workType: varchar("work_type").notNull(), // remote, onsite, hybrid
   level: varchar("level").notNull(), // entry, mid, senior
   description: text("description").notNull(),
   requirements: text("requirements").notNull(),
@@ -79,7 +80,8 @@ export const content = pgTable("content", {
   title: varchar("title").notNull(),
   description: text("description").notNull(),
   authorId: varchar("author_id").references(() => users.id),
-  type: varchar("type").notNull(), // writeup, tutorial, video, tool
+  type: varchar("type").notNull(), // research-paper, article, promotion
+  promotionUrl: varchar("promotion_url"), // for LinkedIn, YouTube, etc. links
   category: varchar("category").notNull(),
   content: text("content"), // full content/body
   imageUrl: varchar("image_url"),
@@ -96,7 +98,7 @@ export const events = pgTable("events", {
   id: serial("id").primaryKey(),
   title: varchar("title").notNull(),
   description: text("description").notNull(),
-  type: varchar("type").notNull(), // hackathon, ctf, bug-bounty, conference
+  type: varchar("type").notNull(), // hackathon, ctf, bug-bounty, conference, webinar
   location: varchar("location"), // can be virtual
   startDate: timestamp("start_date").notNull(),
   endDate: timestamp("end_date").notNull(),

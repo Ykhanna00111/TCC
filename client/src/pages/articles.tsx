@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileText, User, Calendar, Eye, ThumbsUp } from "lucide-react";
 import Header from "@/components/Header";
+import BackButton from "@/components/back-button";
 import { useState } from "react";
 
 export default function ArticlesPage() {
@@ -46,6 +47,7 @@ export default function ArticlesPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
+          <BackButton className="mb-4" />
           <h1 className="text-3xl font-bold text-white mb-2">Cybersecurity Articles</h1>
           <p className="text-gray-400">Read the latest insights, tutorials, and research</p>
         </div>
@@ -76,10 +78,9 @@ export default function ArticlesPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="tutorial">Tutorial</SelectItem>
-              <SelectItem value="writeup">Writeup</SelectItem>
-              <SelectItem value="research">Research</SelectItem>
-              <SelectItem value="guide">Guide</SelectItem>
+              <SelectItem value="research-paper">Research Papers</SelectItem>
+              <SelectItem value="article">Articles</SelectItem>
+              <SelectItem value="promotion">Promotions</SelectItem>
             </SelectContent>
           </Select>
           <Button 

@@ -23,6 +23,7 @@ export default function EventsSection() {
     { key: "ctf", label: "CTFs" },
     { key: "bug-bounty", label: "Bug Bounties" },
     { key: "conference", label: "Conferences" },
+    { key: "webinar", label: "Webinars" },
   ];
 
   const formatDate = (dateString: string) => {
@@ -140,7 +141,7 @@ export default function EventsSection() {
                   <div className="flex items-center justify-between text-sm cyber-muted mb-4">
                     <span>
                       <Calendar className="w-4 h-4 inline mr-2" />
-                      {formatDate(event.startDate)} - {formatDate(event.endDate)}
+                      {new Date(event.startDate).toLocaleDateString()} - {new Date(event.endDate).toLocaleDateString()}
                     </span>
                     {event.location && (
                       <span>
