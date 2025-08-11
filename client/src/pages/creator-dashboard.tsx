@@ -2,14 +2,23 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Briefcase, Calendar, FileText, Plus } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import BackButton from "@/components/back-button";
+import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
+import { useState } from "react";
 
 export default function CreatorDashboard() {
   const { user, isLoading } = useAuth();
   const queryClient = useQueryClient();
+  
+  // Filter states for creator actions
+  const [jobWorkType, setJobWorkType] = useState("");
+  const [courseCategory, setCourseCategory] = useState("");
+  const [contentType, setContentType] = useState("");
+  const [eventType, setEventType] = useState("");
 
   const { data: jobs = [] } = useQuery({
     queryKey: ['/api/jobs'],
@@ -51,109 +60,256 @@ export default function CreatorDashboard() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <BackButton className="mb-6" />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="cyber-secondary cyber-border">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium cyber-muted">Jobs Posted</CardTitle>
-              <Briefcase className="h-4 w-4 cyber-green" />
+        
+        {/* Welcome Section */}
+        <div className="mb-8">
+          <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-3xl mb-2">
+                    Welcome to <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span> Creator Hub
+                  </CardTitle>
+                  <CardDescription className="text-lg text-gray-300">
+                    Your platform to create, share, and impact the cybersecurity community
+                  </CardDescription>
+                </div>
+                <img src={logoPath} alt="CyberInfoSec Logo" className="w-16 h-16 object-contain" />
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-white">{(jobs as any[]).length}</div>
-            </CardContent>
-          </Card>
+              <p className="text-gray-300 mb-6">
+                Post jobs, create courses, organize events, publish content, and share updates with thousands of cybersecurity professionals.
+              </p>
 
-          <Card className="cyber-secondary cyber-border">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium cyber-muted">Courses Created</CardTitle>
-              <BookOpen className="h-4 w-4 cyber-green" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">{(courses as any[]).length}</div>
-            </CardContent>
-          </Card>
-
-          <Card className="cyber-secondary cyber-border">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium cyber-muted">Events Organized</CardTitle>
-              <Calendar className="h-4 w-4 cyber-green" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">{(events as any[]).length}</div>
-            </CardContent>
-          </Card>
-
-          <Card className="cyber-secondary cyber-border">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium cyber-muted">Content Published</CardTitle>
-              <FileText className="h-4 w-4 cyber-green" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">{(content as any[]).length}</div>
+              {/* Platform Statistics */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                  <div className="text-2xl font-bold text-green-400">{(jobs as any[]).length}</div>
+                  <div className="text-sm text-gray-400">Jobs Posted</div>
+                </div>
+                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                  <div className="text-2xl font-bold text-blue-400">{(courses as any[]).length}</div>
+                  <div className="text-sm text-gray-400">Courses Created</div>
+                </div>
+                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                  <div className="text-2xl font-bold text-purple-400">{(events as any[]).length}</div>
+                  <div className="text-sm text-gray-400">Events Organized</div>
+                </div>
+                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                  <div className="text-2xl font-bold text-orange-400">{(content as any[]).length}</div>
+                  <div className="text-sm text-gray-400">Content Published</div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Create Content Actions */}
+        {/* Creator Profile & Actions */}
+        <div className="mb-8">
+          <h2 className="text-2xl font-bold text-white mb-6">Creator Profile & Actions</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {/* Post a Job */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center">
+                  <Briefcase className="w-5 h-5 mr-2 text-green-400" />
+                  Post a Job
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Share cybersecurity job opportunities
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Select value={jobWorkType} onValueChange={setJobWorkType}>
+                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                    <SelectValue placeholder="Select work type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="remote">Remote</SelectItem>
+                    <SelectItem value="hybrid">Hybrid</SelectItem>
+                    <SelectItem value="onsite">Onsite</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  onClick={() => {
+                    const params = jobWorkType ? `?workType=${jobWorkType}` : '';
+                    window.location.href = `/create-job${params}`;
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Job Posting
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* New Course */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center">
+                  <BookOpen className="w-5 h-5 mr-2 text-blue-400" />
+                  New Course
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Create educational cybersecurity courses
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Select value={courseCategory} onValueChange={setCourseCategory}>
+                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Network Security">Network Security</SelectItem>
+                    <SelectItem value="Penetration Testing">Penetration Testing</SelectItem>
+                    <SelectItem value="Incident Response">Incident Response</SelectItem>
+                    <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
+                    <SelectItem value="Web Security">Web Security</SelectItem>
+                    <SelectItem value="Cryptography">Cryptography</SelectItem>
+                    <SelectItem value="Digital Forensics">Digital Forensics</SelectItem>
+                    <SelectItem value="Cloud Security">Cloud Security</SelectItem>
+                    <SelectItem value="Mobile Security">Mobile Security</SelectItem>
+                    <SelectItem value="IoT Security">IoT Security</SelectItem>
+                    <SelectItem value="DevSecOps">DevSecOps</SelectItem>
+                    <SelectItem value="Risk Management">Risk Management</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  className="w-full bg-blue-600 hover:bg-blue-700"
+                  onClick={() => {
+                    const params = courseCategory ? `?category=${courseCategory}` : '';
+                    window.location.href = `/create-course${params}`;
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Course
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Content Generation */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center">
+                  <FileText className="w-5 h-5 mr-2 text-purple-400" />
+                  Content Generation
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Share articles, writeups, and educational content
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Select value={contentType} onValueChange={setContentType}>
+                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                    <SelectValue placeholder="Select content type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="research-paper">Research Papers</SelectItem>
+                    <SelectItem value="article">Articles</SelectItem>
+                    <SelectItem value="writeup">Writeups</SelectItem>
+                    <SelectItem value="walkthrough">Walkthroughs</SelectItem>
+                    <SelectItem value="video">Videos</SelectItem>
+                    <SelectItem value="lab">Labs</SelectItem>
+                    <SelectItem value="promotion">Promotions</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  className="w-full bg-purple-600 hover:bg-purple-700"
+                  onClick={() => {
+                    const params = contentType ? `?type=${contentType}` : '';
+                    window.location.href = `/create-content${params}`;
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Content
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Host an Event */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center">
+                  <Calendar className="w-5 h-5 mr-2 text-orange-400" />
+                  Host an Event
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Organize CTFs, conferences, and workshops
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Select value={eventType} onValueChange={setEventType}>
+                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                    <SelectValue placeholder="Select event type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hackathon">Hackathon</SelectItem>
+                    <SelectItem value="ctf">CTF</SelectItem>
+                    <SelectItem value="bug-bounty">Bug Bounty</SelectItem>
+                    <SelectItem value="conference">Conference</SelectItem>
+                    <SelectItem value="webinar">Webinar</SelectItem>
+                    <SelectItem value="workshop">Workshop</SelectItem>
+                    <SelectItem value="networking">Networking</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  className="w-full bg-orange-600 hover:bg-orange-700"
+                  onClick={() => {
+                    const params = eventType ? `?type=${eventType}` : '';
+                    window.location.href = `/create-event${params}`;
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Event
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* Quick Actions */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="cyber-secondary cyber-border">
+          <Card className="bg-gray-800 border-gray-700">
             <CardHeader>
-              <CardTitle className="cyber-text">Create New Content</CardTitle>
-              <CardDescription className="cyber-muted">
-                Publish jobs, courses, events, and educational content
+              <CardTitle className="text-white">Quick Actions</CardTitle>
+              <CardDescription className="text-gray-400">
+                Common creator tasks and shortcuts
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Button
-                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
-                onClick={() => window.location.href = '/create-job'}
+                variant="outline"
+                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                onClick={() => window.location.href = '/my-content'}
               >
-                <Plus className="w-4 h-4 mr-2" />
-                Post a Job
+                <FileText className="w-4 h-4 mr-2" />
+                View My Content
               </Button>
               <Button
-                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
-                onClick={() => window.location.href = '/create-course'}
+                variant="outline"
+                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                onClick={() => window.location.href = '/creator-profile'}
               >
-                <Plus className="w-4 h-4 mr-2" />
-                Create a Course
-              </Button>
-              <Button
-                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
-                onClick={() => window.location.href = '/create-event'}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Organize an Event
-              </Button>
-              <Button
-                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
-                onClick={() => window.location.href = '/create-content'}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Publish Content
-              </Button>
-              <Button
-                className="w-full justify-start cyber-green-bg text-black hover:bg-opacity-80"
-                onClick={() => window.location.href = '/create-news'}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Post Updates
+                <Users className="w-4 h-4 mr-2" />
+                Manage Profile
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="cyber-secondary cyber-border">
+          <Card className="bg-gray-800 border-gray-700">
             <CardHeader>
-              <CardTitle className="cyber-text">Platform Overview</CardTitle>
-              <CardDescription className="cyber-muted">
-                Your contribution to the community
+              <CardTitle className="text-white">Platform Impact</CardTitle>
+              <CardDescription className="text-gray-400">
+                Your contribution to the cybersecurity community
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="text-center">
-                <div className="text-2xl font-bold cyber-green mb-2">
-                  {jobs.length + courses.length + events.length + content.length}
+                <div className="text-3xl font-bold text-green-400 mb-2">
+                  {(jobs as any[]).length + (courses as any[]).length + (events as any[]).length + (content as any[]).length}
                 </div>
-                <div className="cyber-muted">Total Items Created</div>
+                <div className="text-gray-400">Total Items Created</div>
               </div>
               <div className="pt-4">
                 <Button
