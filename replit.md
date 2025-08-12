@@ -6,10 +6,11 @@ A comprehensive cybersecurity platform built with Python FastAPI that serves as 
 ## Project Architecture
 - **Backend**: Node.js Express server with TypeScript
 - **Frontend**: React.js with TypeScript and Vite
+- **Database**: PostgreSQL with Drizzle ORM for live data tracking
 - **Styling**: Tailwind CSS with shadcn/ui components and cybersecurity dark theme
-- **Storage**: In-memory storage for demo (can be extended to PostgreSQL)
 - **Authentication**: Session-based auth with role-based access control
 - **Routing**: Wouter for client-side navigation
+- **Data Management**: Real-time content and user tracking with user-specific filtering
 
 ## Core Features
 1. **Job Board**: Cybersecurity job listings with filtering and search
@@ -21,6 +22,11 @@ A comprehensive cybersecurity platform built with Python FastAPI that serves as 
 7. **Profile Analytics**: User tracking for enrollments/completions, creator analytics for content performance
 
 ## Recent Changes
+- **Jan 12, 2025**: Migrated from hardcoded data to live PostgreSQL database tracking for all content and user statistics
+- **Jan 12, 2025**: Added platform statistics API endpoint (/api/platform/stats) for real-time metrics
+- **Jan 12, 2025**: Updated user and creator dashboards to display live counts from database
+- **Jan 12, 2025**: Implemented user-specific content filtering based on actual ownership (posterId, instructorId, organizerId, authorId)
+- **Jan 12, 2025**: Enhanced "My Content" page to show only content created by the logged-in user
 - **Jan 11, 2025**: Made Creator Dashboard the main landing page and default dashboard for all users
 - **Jan 11, 2025**: Added Creator Profile & Actions section with comprehensive filtering options for jobs, courses, content, and events
 - **Jan 11, 2025**: Updated routing structure to make creator dashboard accessible at "/" and "/dashboard"

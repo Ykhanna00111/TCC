@@ -161,7 +161,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const jobData = insertJobSchema.parse({
         ...req.body,
-        creatorId: req.session.userId
+        posterId: req.session.userId
       });
       const job = await storage.createJob(jobData);
       res.status(201).json(job);
@@ -181,7 +181,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if user owns this job
-      if (job.creatorId !== req.session.userId) {
+      if (job.posterId !== req.session.userId) {
         return res.status(403).json({ message: "Not authorized to delete this job" });
       }
       
@@ -370,9 +370,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/events', checkCreator, async (req, res) => {
+  app.post('/api/events', checkCreator, async (req: any, res) => {
     try {
-      const eventData = insertEventSchema.parse(req.body);
+      const eventData = insertEventSchema.parse({
+        ...req.body,
+        organizerId: req.session.userId
+      });
       const event = await storage.createEvent(eventData);
       res.status(201).json(event);
     } catch (error) {
@@ -444,6 +447,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating news:", error);
       res.status(500).json({ message: "Failed to create news" });
+    }
+  });
+
+  // Platform statistics endpoint for live tracking
+  app.get('/api/platform/stats', async (req, res) => {
+    try {
+      const [jobs, courses, content, events, news] = await Promise.all([
+        storage.getJobs(),
+        storage.getCourses(),
+        storage.getContent(),
+        storage.getEvents(),
+        storage.getNews()
+      ]);
+
+      const stats = {
+        totalJobs: jobs.length,
+        totalCourses: courses.length,
+        totalContent: content.length,
+        totalEvents: events.length,
+        totalNews: news.length,
+        totalViews: content.reduce((sum, item) => sum + (item.views || 0), 0) + 
+                   news.reduce((sum, item) => sum + (item.views || 0), 0),
+        totalLikes: content.reduce((sum, item) => sum + (item.likes || 0), 0),
+        totalEnrollments: courses.reduce((sum, course) => sum + (course.enrollmentCount || 0), 0),
+        activeEvents: events.filter(event => event.isActive && new Date(event.endDate) > new Date()).length,
+        breakingNews: news.filter(item => item.isBreaking).length
+      };
+
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching platform statistics:", error);
+      res.status(500).json({ message: "Failed to fetch platform statistics" });
     }
   });
 

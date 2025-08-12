@@ -50,6 +50,7 @@ export const jobs = pgTable("jobs", {
   description: text("description").notNull(),
   requirements: text("requirements").notNull(),
   companyLogo: varchar("company_logo"),
+  posterId: varchar("poster_id").references(() => users.id),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -105,6 +106,7 @@ export const events = pgTable("events", {
   prizePool: varchar("prize_pool"),
   registrationUrl: varchar("registration_url"),
   imageUrl: varchar("image_url"),
+  organizerId: varchar("organizer_id").references(() => users.id),
   participantCount: integer("participant_count").default(0),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
@@ -132,6 +134,15 @@ export const news = pgTable("news", {
 export const usersRelations = relations(users, ({ many }) => ({
   courses: many(courses),
   content: many(content),
+  jobs: many(jobs),
+  events: many(events),
+}));
+
+export const jobsRelations = relations(jobs, ({ one }) => ({
+  poster: one(users, {
+    fields: [jobs.posterId],
+    references: [users.id],
+  }),
 }));
 
 export const coursesRelations = relations(courses, ({ one }) => ({
@@ -144,6 +155,13 @@ export const coursesRelations = relations(courses, ({ one }) => ({
 export const contentRelations = relations(content, ({ one }) => ({
   author: one(users, {
     fields: [content.authorId],
+    references: [users.id],
+  }),
+}));
+
+export const eventsRelations = relations(events, ({ one }) => ({
+  organizer: one(users, {
+    fields: [events.organizerId],
     references: [users.id],
   }),
 }));

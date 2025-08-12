@@ -40,6 +40,11 @@ export default function CreatorDashboard() {
     enabled: !isLoading,
   });
 
+  const { data: stats = {} } = useQuery({
+    queryKey: ['/api/platform/stats'],
+    enabled: !isLoading,
+  });
+
 
 
   if (isLoading) {
@@ -82,23 +87,31 @@ export default function CreatorDashboard() {
                 Post jobs, create courses, organize events, publish content, and share updates with thousands of cybersecurity professionals.
               </p>
 
-              {/* Platform Statistics */}
+              {/* Creator's Live Impact Statistics */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-green-400">{(jobs as any[]).length}</div>
-                  <div className="text-sm text-gray-400">Jobs Posted</div>
+                  <div className="text-2xl font-bold text-green-400">
+                    {user ? (jobs as any[]).filter((job: any) => job.posterId === user.id).length : 0}
+                  </div>
+                  <div className="text-sm text-gray-400">Your Jobs Posted</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-blue-400">{(courses as any[]).length}</div>
-                  <div className="text-sm text-gray-400">Courses Created</div>
+                  <div className="text-2xl font-bold text-blue-400">
+                    {user ? (courses as any[]).filter((course: any) => course.instructorId === user.id).length : 0}
+                  </div>
+                  <div className="text-sm text-gray-400">Your Courses</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-purple-400">{(events as any[]).length}</div>
-                  <div className="text-sm text-gray-400">Events Organized</div>
+                  <div className="text-2xl font-bold text-purple-400">
+                    {user ? (events as any[]).filter((event: any) => event.organizerId === user.id).length : 0}
+                  </div>
+                  <div className="text-sm text-gray-400">Your Events</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-orange-400">{(content as any[]).length}</div>
-                  <div className="text-sm text-gray-400">Content Published</div>
+                  <div className="text-2xl font-bold text-orange-400">
+                    {user ? (content as any[]).filter((item: any) => item.authorId === user.id).length : 0}
+                  </div>
+                  <div className="text-sm text-gray-400">Your Content</div>
                 </div>
               </div>
             </CardContent>

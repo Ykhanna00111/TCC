@@ -29,7 +29,11 @@ export default function UserDashboard() {
     queryKey: ['/api/news'],
   });
 
-  const isLoading = jobsLoading || coursesLoading || eventsLoading || contentLoading || newsLoading;
+  const { data: stats = {}, isLoading: statsLoading } = useQuery({
+    queryKey: ['/api/platform/stats'],
+  });
+
+  const isLoading = jobsLoading || coursesLoading || eventsLoading || contentLoading || newsLoading || statsLoading;
 
   if (isLoading) {
     return (
@@ -72,27 +76,27 @@ export default function UserDashboard() {
                 and stay informed with the latest cybersecurity developments.
               </p>
 
-              {/* Platform Statistics */}
+              {/* Live Platform Statistics */}
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-green-400">{(jobs as any[]).length}</div>
+                  <div className="text-2xl font-bold text-green-400">{stats.totalJobs || 0}</div>
                   <div className="text-sm text-gray-400">Active Jobs</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-blue-400">{(courses as any[]).length}</div>
+                  <div className="text-2xl font-bold text-blue-400">{stats.totalCourses || 0}</div>
                   <div className="text-sm text-gray-400">Courses</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-purple-400">{(events as any[]).length}</div>
-                  <div className="text-sm text-gray-400">Events</div>
+                  <div className="text-2xl font-bold text-purple-400">{stats.activeEvents || 0}</div>
+                  <div className="text-sm text-gray-400">Active Events</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-yellow-400">{(content as any[]).length}</div>
+                  <div className="text-2xl font-bold text-yellow-400">{stats.totalContent || 0}</div>
                   <div className="text-sm text-gray-400">Articles</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-red-400">{(news as any[]).length}</div>
-                  <div className="text-sm text-gray-400">News</div>
+                  <div className="text-2xl font-bold text-red-400">{stats.totalViews || 0}</div>
+                  <div className="text-sm text-gray-400">Total Views</div>
                 </div>
               </div>
 

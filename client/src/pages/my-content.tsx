@@ -38,12 +38,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import Header from "@/components/Header";
 import { Link } from "wouter";
 
 export default function MyContentPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -77,8 +79,18 @@ export default function MyContentPage() {
     ...(events as any[]).map(item => ({ ...item, contentType: 'event' }))
   ];
 
-  // Filter user's content only (in a real app, this would be filtered by user ID on the backend)
+  // Filter user's content only based on actual user ownership
   const userContent = allCreatorContent.filter(item => {
+    if (!user) return false;
+    
+    // Check ownership based on content type
+    const isOwner = (item.contentType === 'job' && item.posterId === user.id) ||
+                   (item.contentType === 'course' && item.instructorId === user.id) ||
+                   (item.contentType === 'event' && item.organizerId === user.id) ||
+                   (item.contentType === 'content' && item.authorId === user.id);
+    
+    if (!isOwner) return false;
+    
     const title = item.title || item.name || '';
     const description = item.description || '';
     const matchesSearch = title.toLowerCase().includes(searchTerm.toLowerCase()) ||
