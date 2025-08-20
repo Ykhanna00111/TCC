@@ -874,6 +874,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // User announcements routes
+  app.get('/api/user/announcements', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      
+      // Get user from database to check role
+      const { data: users } = await storage.db.from('users').select('*').eq('id', userId).single();
+      
+      if (!users) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      const announcements = await storage.getAnnouncementsForUser(userId);
+      res.json(announcements);
+    } catch (error) {
+      console.error("Error fetching user announcements:", error);
+      res.status(500).json({ message: "Failed to fetch announcements" });
+    }
+  });
+
+  app.post('/api/user/announcements/:id/dismiss', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const announcementId = parseInt(req.params.id);
+      
+      await storage.dismissAnnouncement(userId, announcementId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error dismissing announcement:", error);
+      res.status(500).json({ message: "Failed to dismiss announcement" });
+    }
+  });
+
+  app.post('/api/user/announcements/:id/view', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const announcementId = parseInt(req.params.id);
+      
+      await storage.markAnnouncementAsViewed(userId, announcementId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error marking announcement as viewed:", error);
+      res.status(500).json({ message: "Failed to mark announcement as viewed" });
+    }
+  });
+
   // Announcement routes - Admin only for management
   app.get('/api/admin/announcements', checkAdmin, async (req: any, res) => {
     try {

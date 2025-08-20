@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,9 @@ import {
   ArrowLeft,
   BarChart3,
   Settings,
-  Mail
+  Mail,
+  Bell,
+  X
 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
@@ -46,6 +48,41 @@ export default function CreatorProfile() {
   const { data: courses = [] } = useQuery({ queryKey: ['/api/courses'] });
   const { data: events = [] } = useQuery({ queryKey: ['/api/events'] });
   const { data: content = [] } = useQuery({ queryKey: ['/api/content'] });
+
+  // Fetch user announcements
+  const { data: announcements = [] } = useQuery({
+    queryKey: ['/api/user/announcements'],
+  });
+
+  const queryClient = useQueryClient();
+
+  // Dismiss announcement mutation
+  const dismissMutation = useMutation({
+    mutationFn: async (announcementId: number) => {
+      const response = await fetch(`/api/user/announcements/${announcementId}/dismiss`, {
+        method: 'POST',
+      });
+      if (!response.ok) throw new Error('Failed to dismiss announcement');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user/announcements'] });
+    },
+  });
+
+  // Mark announcement as viewed mutation
+  const viewMutation = useMutation({
+    mutationFn: async (announcementId: number) => {
+      const response = await fetch(`/api/user/announcements/${announcementId}/view`, {
+        method: 'POST',
+      });
+      if (!response.ok) throw new Error('Failed to mark as viewed');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user/announcements'] });
+    },
+  });
 
   // Fetch live creator statistics from the backend
   const { data: creatorStats } = useQuery({
@@ -439,6 +476,55 @@ export default function CreatorProfile() {
                     </div>
                   );
                 })}
+              </CardContent>
+            </Card>
+
+            {/* News & Announcements */}
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white text-sm flex items-center gap-2">
+                  <Bell className="w-4 h-4" />
+                  News & Announcements
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {announcements.length > 0 ? (
+                  announcements.slice(0, 3).map((announcement: any) => (
+                    <div key={announcement.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <Badge 
+                              variant={announcement.type === 'banner' ? 'default' : 'secondary'}
+                              className="text-xs"
+                            >
+                              {announcement.type}
+                            </Badge>
+                            {announcement.isDismissible && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-4 w-4 p-0 text-gray-400 hover:text-white"
+                                onClick={() => dismissMutation.mutate(announcement.id)}
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            )}
+                          </div>
+                          <h4 className="text-white text-sm font-medium mb-1">{announcement.title}</h4>
+                          <p className="text-gray-400 text-xs line-clamp-2">{announcement.content}</p>
+                          <div className="text-xs text-gray-500 mt-2">
+                            {new Date(announcement.createdAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center text-sm text-gray-400 py-4">
+                    No announcements available
+                  </div>
+                )}
               </CardContent>
             </Card>
 
