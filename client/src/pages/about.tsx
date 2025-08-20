@@ -109,31 +109,6 @@ export default function About() {
           </div>
         </div>
 
-        {/* Stats Section */}
-        <div className="mb-12">
-          <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
-            <CardHeader className="text-center">
-              <CardTitle className="text-white text-2xl mb-2">Community Impact</CardTitle>
-              <CardDescription className="text-gray-400">
-                Building the largest cybersecurity community platform
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                {stats.map((stat, index) => {
-                  const IconComponent = stat.icon;
-                  return (
-                    <div key={index} className="text-center">
-                      <IconComponent className="w-6 h-6 mx-auto mb-2 text-green-400" />
-                      <div className="text-2xl font-bold text-white">{stat.number}</div>
-                      <div className="text-sm text-gray-400">{stat.label}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
 
         {/* Vision Section */}
         <div className="mb-12">
@@ -186,32 +161,6 @@ export default function About() {
           </div>
         </div>
 
-        {/* Call to Action */}
-        <div className="text-center">
-          <Card className="bg-gradient-to-r from-green-900/50 to-gray-800 border-green-400">
-            <CardContent className="pt-6">
-              <h2 className="text-2xl font-bold text-white mb-4">Join Our Community</h2>
-              <p className="text-gray-300 mb-6 max-w-2xl mx-auto">
-                Ready to advance your cybersecurity career? Connect with professionals, 
-                enhance your skills, and make an impact in the security community.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Button className="bg-green-600 hover:bg-green-700 text-white" asChild>
-                  <Link href="/dashboard">
-                    <TrendingUp className="w-4 h-4 mr-2" />
-                    Get Started
-                  </Link>
-                </Button>
-                <Button variant="outline" className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black" asChild>
-                  <Link href="/jobs">
-                    <Briefcase className="w-4 h-4 mr-2" />
-                    Browse Jobs
-                  </Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
       </main>
       
       <Footer />
