@@ -91,25 +91,25 @@ export default function CreatorDashboard() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-green-400">
-                    {user ? (jobs as any[]).filter((job: any) => job.posterId === user.id).length : 0}
+                    {(user as any)?.id ? (jobs as any[]).filter((job: any) => job.posterId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Jobs Posted</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-blue-400">
-                    {user ? (courses as any[]).filter((course: any) => course.instructorId === user.id).length : 0}
+                    {(user as any)?.id ? (courses as any[]).filter((course: any) => course.instructorId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Courses</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-purple-400">
-                    {user ? (events as any[]).filter((event: any) => event.organizerId === user.id).length : 0}
+                    {(user as any)?.id ? (events as any[]).filter((event: any) => event.organizerId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Events</div>
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-orange-400">
-                    {user ? (content as any[]).filter((item: any) => item.authorId === user.id).length : 0}
+                    {(user as any)?.id ? (content as any[]).filter((item: any) => item.authorId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Content</div>
                 </div>
