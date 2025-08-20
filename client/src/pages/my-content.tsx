@@ -84,10 +84,10 @@ export default function MyContentPage() {
     if (!user) return false;
     
     // Check ownership based on content type
-    const isOwner = (item.contentType === 'job' && item.posterId === user.id) ||
-                   (item.contentType === 'course' && item.instructorId === user.id) ||
-                   (item.contentType === 'event' && item.organizerId === user.id) ||
-                   (item.contentType === 'content' && item.authorId === user.id);
+    const isOwner = (item.contentType === 'job' && item.posterId === (user as any).id) ||
+                   (item.contentType === 'course' && item.instructorId === (user as any).id) ||
+                   (item.contentType === 'event' && item.organizerId === (user as any).id) ||
+                   (item.contentType === 'content' && item.authorId === (user as any).id);
     
     if (!isOwner) return false;
     
@@ -102,13 +102,11 @@ export default function MyContentPage() {
   });
 
   const deleteContentMutation = useMutation({
-    mutationFn: async ({ id, contentType }: { id: number, contentType: string }) => {
+    mutationFn: ({ id, contentType }: { id: number, contentType: string }) => {
       const endpoint = contentType === 'job' ? 'jobs' : 
                       contentType === 'course' ? 'courses' :
                       contentType === 'event' ? 'events' : 'content';
-      return await apiRequest(`/api/${endpoint}/${id}`, {
-        method: 'DELETE',
-      });
+      return apiRequest("DELETE", `/api/${endpoint}/${id}`);
     },
     onSuccess: (_, variables) => {
       const contentTypeName = variables.contentType === 'job' ? 'Job' :

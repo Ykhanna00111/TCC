@@ -82,8 +82,23 @@ export default function Navigation() {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link href="/create-content" className="cyber-text hover:text-green-400">
-                        Upload Content
+                      <Link href="/create-content?type=blog" className="cyber-text hover:text-green-400">
+                        Create Blog
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-content?type=article" className="cyber-text hover:text-green-400">
+                        Write Article
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-content?type=video" className="cyber-text hover:text-green-400">
+                        Upload Video
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/create-content?type=writeup" className="cyber-text hover:text-green-400">
+                        Share Writeup
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
@@ -99,7 +114,7 @@ export default function Navigation() {
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" className="cyber-text">
                       <User className="w-4 h-4 mr-2" />
-                      {user?.firstName || user?.email || "User"}
+                      {(user as any)?.firstName || (user as any)?.email || "User"}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="cyber-dark cyber-border">

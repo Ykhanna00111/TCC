@@ -37,12 +37,7 @@ export default function CreateContentPage() {
   const [preview, setPreview] = useState(false);
 
   const createContentMutation = useMutation({
-    mutationFn: async (data: any) => {
-      return await apiRequest('/api/content', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-    },
+    mutationFn: (data: any) => apiRequest("POST", "/api/content", data),
     onSuccess: () => {
       toast({
         title: "Success!",

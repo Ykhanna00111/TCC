@@ -29,6 +29,7 @@ export default function CreateJob() {
       location: "",
       salary: "",
       type: "full-time",
+      workType: "onsite",
       level: "mid",
       description: "",
       requirements: "",
@@ -126,7 +127,7 @@ export default function CreateJob() {
                   />
                 </div>
 
-                <div className="grid md:grid-cols-3 gap-6">
+                <div className="grid md:grid-cols-2 gap-6">
                   <FormField
                     control={form.control}
                     name="location"
@@ -147,6 +148,36 @@ export default function CreateJob() {
 
                   <FormField
                     control={form.control}
+                    name="workType"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="cyber-text">Work Type</FormLabel>
+                        <Select onValueChange={(value) => {
+                          field.onChange(value);
+                          if (value === "remote") {
+                            form.setValue("location", "Remote");
+                          }
+                        }} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger className="cyber-dark cyber-border cyber-text">
+                              <SelectValue placeholder="Select work type" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent className="cyber-dark cyber-border">
+                            <SelectItem value="remote">Remote</SelectItem>
+                            <SelectItem value="onsite">Onsite</SelectItem>
+                            <SelectItem value="hybrid">Hybrid</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-6">
+                  <FormField
+                    control={form.control}
                     name="type"
                     render={({ field }) => (
                       <FormItem>
@@ -161,7 +192,7 @@ export default function CreateJob() {
                             <SelectItem value="full-time">Full-time</SelectItem>
                             <SelectItem value="part-time">Part-time</SelectItem>
                             <SelectItem value="contract">Contract</SelectItem>
-                            <SelectItem value="remote">Remote</SelectItem>
+                            <SelectItem value="internship">Internship</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
