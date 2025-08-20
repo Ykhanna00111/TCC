@@ -21,7 +21,7 @@ export default function CreateContentPage() {
   
   // Parse URL params
   const urlParams = new URLSearchParams(location.split('?')[1] || '');
-  const contentType = urlParams.get('type') || 'blog';
+  const contentType = urlParams.get('type') || 'article';
   
   const [formData, setFormData] = useState({
     title: '',

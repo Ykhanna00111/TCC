@@ -17,9 +17,32 @@ import { ArrowLeft, BookOpen } from "lucide-react";
 import { Link } from "wouter";
 
 export default function CreateCourse() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Parse URL parameters to get pre-selected values
+  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const categoryParam = urlParams.get('category');
+  
+  // Convert category name to matching value format
+  const getCategoryValue = (category: string) => {
+    const categoryMap: {[key: string]: string} = {
+      "Network Security": "network-security",
+      "Penetration Testing": "penetration-testing",
+      "Incident Response": "incident-response",
+      "Malware Analysis": "malware-analysis",
+      "Web Security": "web-security",
+      "Cryptography": "cryptography",
+      "Digital Forensics": "digital-forensics",
+      "Cloud Security": "cloud-security",
+      "Mobile Security": "mobile-security",
+      "IoT Security": "iot-security",
+      "DevSecOps": "devsecops",
+      "Risk Management": "risk-management"
+    };
+    return categoryMap[category] || "penetration-testing";
+  };
 
   const form = useForm({
     resolver: zodResolver(insertCourseSchema.extend({
@@ -32,7 +55,7 @@ export default function CreateCourse() {
       isFree: true,
       duration: 1,
       level: "beginner",
-      category: "penetration-testing",
+      category: categoryParam ? getCategoryValue(categoryParam) : "penetration-testing",
       imageUrl: "",
       isPublished: false,
     },

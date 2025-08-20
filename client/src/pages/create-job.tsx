@@ -17,19 +17,23 @@ import { Link } from "wouter";
 import Header from "@/components/Header";
 
 export default function CreateJob() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Parse URL parameters to get pre-selected values
+  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const workTypeParam = urlParams.get('workType') || 'onsite';
 
   const form = useForm({
     resolver: zodResolver(insertJobSchema),
     defaultValues: {
       title: "",
       company: "",
-      location: "",
+      location: workTypeParam === "remote" ? "Remote" : "",
       salary: "",
       type: "full-time",
-      workType: "onsite",
+      workType: workTypeParam,
       level: "mid",
       description: "",
       requirements: "",

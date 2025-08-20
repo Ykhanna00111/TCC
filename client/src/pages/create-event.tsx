@@ -17,16 +17,20 @@ import { ArrowLeft, Calendar } from "lucide-react";
 import { Link } from "wouter";
 
 export default function CreateEvent() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Parse URL parameters to get pre-selected values
+  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const typeParam = urlParams.get('type') || 'hackathon';
 
   const form = useForm({
     resolver: zodResolver(insertEventSchema),
     defaultValues: {
       title: "",
       description: "",
-      type: "hackathon",
+      type: typeParam,
       location: "",
       startDate: "",
       endDate: "",
