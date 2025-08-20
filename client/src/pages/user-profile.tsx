@@ -14,44 +14,84 @@ import {
   Clock,
   Award,
   TrendingUp,
-  ArrowLeft
+  ArrowLeft,
+  Mail,
+  Settings
 } from "lucide-react";
 import Header from "@/components/Header";
 import { Link } from "wouter";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function UserProfile() {
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: ""
+  });
+
   const { data: user } = useQuery({
     queryKey: ['/api/auth/user'],
   });
 
-  // Mock user activity data (in real app, fetch from backend)
-  const userStats = {
-    jobsApplied: 12,
-    jobsSaved: 8,
-    coursesEnrolled: 5,
-    coursesCompleted: 3,
-    eventsRegistered: 7,
-    eventsAttended: 4,
-    contentViewed: 45,
-    totalTimeSpent: "24h 30m",
-    joinDate: "January 2024",
-    profileViews: 156
-  };
+  // Fetch live user statistics from the backend
+  const { data: userStats } = useQuery({
+    queryKey: ['/api/user/profile/stats'],
+    initialData: {
+      profileViews: 0,
+      totalTimeSpent: 0,
+      jobsApplied: 0,
+      jobsSaved: 0,
+      coursesEnrolled: 0,
+      coursesCompleted: 0,
+      eventsRegistered: 0,
+      eventsAttended: 0,
+      contentViewed: 0,
+      contentLiked: 0
+    }
+  });
 
-  const recentActivity = [
-    { type: "course", title: "Network Security Fundamentals", action: "completed", date: "2 days ago", icon: BookOpen },
-    { type: "job", title: "Senior Security Engineer", action: "applied", date: "3 days ago", icon: Briefcase },
-    { type: "event", title: "CyberDefense CTF 2024", action: "registered", date: "1 week ago", icon: Calendar },
-    { type: "content", title: "Advanced SQL Injection Techniques", action: "viewed", date: "1 week ago", icon: FileText },
-    { type: "job", title: "Penetration Tester Role", action: "saved", date: "2 weeks ago", icon: Briefcase }
-  ];
+  // Fetch live user activities
+  const { data: recentActivity = [] } = useQuery({
+    queryKey: ['/api/user/activities'],
+    select: (data) => data?.map((activity: any) => ({
+      type: activity.type,
+      title: activity.targetTitle,
+      action: activity.action,
+      date: new Date(activity.createdAt).toLocaleDateString(),
+      icon: getActivityIcon(activity.type),
+      category: activity.targetCategory
+    })) || []
+  });
 
   const achievements = [
-    { title: "Course Completion", description: "Completed 3 courses", icon: Award, color: "text-blue-400" },
-    { title: "Active Learner", description: "Enrolled in 5+ courses", icon: BookOpen, color: "text-green-400" },
-    { title: "Event Participant", description: "Attended 4 events", icon: Calendar, color: "text-purple-400" },
-    { title: "Job Hunter", description: "Applied to 10+ jobs", icon: Briefcase, color: "text-yellow-400" }
+    { title: "Course Completion", description: `Completed ${userStats?.coursesCompleted || 0} courses`, icon: Award, color: "text-blue-400" },
+    { title: "Active Learner", description: `Enrolled in ${userStats?.coursesEnrolled || 0} courses`, icon: BookOpen, color: "text-green-400" },
+    { title: "Event Participant", description: `Attended ${userStats?.eventsAttended || 0} events`, icon: Calendar, color: "text-purple-400" },
+    { title: "Job Hunter", description: `Applied to ${userStats?.jobsApplied || 0} jobs`, icon: Briefcase, color: "text-yellow-400" }
   ];
+
+  function getActivityIcon(type: string) {
+    switch (type) {
+      case 'course': return BookOpen;
+      case 'job': return Briefcase;
+      case 'event': return Calendar;
+      case 'content': return FileText;
+      default: return FileText;
+    }
+  }
+
+  function formatTimeSpent(minutes: number) {
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    return `${hours}h ${remainingMinutes}m`;
+  }
 
   const getActionColor = (action: string) => {
     switch (action) {
@@ -94,19 +134,19 @@ export default function UserProfile() {
           
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="text-center">
-              <div className="text-2xl font-bold text-green-400">{userStats.profileViews}</div>
+              <div className="text-2xl font-bold text-green-400">{userStats?.profileViews || 0}</div>
               <div className="text-sm text-gray-400">Profile Views</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-400">{userStats.totalTimeSpent}</div>
+              <div className="text-2xl font-bold text-blue-400">{formatTimeSpent(userStats?.totalTimeSpent || 0)}</div>
               <div className="text-sm text-gray-400">Time Spent</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-purple-400">{userStats.coursesCompleted}</div>
+              <div className="text-2xl font-bold text-purple-400">{userStats?.coursesCompleted || 0}</div>
               <div className="text-sm text-gray-400">Completed</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-400">{userStats.eventsAttended}</div>
+              <div className="text-2xl font-bold text-yellow-400">{userStats?.eventsAttended || 0}</div>
               <div className="text-sm text-gray-400">Events Attended</div>
             </div>
           </div>
@@ -121,7 +161,7 @@ export default function UserProfile() {
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-2xl font-bold text-blue-400">{userStats.jobsApplied}</div>
+                      <div className="text-2xl font-bold text-blue-400">{userStats?.jobsApplied || 0}</div>
                       <div className="text-xs text-gray-400">Jobs Applied</div>
                     </div>
                     <Briefcase className="w-6 h-6 text-blue-400" />
@@ -133,7 +173,7 @@ export default function UserProfile() {
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-2xl font-bold text-green-400">{userStats.coursesEnrolled}</div>
+                      <div className="text-2xl font-bold text-green-400">{userStats?.coursesEnrolled || 0}</div>
                       <div className="text-xs text-gray-400">Courses Enrolled</div>
                     </div>
                     <BookOpen className="w-6 h-6 text-green-400" />
@@ -145,7 +185,7 @@ export default function UserProfile() {
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-2xl font-bold text-purple-400">{userStats.eventsRegistered}</div>
+                      <div className="text-2xl font-bold text-purple-400">{userStats?.eventsRegistered || 0}</div>
                       <div className="text-xs text-gray-400">Events Registered</div>
                     </div>
                     <Calendar className="w-6 h-6 text-purple-400" />
@@ -157,7 +197,7 @@ export default function UserProfile() {
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-2xl font-bold text-yellow-400">{userStats.contentViewed}</div>
+                      <div className="text-2xl font-bold text-yellow-400">{userStats?.contentViewed || 0}</div>
                       <div className="text-xs text-gray-400">Content Viewed</div>
                     </div>
                     <FileText className="w-6 h-6 text-yellow-400" />
@@ -213,12 +253,12 @@ export default function UserProfile() {
                     <div>
                       <div className="font-semibold text-white text-sm">Course Completions</div>
                       <div className="text-xs text-gray-400">
-                        {userStats.coursesCompleted} of {userStats.coursesEnrolled} enrolled courses
+                        {userStats?.coursesCompleted || 0} of {userStats?.coursesEnrolled || 0} enrolled courses
                       </div>
                     </div>
                   </div>
                   <div className="text-green-400 font-semibold">
-                    {Math.round((userStats.coursesCompleted / userStats.coursesEnrolled) * 100)}%
+                    {(userStats?.coursesEnrolled || 0) > 0 ? Math.round(((userStats?.coursesCompleted || 0) / (userStats?.coursesEnrolled || 1)) * 100) : 0}%
                   </div>
                 </div>
 
@@ -228,12 +268,12 @@ export default function UserProfile() {
                     <div>
                       <div className="font-semibold text-white text-sm">Event Attendance</div>
                       <div className="text-xs text-gray-400">
-                        {userStats.eventsAttended} of {userStats.eventsRegistered} registered events
+                        {userStats?.eventsAttended || 0} of {userStats?.eventsRegistered || 0} registered events
                       </div>
                     </div>
                   </div>
                   <div className="text-blue-400 font-semibold">
-                    {Math.round((userStats.eventsAttended / userStats.eventsRegistered) * 100)}%
+                    {(userStats?.eventsRegistered || 0) > 0 ? Math.round(((userStats?.eventsAttended || 0) / (userStats?.eventsRegistered || 1)) * 100) : 0}%
                   </div>
                 </div>
               </CardContent>
@@ -250,20 +290,117 @@ export default function UserProfile() {
               <CardContent className="space-y-3">
                 <div className="text-sm">
                   <div className="text-gray-400">Member since</div>
-                  <div className="text-white">{userStats.joinDate}</div>
+                  <div className="text-white">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently joined'}</div>
                 </div>
                 <div className="text-sm">
                   <div className="text-gray-400">Account Type</div>
-                  <div className="text-white">User</div>
+                  <div className="text-white">{user?.role || 'User'}</div>
                 </div>
                 <div className="text-sm">
-                  <div className="text-gray-400">Location</div>
-                  <div className="text-white">Not specified</div>
+                  <div className="text-gray-400">Email</div>
+                  <div className="text-white">{user?.email || 'Not specified'}</div>
                 </div>
                 <div className="mt-4">
-                  <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400">
-                    Edit Profile
-                  </Button>
+                  <Dialog open={editProfileOpen} onOpenChange={setEditProfileOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400">
+                        <Settings className="w-4 h-4 mr-2" />
+                        Edit Profile
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="bg-gray-800 border-gray-700 text-white">
+                      <DialogHeader>
+                        <DialogTitle>Edit Profile</DialogTitle>
+                        <DialogDescription className="text-gray-400">
+                          Update your profile information and password
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="firstName">First Name</Label>
+                            <Input 
+                              id="firstName"
+                              value={editForm.firstName}
+                              onChange={(e) => setEditForm({...editForm, firstName: e.target.value})}
+                              placeholder={user?.firstName}
+                              className="bg-gray-900 border-gray-600"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="lastName">Last Name</Label>
+                            <Input 
+                              id="lastName"
+                              value={editForm.lastName}
+                              onChange={(e) => setEditForm({...editForm, lastName: e.target.value})}
+                              placeholder={user?.lastName}
+                              className="bg-gray-900 border-gray-600"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="email" className="flex items-center">
+                            <Mail className="w-4 h-4 mr-2" />
+                            Email Address
+                          </Label>
+                          <Input 
+                            id="email"
+                            type="email"
+                            value={editForm.email}
+                            onChange={(e) => setEditForm({...editForm, email: e.target.value})}
+                            placeholder={user?.email}
+                            className="bg-gray-900 border-gray-600"
+                          />
+                        </div>
+                        <div className="border-t border-gray-700 pt-4">
+                          <h4 className="text-sm font-semibold mb-3">Change Password</h4>
+                          <div className="space-y-3">
+                            <div className="space-y-2">
+                              <Label htmlFor="currentPassword">Current Password</Label>
+                              <Input 
+                                id="currentPassword"
+                                type="password"
+                                value={editForm.currentPassword}
+                                onChange={(e) => setEditForm({...editForm, currentPassword: e.target.value})}
+                                placeholder="Enter current password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="newPassword">New Password</Label>
+                              <Input 
+                                id="newPassword"
+                                type="password"
+                                value={editForm.newPassword}
+                                onChange={(e) => setEditForm({...editForm, newPassword: e.target.value})}
+                                placeholder="Enter new password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                              <Input 
+                                id="confirmPassword"
+                                type="password"
+                                value={editForm.confirmPassword}
+                                onChange={(e) => setEditForm({...editForm, confirmPassword: e.target.value})}
+                                placeholder="Confirm new password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-3">
+                        <Button variant="outline" onClick={() => setEditProfileOpen(false)}>
+                          Cancel
+                        </Button>
+                        <Button className="bg-green-600 hover:bg-green-700">
+                          Save Changes
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CardContent>
             </Card>
@@ -296,7 +433,7 @@ export default function UserProfile() {
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="text-center text-sm text-gray-400">
-                  <div className="text-lg font-bold text-white">{userStats.jobsSaved}</div>
+                  <div className="text-lg font-bold text-white">{userStats?.jobsSaved || 0}</div>
                   <div>Jobs Saved</div>
                 </div>
                 <Button variant="outline" size="sm" className="w-full border-gray-600 text-gray-300 text-xs">

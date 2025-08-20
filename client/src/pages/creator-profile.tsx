@@ -30,31 +30,55 @@ export default function CreatorProfile() {
   const { data: events = [] } = useQuery({ queryKey: ['/api/events'] });
   const { data: content = [] } = useQuery({ queryKey: ['/api/content'] });
 
-  // Mock creator analytics data (in real app, fetch from backend)
-  const creatorStats = {
-    totalViews: 12450,
-    totalLikes: 856,
-    totalEnrollments: 342,
-    totalApplications: 89,
-    avgRating: 4.7,
-    joinDate: "November 2023",
-    profileViews: 1234,
-    followers: 267
-  };
+  // Fetch live creator statistics from the backend
+  const { data: creatorStats } = useQuery({
+    queryKey: ['/api/user/profile/stats'],
+    initialData: {
+      profileViews: 0,
+      totalTimeSpent: 0,
+      jobsApplied: 0,
+      jobsSaved: 0,
+      coursesEnrolled: 0,
+      coursesCompleted: 0,
+      eventsRegistered: 0,
+      eventsAttended: 0,
+      contentViewed: 0,
+      contentLiked: 0,
+      // Creator-specific stats
+      totalViews: 0,
+      totalLikes: 0,
+      totalEnrollments: 0,
+      totalApplications: 0,
+      avgRating: 0,
+      followers: 0
+    }
+  });
 
+  // Get content analytics from actual created content with views and likes
   const contentAnalytics = [
-    { id: 1, title: "Building a Home Lab for Cybersecurity", type: "tutorial", views: 1250, likes: 89, category: "Education" },
-    { id: 2, title: "Advanced Penetration Testing Course", type: "course", views: 892, likes: 67, category: "Penetration Testing" },
-    { id: 3, title: "SQL Injection Workshop", type: "event", views: 634, likes: 45, category: "Web Security" },
-    { id: 4, title: "Senior Security Engineer", type: "job", views: 445, likes: 23, category: "Full-time" },
-    { id: 5, title: "Memory Forensics Deep Dive", type: "writeup", views: 789, likes: 56, category: "Malware Analysis" }
-  ];
+    ...(content as any[]).slice(0, 3).map(item => ({
+      id: item.id,
+      title: item.title,
+      type: "tutorial",
+      views: item.views || 0,
+      likes: item.likes || 0,
+      category: item.category
+    })),
+    ...(courses as any[]).slice(0, 2).map(item => ({
+      id: item.id,
+      title: item.title,
+      type: "course", 
+      views: item.enrollmentCount * 5 || 0, // Estimate views from enrollments
+      likes: Math.floor((item.enrollmentCount || 0) * 0.3), // Estimate likes
+      category: item.category
+    }))
+  ].slice(0, 5);
 
   const achievements = [
-    { title: "Top Creator", description: "1000+ total views", icon: Star, color: "text-yellow-400" },
-    { title: "Educator", description: "3+ courses created", icon: BookOpen, color: "text-blue-400" },
-    { title: "Community Builder", description: "5+ events organized", icon: Users, color: "text-green-400" },
-    { title: "Content Master", description: "10+ pieces published", icon: FileText, color: "text-purple-400" }
+    { title: "Top Creator", description: `${(creatorStats?.totalViews || 0).toLocaleString()}+ total views`, icon: Star, color: "text-yellow-400" },
+    { title: "Educator", description: `${(courses as any[]).length} courses created`, icon: BookOpen, color: "text-blue-400" },
+    { title: "Community Builder", description: `${(events as any[]).length} events organized`, icon: Users, color: "text-green-400" },
+    { title: "Content Master", description: `${(content as any[]).length} pieces published`, icon: FileText, color: "text-purple-400" }
   ];
 
   const getTypeColor = (type: string) => {
@@ -98,23 +122,23 @@ export default function CreatorProfile() {
           
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div className="text-center">
-              <div className="text-2xl font-bold text-green-400">{creatorStats.totalViews.toLocaleString()}</div>
+              <div className="text-2xl font-bold text-green-400">{(creatorStats?.totalViews || 0).toLocaleString()}</div>
               <div className="text-sm text-gray-400">Total Views</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-red-400">{creatorStats.totalLikes}</div>
+              <div className="text-2xl font-bold text-red-400">{creatorStats?.totalLikes || 0}</div>
               <div className="text-sm text-gray-400">Total Likes</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-400">{creatorStats.totalEnrollments}</div>
+              <div className="text-2xl font-bold text-blue-400">{creatorStats?.totalEnrollments || 0}</div>
               <div className="text-sm text-gray-400">Enrollments</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-400">{creatorStats.avgRating}</div>
+              <div className="text-2xl font-bold text-yellow-400">{Number(creatorStats?.avgRating || 0).toFixed(1)}</div>
               <div className="text-sm text-gray-400">Avg Rating</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-purple-400">{creatorStats.followers}</div>
+              <div className="text-2xl font-bold text-purple-400">{creatorStats?.followers || 0}</div>
               <div className="text-sm text-gray-400">Followers</div>
             </div>
           </div>
@@ -224,19 +248,19 @@ export default function CreatorProfile() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="text-center p-4 bg-gray-900 rounded-lg">
                     <div className="text-xl font-bold text-green-400 mb-1">
-                      {Math.round(creatorStats.totalViews / contentAnalytics.length)}
+                      {contentAnalytics.length > 0 ? Math.round((creatorStats?.totalViews || 0) / contentAnalytics.length) : 0}
                     </div>
                     <div className="text-xs text-gray-400">Avg Views per Content</div>
                   </div>
                   <div className="text-center p-4 bg-gray-900 rounded-lg">
                     <div className="text-xl font-bold text-red-400 mb-1">
-                      {Math.round(creatorStats.totalLikes / contentAnalytics.length)}
+                      {contentAnalytics.length > 0 ? Math.round((creatorStats?.totalLikes || 0) / contentAnalytics.length) : 0}
                     </div>
                     <div className="text-xs text-gray-400">Avg Likes per Content</div>
                   </div>
                   <div className="text-center p-4 bg-gray-900 rounded-lg">
                     <div className="text-xl font-bold text-blue-400 mb-1">
-                      {Math.round((creatorStats.totalLikes / creatorStats.totalViews) * 100)}%
+                      {(creatorStats?.totalViews || 0) > 0 ? Math.round(((creatorStats?.totalLikes || 0) / (creatorStats?.totalViews || 1)) * 100) : 0}%
                     </div>
                     <div className="text-xs text-gray-400">Engagement Rate</div>
                   </div>
@@ -255,21 +279,21 @@ export default function CreatorProfile() {
               <CardContent className="space-y-3">
                 <div className="text-sm">
                   <div className="text-gray-400">Creator since</div>
-                  <div className="text-white">{creatorStats.joinDate}</div>
+                  <div className="text-white">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently joined'}</div>
                 </div>
                 <div className="text-sm">
                   <div className="text-gray-400">Profile Views</div>
-                  <div className="text-white">{creatorStats.profileViews.toLocaleString()}</div>
+                  <div className="text-white">{(creatorStats?.profileViews || 0).toLocaleString()}</div>
                 </div>
                 <div className="text-sm">
                   <div className="text-gray-400">Average Rating</div>
                   <div className="flex items-center">
-                    <div className="text-white mr-2">{creatorStats.avgRating}</div>
+                    <div className="text-white mr-2">{Number(creatorStats?.avgRating || 0).toFixed(1)}</div>
                     <div className="flex">
                       {[...Array(5)].map((_, i) => (
                         <Star 
                           key={i} 
-                          className={`w-3 h-3 ${i < Math.floor(creatorStats.avgRating) ? 'text-yellow-400 fill-current' : 'text-gray-600'}`} 
+                          className={`w-3 h-3 ${i < Math.floor(Number(creatorStats?.avgRating || 0)) ? 'text-yellow-400 fill-current' : 'text-gray-600'}`} 
                         />
                       ))}
                     </div>
@@ -329,20 +353,22 @@ export default function CreatorProfile() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">New Views</span>
-                  <span className="text-green-400">+2,341</span>
+                  <span className="text-gray-400">Total Views</span>
+                  <span className="text-green-400">{(creatorStats?.totalViews || 0).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">New Likes</span>
-                  <span className="text-red-400">+156</span>
+                  <span className="text-gray-400">Total Likes</span>
+                  <span className="text-red-400">{creatorStats?.totalLikes || 0}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">New Followers</span>
-                  <span className="text-purple-400">+23</span>
+                  <span className="text-gray-400">Followers</span>
+                  <span className="text-purple-400">{creatorStats?.followers || 0}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-400">Engagement Rate</span>
-                  <span className="text-blue-400">12.5%</span>
+                  <span className="text-blue-400">
+                    {(creatorStats?.totalViews || 0) > 0 ? ((creatorStats?.totalLikes || 0) / (creatorStats?.totalViews || 1) * 100).toFixed(1) : '0.0'}%
+                  </span>
                 </div>
               </CardContent>
             </Card>

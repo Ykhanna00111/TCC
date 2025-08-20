@@ -5,6 +5,12 @@ import {
   content,
   events,
   news,
+  profileStats,
+  userActivities,
+  savedJobs,
+  courseEnrollments,
+  eventRegistrations,
+  dashboardSessions,
   type User,
   type UpsertUser,
   type Job,
@@ -18,6 +24,18 @@ import {
   type News,
   type InsertNews,
   type InsertUser,
+  type ProfileStats,
+  type InsertProfileStats,
+  type UserActivity,
+  type InsertUserActivity,
+  type SavedJob,
+  type InsertSavedJob,
+  type CourseEnrollment,
+  type InsertCourseEnrollment,
+  type EventRegistration,
+  type InsertEventRegistration,
+  type DashboardSession,
+  type InsertDashboardSession,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, ilike, sql, or } from "drizzle-orm";
@@ -73,6 +91,41 @@ export interface IStorage {
   updateNews(id: number, news: Partial<InsertNews>): Promise<News>;
   deleteNews(id: number): Promise<void>;
   incrementNewsViews(id: number): Promise<void>;
+
+  // Profile statistics operations
+  getProfileStats(userId: string): Promise<ProfileStats | undefined>;
+  createProfileStats(stats: InsertProfileStats): Promise<ProfileStats>;
+  updateProfileStats(userId: string, stats: Partial<InsertProfileStats>): Promise<ProfileStats>;
+  incrementProfileViews(userId: string): Promise<void>;
+
+  // User activity operations
+  getUserActivities(userId: string, limit?: number): Promise<UserActivity[]>;
+  createUserActivity(activity: InsertUserActivity): Promise<UserActivity>;
+  trackActivity(userId: string, type: string, action: string, targetId: number, targetTitle: string, targetCategory?: string, metadata?: any): Promise<void>;
+
+  // Saved jobs operations
+  getSavedJobs(userId: string): Promise<SavedJob[]>;
+  saveJob(userId: string, jobId: number): Promise<SavedJob>;
+  unsaveJob(userId: string, jobId: number): Promise<void>;
+  isJobSaved(userId: string, jobId: number): Promise<boolean>;
+
+  // Course enrollment operations
+  getCourseEnrollments(userId: string): Promise<CourseEnrollment[]>;
+  enrollInCourse(userId: string, courseId: number): Promise<CourseEnrollment>;
+  completeCourse(userId: string, courseId: number, rating?: number): Promise<CourseEnrollment>;
+  updateCourseProgress(userId: string, courseId: number, progress: number): Promise<CourseEnrollment>;
+  isEnrolledInCourse(userId: string, courseId: number): Promise<boolean>;
+
+  // Event registration operations
+  getEventRegistrations(userId: string): Promise<EventRegistration[]>;
+  registerForEvent(userId: string, eventId: number): Promise<EventRegistration>;
+  attendEvent(userId: string, eventId: number, rating?: number): Promise<EventRegistration>;
+  isRegisteredForEvent(userId: string, eventId: number): Promise<boolean>;
+
+  // Dashboard session tracking
+  startDashboardSession(userId: string, page: string): Promise<DashboardSession>;
+  endDashboardSession(userId: string, sessionId: number): Promise<void>;
+  updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -379,6 +432,384 @@ export class DatabaseStorage implements IStorage {
       .update(news)
       .set({ views: sql`${news.views} + 1` })
       .where(eq(news.id, id));
+  }
+
+  // Profile statistics operations
+  async getProfileStats(userId: string): Promise<ProfileStats | undefined> {
+    const [stats] = await db
+      .select()
+      .from(profileStats)
+      .where(eq(profileStats.userId, userId));
+    return stats;
+  }
+
+  async createProfileStats(stats: InsertProfileStats): Promise<ProfileStats> {
+    const [newStats] = await db
+      .insert(profileStats)
+      .values(stats)
+      .returning();
+    return newStats;
+  }
+
+  async updateProfileStats(userId: string, stats: Partial<InsertProfileStats>): Promise<ProfileStats> {
+    const [updatedStats] = await db
+      .update(profileStats)
+      .set({ ...stats, updatedAt: new Date() })
+      .where(eq(profileStats.userId, userId))
+      .returning();
+    
+    if (!updatedStats) {
+      // Create if doesn't exist
+      return await this.createProfileStats({
+        userId,
+        ...stats
+      } as InsertProfileStats);
+    }
+    
+    return updatedStats;
+  }
+
+  async incrementProfileViews(userId: string): Promise<void> {
+    await db
+      .update(profileStats)
+      .set({ 
+        profileViews: sql`${profileStats.profileViews} + 1`,
+        updatedAt: new Date()
+      })
+      .where(eq(profileStats.userId, userId));
+  }
+
+  // User activity operations
+  async getUserActivities(userId: string, limit: number = 20): Promise<UserActivity[]> {
+    return await db
+      .select()
+      .from(userActivities)
+      .where(eq(userActivities.userId, userId))
+      .orderBy(desc(userActivities.createdAt))
+      .limit(limit);
+  }
+
+  async createUserActivity(activity: InsertUserActivity): Promise<UserActivity> {
+    const [newActivity] = await db
+      .insert(userActivities)
+      .values(activity)
+      .returning();
+    return newActivity;
+  }
+
+  async trackActivity(userId: string, type: string, action: string, targetId: number, targetTitle: string, targetCategory?: string, metadata?: any): Promise<void> {
+    // Create activity record
+    await this.createUserActivity({
+      userId,
+      type,
+      action,
+      targetId,
+      targetTitle,
+      targetCategory,
+      metadata
+    });
+
+    // Update profile stats based on activity
+    const currentStats = await this.getProfileStats(userId);
+    const updates: Partial<InsertProfileStats> = {};
+
+    switch (type) {
+      case 'job':
+        if (action === 'applied') {
+          updates.jobsApplied = (currentStats?.jobsApplied || 0) + 1;
+        } else if (action === 'saved') {
+          updates.jobsSaved = (currentStats?.jobsSaved || 0) + 1;
+        }
+        break;
+      case 'course':
+        if (action === 'enrolled') {
+          updates.coursesEnrolled = (currentStats?.coursesEnrolled || 0) + 1;
+        } else if (action === 'completed') {
+          updates.coursesCompleted = (currentStats?.coursesCompleted || 0) + 1;
+        }
+        break;
+      case 'event':
+        if (action === 'registered') {
+          updates.eventsRegistered = (currentStats?.eventsRegistered || 0) + 1;
+        } else if (action === 'attended') {
+          updates.eventsAttended = (currentStats?.eventsAttended || 0) + 1;
+        }
+        break;
+      case 'content':
+        if (action === 'viewed') {
+          updates.contentViewed = (currentStats?.contentViewed || 0) + 1;
+        } else if (action === 'liked') {
+          updates.contentLiked = (currentStats?.contentLiked || 0) + 1;
+        }
+        break;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      if (!currentStats) {
+        await this.createProfileStats({ userId, ...updates } as InsertProfileStats);
+      } else {
+        await this.updateProfileStats(userId, updates);
+      }
+    }
+  }
+
+  // Saved jobs operations
+  async getSavedJobs(userId: string): Promise<SavedJob[]> {
+    return await db
+      .select()
+      .from(savedJobs)
+      .where(eq(savedJobs.userId, userId))
+      .orderBy(desc(savedJobs.createdAt));
+  }
+
+  async saveJob(userId: string, jobId: number): Promise<SavedJob> {
+    const [savedJob] = await db
+      .insert(savedJobs)
+      .values({ userId, jobId })
+      .onConflictDoNothing()
+      .returning();
+    
+    if (savedJob) {
+      // Get job details for activity tracking
+      const job = await this.getJobById(jobId);
+      if (job) {
+        await this.trackActivity(userId, 'job', 'saved', jobId, job.title, job.type);
+      }
+    }
+    
+    return savedJob;
+  }
+
+  async unsaveJob(userId: string, jobId: number): Promise<void> {
+    await db
+      .delete(savedJobs)
+      .where(
+        and(
+          eq(savedJobs.userId, userId),
+          eq(savedJobs.jobId, jobId)
+        )
+      );
+  }
+
+  async isJobSaved(userId: string, jobId: number): Promise<boolean> {
+    const [savedJob] = await db
+      .select()
+      .from(savedJobs)
+      .where(
+        and(
+          eq(savedJobs.userId, userId),
+          eq(savedJobs.jobId, jobId)
+        )
+      )
+      .limit(1);
+    return !!savedJob;
+  }
+
+  // Course enrollment operations
+  async getCourseEnrollments(userId: string): Promise<CourseEnrollment[]> {
+    return await db
+      .select()
+      .from(courseEnrollments)
+      .where(eq(courseEnrollments.userId, userId))
+      .orderBy(desc(courseEnrollments.enrolledAt));
+  }
+
+  async enrollInCourse(userId: string, courseId: number): Promise<CourseEnrollment> {
+    const [enrollment] = await db
+      .insert(courseEnrollments)
+      .values({ userId, courseId })
+      .onConflictDoNothing()
+      .returning();
+
+    if (enrollment) {
+      // Get course details for activity tracking
+      const course = await this.getCourseById(courseId);
+      if (course) {
+        await this.trackActivity(userId, 'course', 'enrolled', courseId, course.title, course.category);
+      }
+    }
+
+    return enrollment;
+  }
+
+  async completeCourse(userId: string, courseId: number, rating?: number): Promise<CourseEnrollment> {
+    const [completedEnrollment] = await db
+      .update(courseEnrollments)
+      .set({
+        completedAt: new Date(),
+        progress: 100,
+        rating
+      })
+      .where(
+        and(
+          eq(courseEnrollments.userId, userId),
+          eq(courseEnrollments.courseId, courseId)
+        )
+      )
+      .returning();
+
+    if (completedEnrollment) {
+      // Get course details for activity tracking
+      const course = await this.getCourseById(courseId);
+      if (course) {
+        await this.trackActivity(userId, 'course', 'completed', courseId, course.title, course.category, { rating });
+      }
+    }
+
+    return completedEnrollment;
+  }
+
+  async updateCourseProgress(userId: string, courseId: number, progress: number): Promise<CourseEnrollment> {
+    const [updatedEnrollment] = await db
+      .update(courseEnrollments)
+      .set({ progress })
+      .where(
+        and(
+          eq(courseEnrollments.userId, userId),
+          eq(courseEnrollments.courseId, courseId)
+        )
+      )
+      .returning();
+    return updatedEnrollment;
+  }
+
+  async isEnrolledInCourse(userId: string, courseId: number): Promise<boolean> {
+    const [enrollment] = await db
+      .select()
+      .from(courseEnrollments)
+      .where(
+        and(
+          eq(courseEnrollments.userId, userId),
+          eq(courseEnrollments.courseId, courseId)
+        )
+      )
+      .limit(1);
+    return !!enrollment;
+  }
+
+  // Event registration operations
+  async getEventRegistrations(userId: string): Promise<EventRegistration[]> {
+    return await db
+      .select()
+      .from(eventRegistrations)
+      .where(eq(eventRegistrations.userId, userId))
+      .orderBy(desc(eventRegistrations.registeredAt));
+  }
+
+  async registerForEvent(userId: string, eventId: number): Promise<EventRegistration> {
+    const [registration] = await db
+      .insert(eventRegistrations)
+      .values({ userId, eventId })
+      .onConflictDoNothing()
+      .returning();
+
+    if (registration) {
+      // Get event details for activity tracking
+      const event = await this.getEventById(eventId);
+      if (event) {
+        await this.trackActivity(userId, 'event', 'registered', eventId, event.title, event.type);
+      }
+    }
+
+    return registration;
+  }
+
+  async attendEvent(userId: string, eventId: number, rating?: number): Promise<EventRegistration> {
+    const [attendedRegistration] = await db
+      .update(eventRegistrations)
+      .set({
+        attendedAt: new Date(),
+        rating
+      })
+      .where(
+        and(
+          eq(eventRegistrations.userId, userId),
+          eq(eventRegistrations.eventId, eventId)
+        )
+      )
+      .returning();
+
+    if (attendedRegistration) {
+      // Get event details for activity tracking
+      const event = await this.getEventById(eventId);
+      if (event) {
+        await this.trackActivity(userId, 'event', 'attended', eventId, event.title, event.type, { rating });
+      }
+    }
+
+    return attendedRegistration;
+  }
+
+  async isRegisteredForEvent(userId: string, eventId: number): Promise<boolean> {
+    const [registration] = await db
+      .select()
+      .from(eventRegistrations)
+      .where(
+        and(
+          eq(eventRegistrations.userId, userId),
+          eq(eventRegistrations.eventId, eventId)
+        )
+      )
+      .limit(1);
+    return !!registration;
+  }
+
+  // Dashboard session tracking
+  async startDashboardSession(userId: string, page: string): Promise<DashboardSession> {
+    const [session] = await db
+      .insert(dashboardSessions)
+      .values({
+        userId,
+        page,
+        sessionStart: new Date()
+      })
+      .returning();
+    return session;
+  }
+
+  async endDashboardSession(userId: string, sessionId: number): Promise<void> {
+    await db
+      .update(dashboardSessions)
+      .set({
+        sessionEnd: new Date()
+      })
+      .where(
+        and(
+          eq(dashboardSessions.id, sessionId),
+          eq(dashboardSessions.userId, userId)
+        )
+      );
+  }
+
+  async updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void> {
+    await db
+      .update(dashboardSessions)
+      .set({
+        timeSpentMinutes,
+        sessionEnd: new Date()
+      })
+      .where(eq(dashboardSessions.id, sessionId));
+
+    // Update total time in profile stats
+    const session = await db
+      .select()
+      .from(dashboardSessions)
+      .where(eq(dashboardSessions.id, sessionId))
+      .limit(1);
+
+    if (session[0]) {
+      const currentStats = await this.getProfileStats(session[0].userId);
+      const newTotalTime = (currentStats?.totalTimeSpent || 0) + timeSpentMinutes;
+      
+      if (!currentStats) {
+        await this.createProfileStats({ 
+          userId: session[0].userId, 
+          totalTimeSpent: newTotalTime 
+        } as InsertProfileStats);
+      } else {
+        await this.updateProfileStats(session[0].userId, { totalTimeSpent: newTotalTime });
+      }
+    }
   }
 }
 

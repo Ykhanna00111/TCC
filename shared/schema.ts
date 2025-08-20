@@ -133,8 +133,163 @@ export const news = pgTable("news", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Profile statistics table for live tracking
+export const profileStats = pgTable("profile_stats", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  profileViews: integer("profile_views").default(0),
+  totalTimeSpent: integer("total_time_minutes").default(0), // in minutes
+  jobsApplied: integer("jobs_applied").default(0),
+  jobsSaved: integer("jobs_saved").default(0),
+  coursesEnrolled: integer("courses_enrolled").default(0),
+  coursesCompleted: integer("courses_completed").default(0),
+  eventsRegistered: integer("events_registered").default(0),
+  eventsAttended: integer("events_attended").default(0),
+  contentViewed: integer("content_viewed").default(0),
+  contentLiked: integer("content_liked").default(0),
+  // Creator-specific stats
+  totalViews: integer("total_views").default(0),
+  totalLikes: integer("total_likes").default(0),
+  totalEnrollments: integer("total_enrollments").default(0),
+  totalApplications: integer("total_applications").default(0),
+  avgRating: decimal("avg_rating", { precision: 3, scale: 2 }).default('0.00'),
+  followers: integer("followers").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// User activity tracking table
+export const userActivities = pgTable("user_activities", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  type: varchar("type").notNull(), // course, job, event, content, news
+  action: varchar("action").notNull(), // completed, applied, registered, attended, viewed, saved, liked
+  targetId: integer("target_id").notNull(), // ID of the target (job id, course id, etc.)
+  targetTitle: varchar("target_title").notNull(),
+  targetCategory: varchar("target_category"),
+  metadata: jsonb("metadata"), // Additional data like rating, time spent, etc.
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Saved jobs table
+export const savedJobs = pgTable("saved_jobs", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  jobId: integer("job_id").references(() => jobs.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  // Ensure unique user-job combinations
+  index("saved_jobs_user_job_idx").on(table.userId, table.jobId)
+]);
+
+// Course enrollments table
+export const courseEnrollments = pgTable("course_enrollments", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  courseId: integer("course_id").references(() => courses.id).notNull(),
+  enrolledAt: timestamp("enrolled_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+  progress: integer("progress").default(0), // percentage 0-100
+  rating: integer("rating"), // 1-5 stars
+}, (table) => [
+  // Ensure unique user-course combinations
+  index("enrollments_user_course_idx").on(table.userId, table.courseId)
+]);
+
+// Event registrations table
+export const eventRegistrations = pgTable("event_registrations", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  eventId: integer("event_id").references(() => events.id).notNull(),
+  registeredAt: timestamp("registered_at").defaultNow(),
+  attendedAt: timestamp("attended_at"),
+  rating: integer("rating"), // 1-5 stars
+}, (table) => [
+  // Ensure unique user-event combinations
+  index("registrations_user_event_idx").on(table.userId, table.eventId)
+]);
+
+// Dashboard sessions for time tracking
+export const dashboardSessions = pgTable("dashboard_sessions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  sessionStart: timestamp("session_start").defaultNow(),
+  sessionEnd: timestamp("session_end"),
+  timeSpentMinutes: integer("time_spent_minutes").default(0),
+  page: varchar("page").notNull(), // dashboard, profile, jobs, etc.
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
-export const usersRelations = relations(users, ({ many }) => ({
+
+// Profile stats relations
+export const profileStatsRelations = relations(profileStats, ({ one }) => ({
+  user: one(users, {
+    fields: [profileStats.userId],
+    references: [users.id],
+  }),
+}));
+
+// User activities relations
+export const userActivitiesRelations = relations(userActivities, ({ one }) => ({
+  user: one(users, {
+    fields: [userActivities.userId],
+    references: [users.id],
+  }),
+}));
+
+// Saved jobs relations
+export const savedJobsRelations = relations(savedJobs, ({ one }) => ({
+  user: one(users, {
+    fields: [savedJobs.userId],
+    references: [users.id],
+  }),
+  job: one(jobs, {
+    fields: [savedJobs.jobId],
+    references: [jobs.id],
+  }),
+}));
+
+// Course enrollments relations
+export const courseEnrollmentsRelations = relations(courseEnrollments, ({ one }) => ({
+  user: one(users, {
+    fields: [courseEnrollments.userId],
+    references: [users.id],
+  }),
+  course: one(courses, {
+    fields: [courseEnrollments.courseId],
+    references: [courses.id],
+  }),
+}));
+
+// Event registrations relations
+export const eventRegistrationsRelations = relations(eventRegistrations, ({ one }) => ({
+  user: one(users, {
+    fields: [eventRegistrations.userId],
+    references: [users.id],
+  }),
+  event: one(events, {
+    fields: [eventRegistrations.eventId],
+    references: [events.id],
+  }),
+}));
+
+// Dashboard sessions relations
+export const dashboardSessionsRelations = relations(dashboardSessions, ({ one }) => ({
+  user: one(users, {
+    fields: [dashboardSessions.userId],
+    references: [users.id],
+  }),
+}));
+
+// User relations
+export const usersRelations = relations(users, ({ one, many }) => ({
+  profileStats: one(profileStats),
+  activities: many(userActivities),
+  savedJobs: many(savedJobs),
+  courseEnrollments: many(courseEnrollments),
+  eventRegistrations: many(eventRegistrations),
+  dashboardSessions: many(dashboardSessions),
   courses: many(courses),
   content: many(content),
   jobs: many(jobs),
@@ -158,13 +313,6 @@ export const coursesRelations = relations(courses, ({ one }) => ({
 export const contentRelations = relations(content, ({ one }) => ({
   author: one(users, {
     fields: [content.authorId],
-    references: [users.id],
-  }),
-}));
-
-export const eventsRelations = relations(events, ({ one }) => ({
-  organizer: one(users, {
-    fields: [events.organizerId],
     references: [users.id],
   }),
 }));
@@ -198,6 +346,38 @@ export const insertNewsSchema = createInsertSchema(news).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+});
+
+// New tracking schemas
+export const insertProfileStatsSchema = createInsertSchema(profileStats).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertUserActivitySchema = createInsertSchema(userActivities).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertSavedJobSchema = createInsertSchema(savedJobs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertCourseEnrollmentSchema = createInsertSchema(courseEnrollments).omit({
+  id: true,
+  enrolledAt: true,
+});
+
+export const insertEventRegistrationSchema = createInsertSchema(eventRegistrations).omit({
+  id: true,
+  registeredAt: true,
+});
+
+export const insertDashboardSessionSchema = createInsertSchema(dashboardSessions).omit({
+  id: true,
+  createdAt: true,
 });
 
 // User registration schema with password validation
@@ -247,3 +427,17 @@ export type News = typeof news.$inferSelect;
 export type InsertNews = z.infer<typeof insertNewsSchema>;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type LoginRequest = z.infer<typeof loginSchema>;
+
+// New tracking types
+export type ProfileStats = typeof profileStats.$inferSelect;
+export type InsertProfileStats = z.infer<typeof insertProfileStatsSchema>;
+export type UserActivity = typeof userActivities.$inferSelect;
+export type InsertUserActivity = z.infer<typeof insertUserActivitySchema>;
+export type SavedJob = typeof savedJobs.$inferSelect;
+export type InsertSavedJob = z.infer<typeof insertSavedJobSchema>;
+export type CourseEnrollment = typeof courseEnrollments.$inferSelect;
+export type InsertCourseEnrollment = z.infer<typeof insertCourseEnrollmentSchema>;
+export type EventRegistration = typeof eventRegistrations.$inferSelect;
+export type InsertEventRegistration = z.infer<typeof insertEventRegistrationSchema>;
+export type DashboardSession = typeof dashboardSessions.$inferSelect;
+export type InsertDashboardSession = z.infer<typeof insertDashboardSessionSchema>;

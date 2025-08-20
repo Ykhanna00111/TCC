@@ -490,6 +490,276 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Profile statistics routes
+  app.get('/api/user/profile/stats', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      let stats = await storage.getProfileStats(userId);
+      
+      if (!stats) {
+        // Create initial profile stats
+        stats = await storage.createProfileStats({ userId });
+      }
+      
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching profile stats:", error);
+      res.status(500).json({ message: "Failed to fetch profile statistics" });
+    }
+  });
+
+  app.post('/api/user/profile/view/:targetUserId', checkAuth, async (req: any, res) => {
+    try {
+      const targetUserId = req.params.targetUserId;
+      const viewerId = req.session.userId;
+      
+      // Don't increment view count for own profile
+      if (targetUserId !== viewerId) {
+        await storage.incrementProfileViews(targetUserId);
+      }
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error incrementing profile views:", error);
+      res.status(500).json({ message: "Failed to update profile views" });
+    }
+  });
+
+  // User activity routes
+  app.get('/api/user/activities', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const limit = parseInt(req.query.limit as string) || 20;
+      const activities = await storage.getUserActivities(userId, limit);
+      res.json(activities);
+    } catch (error) {
+      console.error("Error fetching user activities:", error);
+      res.status(500).json({ message: "Failed to fetch user activities" });
+    }
+  });
+
+  app.post('/api/user/track-activity', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { type, action, targetId, targetTitle, targetCategory, metadata } = req.body;
+      
+      await storage.trackActivity(userId, type, action, targetId, targetTitle, targetCategory, metadata);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error tracking activity:", error);
+      res.status(500).json({ message: "Failed to track activity" });
+    }
+  });
+
+  // Saved jobs routes
+  app.get('/api/user/saved-jobs', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const savedJobs = await storage.getSavedJobs(userId);
+      res.json(savedJobs);
+    } catch (error) {
+      console.error("Error fetching saved jobs:", error);
+      res.status(500).json({ message: "Failed to fetch saved jobs" });
+    }
+  });
+
+  app.post('/api/user/save-job/:jobId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const jobId = parseInt(req.params.jobId);
+      
+      const savedJob = await storage.saveJob(userId, jobId);
+      res.status(201).json(savedJob);
+    } catch (error) {
+      console.error("Error saving job:", error);
+      res.status(500).json({ message: "Failed to save job" });
+    }
+  });
+
+  app.delete('/api/user/save-job/:jobId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const jobId = parseInt(req.params.jobId);
+      
+      await storage.unsaveJob(userId, jobId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error unsaving job:", error);
+      res.status(500).json({ message: "Failed to unsave job" });
+    }
+  });
+
+  app.get('/api/user/job-saved/:jobId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const jobId = parseInt(req.params.jobId);
+      
+      const isSaved = await storage.isJobSaved(userId, jobId);
+      res.json({ isSaved });
+    } catch (error) {
+      console.error("Error checking saved job:", error);
+      res.status(500).json({ message: "Failed to check job save status" });
+    }
+  });
+
+  // Course enrollment routes
+  app.get('/api/user/enrollments', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const enrollments = await storage.getCourseEnrollments(userId);
+      res.json(enrollments);
+    } catch (error) {
+      console.error("Error fetching course enrollments:", error);
+      res.status(500).json({ message: "Failed to fetch course enrollments" });
+    }
+  });
+
+  app.post('/api/user/enroll-course/:courseId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const courseId = parseInt(req.params.courseId);
+      
+      const enrollment = await storage.enrollInCourse(userId, courseId);
+      res.status(201).json(enrollment);
+    } catch (error) {
+      console.error("Error enrolling in course:", error);
+      res.status(500).json({ message: "Failed to enroll in course" });
+    }
+  });
+
+  app.post('/api/user/complete-course/:courseId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const courseId = parseInt(req.params.courseId);
+      const { rating } = req.body;
+      
+      const enrollment = await storage.completeCourse(userId, courseId, rating);
+      res.json(enrollment);
+    } catch (error) {
+      console.error("Error completing course:", error);
+      res.status(500).json({ message: "Failed to complete course" });
+    }
+  });
+
+  app.put('/api/user/course-progress/:courseId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const courseId = parseInt(req.params.courseId);
+      const { progress } = req.body;
+      
+      const enrollment = await storage.updateCourseProgress(userId, courseId, progress);
+      res.json(enrollment);
+    } catch (error) {
+      console.error("Error updating course progress:", error);
+      res.status(500).json({ message: "Failed to update course progress" });
+    }
+  });
+
+  app.get('/api/user/course-enrolled/:courseId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const courseId = parseInt(req.params.courseId);
+      
+      const isEnrolled = await storage.isEnrolledInCourse(userId, courseId);
+      res.json({ isEnrolled });
+    } catch (error) {
+      console.error("Error checking course enrollment:", error);
+      res.status(500).json({ message: "Failed to check course enrollment status" });
+    }
+  });
+
+  // Event registration routes
+  app.get('/api/user/event-registrations', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const registrations = await storage.getEventRegistrations(userId);
+      res.json(registrations);
+    } catch (error) {
+      console.error("Error fetching event registrations:", error);
+      res.status(500).json({ message: "Failed to fetch event registrations" });
+    }
+  });
+
+  app.post('/api/user/register-event/:eventId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const eventId = parseInt(req.params.eventId);
+      
+      const registration = await storage.registerForEvent(userId, eventId);
+      res.status(201).json(registration);
+    } catch (error) {
+      console.error("Error registering for event:", error);
+      res.status(500).json({ message: "Failed to register for event" });
+    }
+  });
+
+  app.post('/api/user/attend-event/:eventId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const eventId = parseInt(req.params.eventId);
+      const { rating } = req.body;
+      
+      const registration = await storage.attendEvent(userId, eventId, rating);
+      res.json(registration);
+    } catch (error) {
+      console.error("Error attending event:", error);
+      res.status(500).json({ message: "Failed to attend event" });
+    }
+  });
+
+  app.get('/api/user/event-registered/:eventId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const eventId = parseInt(req.params.eventId);
+      
+      const isRegistered = await storage.isRegisteredForEvent(userId, eventId);
+      res.json({ isRegistered });
+    } catch (error) {
+      console.error("Error checking event registration:", error);
+      res.status(500).json({ message: "Failed to check event registration status" });
+    }
+  });
+
+  // Dashboard session tracking routes
+  app.post('/api/user/start-session', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const { page } = req.body;
+      
+      const session = await storage.startDashboardSession(userId, page);
+      res.status(201).json(session);
+    } catch (error) {
+      console.error("Error starting dashboard session:", error);
+      res.status(500).json({ message: "Failed to start session" });
+    }
+  });
+
+  app.post('/api/user/end-session/:sessionId', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const sessionId = parseInt(req.params.sessionId);
+      
+      await storage.endDashboardSession(userId, sessionId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error ending dashboard session:", error);
+      res.status(500).json({ message: "Failed to end session" });
+    }
+  });
+
+  app.put('/api/user/update-session/:sessionId', checkAuth, async (req: any, res) => {
+    try {
+      const sessionId = parseInt(req.params.sessionId);
+      const { timeSpentMinutes } = req.body;
+      
+      await storage.updateSessionTime(sessionId, timeSpentMinutes);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating session time:", error);
+      res.status(500).json({ message: "Failed to update session time" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
