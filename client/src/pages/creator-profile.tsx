@@ -15,12 +15,28 @@ import {
   Star,
   Users,
   ArrowLeft,
-  BarChart3
+  BarChart3,
+  Settings,
+  Mail
 } from "lucide-react";
 import Header from "@/components/Header";
 import { Link } from "wouter";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function CreatorProfile() {
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: ""
+  });
+
   const { data: user } = useQuery({
     queryKey: ['/api/auth/user'],
   });
@@ -111,9 +127,9 @@ export default function CreatorProfile() {
             </div>
             <div>
               <h1 className="text-3xl font-bold text-white">
-                {user?.firstName} {user?.lastName}
+                {(user as any)?.firstName} {(user as any)?.lastName}
               </h1>
-              <p className="text-gray-400">{user?.email}</p>
+              <p className="text-gray-400">{(user as any)?.email}</p>
               <Badge className="mt-1 bg-purple-600 text-white">
                 Creator Account
               </Badge>
@@ -279,7 +295,7 @@ export default function CreatorProfile() {
               <CardContent className="space-y-3">
                 <div className="text-sm">
                   <div className="text-gray-400">Creator since</div>
-                  <div className="text-white">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently joined'}</div>
+                  <div className="text-white">{(user as any)?.createdAt ? new Date((user as any).createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently joined'}</div>
                 </div>
                 <div className="text-sm">
                   <div className="text-gray-400">Profile Views</div>
@@ -300,9 +316,106 @@ export default function CreatorProfile() {
                   </div>
                 </div>
                 <div className="mt-4">
-                  <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400">
-                    Edit Profile
-                  </Button>
+                  <Dialog open={editProfileOpen} onOpenChange={setEditProfileOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400">
+                        <Settings className="w-4 h-4 mr-2" />
+                        Edit Profile
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="bg-gray-800 border-gray-700 text-white">
+                      <DialogHeader>
+                        <DialogTitle>Edit Creator Profile</DialogTitle>
+                        <DialogDescription className="text-gray-400">
+                          Update your creator profile information and password
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="firstName">First Name</Label>
+                            <Input 
+                              id="firstName"
+                              value={editForm.firstName}
+                              onChange={(e) => setEditForm({...editForm, firstName: e.target.value})}
+                              placeholder={(user as any)?.firstName}
+                              className="bg-gray-900 border-gray-600"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="lastName">Last Name</Label>
+                            <Input 
+                              id="lastName"
+                              value={editForm.lastName}
+                              onChange={(e) => setEditForm({...editForm, lastName: e.target.value})}
+                              placeholder={(user as any)?.lastName}
+                              className="bg-gray-900 border-gray-600"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="email" className="flex items-center">
+                            <Mail className="w-4 h-4 mr-2" />
+                            Email Address
+                          </Label>
+                          <Input 
+                            id="email"
+                            type="email"
+                            value={editForm.email}
+                            onChange={(e) => setEditForm({...editForm, email: e.target.value})}
+                            placeholder={(user as any)?.email}
+                            className="bg-gray-900 border-gray-600"
+                          />
+                        </div>
+                        <div className="border-t border-gray-700 pt-4">
+                          <h4 className="text-sm font-semibold mb-3">Change Password</h4>
+                          <div className="space-y-3">
+                            <div className="space-y-2">
+                              <Label htmlFor="currentPassword">Current Password</Label>
+                              <Input 
+                                id="currentPassword"
+                                type="password"
+                                value={editForm.currentPassword}
+                                onChange={(e) => setEditForm({...editForm, currentPassword: e.target.value})}
+                                placeholder="Enter current password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="newPassword">New Password</Label>
+                              <Input 
+                                id="newPassword"
+                                type="password"
+                                value={editForm.newPassword}
+                                onChange={(e) => setEditForm({...editForm, newPassword: e.target.value})}
+                                placeholder="Enter new password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                              <Input 
+                                id="confirmPassword"
+                                type="password"
+                                value={editForm.confirmPassword}
+                                onChange={(e) => setEditForm({...editForm, confirmPassword: e.target.value})}
+                                placeholder="Confirm new password"
+                                className="bg-gray-900 border-gray-600"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-3">
+                        <Button variant="outline" onClick={() => setEditProfileOpen(false)}>
+                          Cancel
+                        </Button>
+                        <Button className="bg-green-600 hover:bg-green-700">
+                          Save Changes
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CardContent>
             </Card>
