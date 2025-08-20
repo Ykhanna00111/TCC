@@ -22,7 +22,7 @@ export default function CreateEvent() {
   const queryClient = useQueryClient();
 
   // Parse URL parameters to get pre-selected values
-  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const urlParams = new URLSearchParams(window.location.search);
   const typeParam = urlParams.get('type') || 'hackathon';
 
   const form = useForm({

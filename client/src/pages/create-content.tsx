@@ -20,7 +20,7 @@ export default function CreateContentPage() {
   const queryClient = useQueryClient();
   
   // Parse URL params
-  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const urlParams = new URLSearchParams(window.location.search);
   const contentType = urlParams.get('type') || 'article';
   
   const [formData, setFormData] = useState({

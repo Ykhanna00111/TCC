@@ -22,7 +22,7 @@ export default function CreateCourse() {
   const queryClient = useQueryClient();
 
   // Parse URL parameters to get pre-selected values
-  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const urlParams = new URLSearchParams(window.location.search);
   const categoryParam = urlParams.get('category');
   
   // Convert category name to matching value format
