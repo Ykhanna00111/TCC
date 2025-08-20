@@ -17,6 +17,7 @@ import {
   Play
 } from "lucide-react";
 import Header from "@/components/Header";
+import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
 
 export default function ContentPage() {
@@ -66,7 +67,7 @@ export default function ContentPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-900 text-gray-100">
+      <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
         <Header />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center">
@@ -79,10 +80,10 @@ export default function ContentPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100">
+    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
       
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
         <div className="mb-8">
           <BackButton className="mb-4" />
           <h1 className="text-3xl font-bold text-white mb-2">
@@ -235,6 +236,8 @@ export default function ContentPage() {
           </div>
         )}
       </main>
+      
+      <Footer />
     </div>
   );
 }

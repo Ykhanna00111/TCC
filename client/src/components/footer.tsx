@@ -96,12 +96,9 @@ export default function Footer() {
           <Separator className="bg-gray-700 mb-4" />
 
           {/* Bottom Section */}
-          <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0">
-            <div className="text-gray-400 text-sm text-center sm:text-left">
+          <div className="flex flex-col sm:flex-row items-center justify-center space-y-2 sm:space-y-0">
+            <div className="text-gray-400 text-sm text-center">
               © {currentYear} <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>. All rights reserved.
-            </div>
-            <div className="flex items-center space-x-4 text-xs text-gray-500">
-              <span>Made with ❤️ for the cybersecurity community</span>
             </div>
           </div>
         </CardContent>

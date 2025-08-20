@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Briefcase, BookOpen, Calendar, FileText, Newspaper, TrendingUp, Users, Target, Shield } from "lucide-react";
 import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 import Header from "@/components/Header";
+import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
 import { Link } from "wouter";
 
@@ -50,10 +51,10 @@ export default function UserDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100">
+    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
         {/* Welcome & Platform Overview */}
         <div className="mb-8">
           <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
@@ -213,6 +214,8 @@ export default function UserDashboard() {
           </Card>
         </div>
       </main>
+      
+      <Footer />
     </div>
   );
 }

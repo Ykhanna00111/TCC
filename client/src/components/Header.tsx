@@ -100,6 +100,17 @@ export default function Header() {
             className="text-gray-300 hover:text-white"
             asChild
           >
+            <Link href="/about">
+              About
+            </Link>
+          </Button>
+          
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="text-gray-300 hover:text-white"
+            asChild
+          >
             <Link href={(user as any)?.role === 'creator' ? '/creator-profile' : '/profile'}>
               Profile
             </Link>

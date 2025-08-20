@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
+import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
 import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
 import { useState } from "react";
@@ -59,11 +60,11 @@ export default function CreatorDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100">
+    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
 
         
         {/* Welcome Section */}
@@ -329,6 +330,8 @@ export default function CreatorDashboard() {
           </Card>
         </div>
       </main>
+      
+      <Footer />
     </div>
   );
 }

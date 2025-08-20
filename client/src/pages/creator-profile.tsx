@@ -20,7 +20,6 @@ import {
   Mail
 } from "lucide-react";
 import Header from "@/components/Header";
-import AboutSection from "@/components/about-section";
 import Footer from "@/components/footer";
 import { Link } from "wouter";
 import { useState } from "react";
@@ -159,16 +158,6 @@ export default function CreatorProfile() {
               <div className="text-2xl font-bold text-purple-400">{creatorStats?.followers || 0}</div>
               <div className="text-sm text-gray-400">Followers</div>
             </div>
-          </div>
-        </div>
-
-        {/* Profile Header with About Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-2">
-            {/* This space is intentionally left for future profile details */}
-          </div>
-          <div>
-            <AboutSection />
           </div>
         </div>
 
