@@ -146,9 +146,12 @@ export default function CreateEvent() {
                         </FormControl>
                         <SelectContent className="cyber-dark cyber-border">
                           <SelectItem value="hackathon">Hackathon</SelectItem>
-                          <SelectItem value="ctf">CTF (Capture The Flag)</SelectItem>
+                          <SelectItem value="ctf">CTF</SelectItem>
                           <SelectItem value="bug-bounty">Bug Bounty</SelectItem>
                           <SelectItem value="conference">Conference</SelectItem>
+                          <SelectItem value="webinar">Webinar</SelectItem>
+                          <SelectItem value="workshop">Workshop</SelectItem>
+                          <SelectItem value="networking">Networking</SelectItem>
                         </SelectContent>
                       </Select>
                       <div className="text-sm cyber-muted mt-1">

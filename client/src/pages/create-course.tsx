@@ -41,7 +41,7 @@ export default function CreateCourse() {
       "DevSecOps": "devsecops",
       "Risk Management": "risk-management"
     };
-    return categoryMap[category] || "penetration-testing";
+    return categoryMap[category] || "network-security";
   };
 
   const form = useForm({
@@ -55,7 +55,7 @@ export default function CreateCourse() {
       isFree: true,
       duration: 1,
       level: "beginner",
-      category: categoryParam ? getCategoryValue(categoryParam) : "penetration-testing",
+      category: categoryParam ? getCategoryValue(categoryParam) : "network-security",
       imageUrl: "",
       isPublished: false,
     },
@@ -167,14 +167,18 @@ export default function CreateCourse() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent className="cyber-dark cyber-border">
-                            <SelectItem value="penetration-testing">Penetration Testing</SelectItem>
-                            <SelectItem value="ethical-hacking">Ethical Hacking</SelectItem>
                             <SelectItem value="network-security">Network Security</SelectItem>
-                            <SelectItem value="digital-forensics">Digital Forensics</SelectItem>
+                            <SelectItem value="penetration-testing">Penetration Testing</SelectItem>
                             <SelectItem value="incident-response">Incident Response</SelectItem>
                             <SelectItem value="malware-analysis">Malware Analysis</SelectItem>
-                            <SelectItem value="web-security">Web Application Security</SelectItem>
+                            <SelectItem value="web-security">Web Security</SelectItem>
+                            <SelectItem value="cryptography">Cryptography</SelectItem>
+                            <SelectItem value="digital-forensics">Digital Forensics</SelectItem>
                             <SelectItem value="cloud-security">Cloud Security</SelectItem>
+                            <SelectItem value="mobile-security">Mobile Security</SelectItem>
+                            <SelectItem value="iot-security">IoT Security</SelectItem>
+                            <SelectItem value="devsecops">DevSecOps</SelectItem>
+                            <SelectItem value="risk-management">Risk Management</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
