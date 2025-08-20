@@ -8,9 +8,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell } from 'lucide-react';
+import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOut } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useAuth } from '@/hooks/useAuth';
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('pending');
@@ -19,6 +20,21 @@ export default function AdminDashboard() {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+
+  const handleLogout = async () => {
+    try {
+      await apiRequest('POST', '/api/auth/logout', {});
+      queryClient.clear();
+      setLocation('/login');
+    } catch (error) {
+      toast({
+        title: 'Logout Failed',
+        description: 'Failed to logout. Please try again.',
+        variant: 'destructive',
+      });
+    }
+  };
 
   // Fetch pending content
   const { data: pendingContent, isLoading: pendingLoading } = useQuery({
@@ -148,12 +164,22 @@ export default function AdminDashboard() {
               <p className="text-gray-400">Content moderation and platform management</p>
             </div>
           </div>
-          <Link href="/admin/announcements">
-            <Button className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2">
-              <Bell className="h-4 w-4" />
-              Manage Announcements
+          <div className="flex items-center gap-3">
+            <Link href="/admin/announcements">
+              <Button className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2">
+                <Bell className="h-4 w-4" />
+                Manage Announcements
+              </Button>
+            </Link>
+            <Button 
+              onClick={handleLogout}
+              variant="outline" 
+              className="border-red-600 text-red-600 hover:bg-red-600 hover:text-white flex items-center gap-2"
+            >
+              <LogOut className="h-4 w-4" />
+              Logout
             </Button>
-          </Link>
+          </div>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
