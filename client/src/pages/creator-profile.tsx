@@ -20,6 +20,8 @@ import {
   Mail
 } from "lucide-react";
 import Header from "@/components/Header";
+import AboutSection from "@/components/about-section";
+import Footer from "@/components/footer";
 import { Link } from "wouter";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -109,10 +111,10 @@ export default function CreatorProfile() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100">
+    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
       
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
             <Link href="/creator-dashboard">
@@ -157,6 +159,16 @@ export default function CreatorProfile() {
               <div className="text-2xl font-bold text-purple-400">{creatorStats?.followers || 0}</div>
               <div className="text-sm text-gray-400">Followers</div>
             </div>
+          </div>
+        </div>
+
+        {/* Profile Header with About Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+          <div className="lg:col-span-2">
+            {/* This space is intentionally left for future profile details */}
+          </div>
+          <div>
+            <AboutSection />
           </div>
         </div>
 
@@ -488,6 +500,8 @@ export default function CreatorProfile() {
           </div>
         </div>
       </main>
+      
+      <Footer />
     </div>
   );
 }

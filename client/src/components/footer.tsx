@@ -1,78 +1,111 @@
-import { Shield } from "lucide-react";
-import { FaTwitter, FaLinkedin, FaGithub, FaDiscord } from "react-icons/fa";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Card, CardContent } from "@/components/ui/card";
+import { Shield, Home, Info, Mail, Lock, FileText, Github, Linkedin, Twitter, Globe } from "lucide-react";
+import { Link } from "wouter";
 
 export default function Footer() {
+  const currentYear = new Date().getFullYear();
+
+  const navigationLinks = [
+    { href: "/", label: "Home", icon: Home },
+    { href: "/about", label: "About", icon: Info },
+    { href: "/contact", label: "Contact", icon: Mail },
+    { href: "/privacy", label: "Privacy Policy", icon: Lock },
+    { href: "/terms", label: "Terms of Service", icon: FileText },
+  ];
+
+  const socialLinks = [
+    { href: "https://linkedin.com/company/cyberinfosec", label: "LinkedIn", icon: Linkedin },
+    { href: "https://github.com/cyberinfosec", label: "GitHub", icon: Github },
+    { href: "https://twitter.com/cyberinfosec", label: "Twitter", icon: Twitter },
+    { href: "https://cyberinfosec.com", label: "Website", icon: Globe },
+  ];
+
   return (
-    <footer className="cyber-secondary border-t cyber-border">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div>
-            <div className="flex items-center mb-6">
-              <Shield className="cyber-green text-2xl mr-3" />
-              <span className="text-xl font-bold matrix-glow">CyberInfoSec</span>
+    <footer className="mt-auto">
+      <Card className="bg-gray-800 border-gray-700 rounded-t-lg rounded-b-none">
+        <CardContent className="pt-6">
+          {/* Main Footer Content */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-6">
+            {/* Brand Section */}
+            <div className="space-y-3">
+              <div className="flex items-center space-x-2">
+                <Shield className="w-6 h-6 text-green-400" />
+                <span className="text-xl font-bold">
+                  <span className="text-white">Cyber</span>
+                  <span className="text-green-400">InfoSec</span>
+                </span>
+              </div>
+              <p className="text-gray-400 text-sm leading-relaxed">
+                Empowering cybersecurity professionals through unified access to jobs, 
+                courses, content, and events in one comprehensive platform.
+              </p>
             </div>
-            <p className="cyber-muted mb-6">
-              Your complete cybersecurity platform for jobs, courses, content, events, and news.
-            </p>
-            <div className="flex space-x-4">
-              <a href="#" className="cyber-muted hover:text-green-400 transition-colors">
-                <FaTwitter className="text-xl" />
-              </a>
-              <a href="#" className="cyber-muted hover:text-green-400 transition-colors">
-                <FaLinkedin className="text-xl" />
-              </a>
-              <a href="#" className="cyber-muted hover:text-green-400 transition-colors">
-                <FaGithub className="text-xl" />
-              </a>
-              <a href="#" className="cyber-muted hover:text-green-400 transition-colors">
-                <FaDiscord className="text-xl" />
-              </a>
+
+            {/* Navigation Links */}
+            <div className="space-y-3">
+              <h3 className="text-white font-semibold">Quick Links</h3>
+              <div className="space-y-2">
+                {navigationLinks.map(({ href, label, icon: Icon }) => (
+                  <Button
+                    key={href}
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start text-gray-400 hover:text-white hover:bg-gray-700 h-8"
+                    asChild
+                  >
+                    <Link href={href}>
+                      <Icon className="w-4 h-4 mr-2" />
+                      {label}
+                    </Link>
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            {/* Social Media & Contact */}
+            <div className="space-y-3">
+              <h3 className="text-white font-semibold">Connect With Us</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {socialLinks.map(({ href, label, icon: Icon }) => (
+                  <Button
+                    key={href}
+                    variant="outline"
+                    size="sm"
+                    className="border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-green-400"
+                    asChild
+                  >
+                    <a href={href} target="_blank" rel="noopener noreferrer">
+                      <Icon className="w-4 h-4 mr-2" />
+                      {label}
+                    </a>
+                  </Button>
+                ))}
+              </div>
+              <div className="pt-2">
+                <p className="text-gray-400 text-xs">
+                  Stay updated with the latest cybersecurity opportunities, 
+                  courses, and industry insights.
+                </p>
+              </div>
             </div>
           </div>
 
-          <div>
-            <h3 className="font-semibold cyber-text mb-4">Platform</h3>
-            <ul className="space-y-2">
-              <li><a href="#jobs" className="cyber-muted hover:text-green-400 transition-colors">Browse Jobs</a></li>
-              <li><a href="#courses" className="cyber-muted hover:text-green-400 transition-colors">Free Courses</a></li>
-              <li><a href="#courses" className="cyber-muted hover:text-green-400 transition-colors">Premium Courses</a></li>
-              <li><a href="#content" className="cyber-muted hover:text-green-400 transition-colors">Upload Content</a></li>
-              <li><a href="#events" className="cyber-muted hover:text-green-400 transition-colors">Events Calendar</a></li>
-            </ul>
-          </div>
+          {/* Separator */}
+          <Separator className="bg-gray-700 mb-4" />
 
-          <div>
-            <h3 className="font-semibold cyber-text mb-4">Resources</h3>
-            <ul className="space-y-2">
-              <li><a href="#news" className="cyber-muted hover:text-green-400 transition-colors">Latest News</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Career Guide</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Certification Paths</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Community Forum</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Help Center</a></li>
-            </ul>
+          {/* Bottom Section */}
+          <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0">
+            <div className="text-gray-400 text-sm text-center sm:text-left">
+              © {currentYear} <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>. All rights reserved.
+            </div>
+            <div className="flex items-center space-x-4 text-xs text-gray-500">
+              <span>Made with ❤️ for the cybersecurity community</span>
+            </div>
           </div>
-
-          <div>
-            <h3 className="font-semibold cyber-text mb-4">Company</h3>
-            <ul className="space-y-2">
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">About Us</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Contact</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Privacy Policy</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Terms of Service</a></li>
-              <li><a href="#" className="cyber-muted hover:text-green-400 transition-colors">Security</a></li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="border-t cyber-border mt-12 pt-8">
-          <div className="flex flex-col md:flex-row justify-between items-center">
-            <p className="cyber-muted">© 2024 CyberInfoSec. All rights reserved.</p>
-            <p className="cyber-muted mt-4 md:mt-0">
-              Built with <span className="cyber-green">♦</span> for the cybersecurity community
-            </p>
-          </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </footer>
   );
 }
