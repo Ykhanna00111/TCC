@@ -8,8 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle } from 'lucide-react';
+import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
+import { Link } from "wouter";
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('pending');
@@ -136,15 +137,23 @@ export default function AdminDashboard() {
     <div className="min-h-screen bg-black text-white p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <Shield className="h-8 w-8 text-green-400" />
-          <div>
-            <h1 className="text-3xl font-bold">
-              <span className="text-white">Cyber</span>
-              <span className="text-green-400">InfoSec</span> Admin Dashboard
-            </h1>
-            <p className="text-gray-400">Content moderation and platform management</p>
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-3">
+            <Shield className="h-8 w-8 text-green-400" />
+            <div>
+              <h1 className="text-3xl font-bold">
+                <span className="text-white">Cyber</span>
+                <span className="text-green-400">InfoSec</span> Admin Dashboard
+              </h1>
+              <p className="text-gray-400">Content moderation and platform management</p>
+            </div>
           </div>
+          <Link href="/admin/announcements">
+            <Button className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2">
+              <Bell className="h-4 w-4" />
+              Manage Announcements
+            </Button>
+          </Link>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">

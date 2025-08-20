@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import session from "express-session";
-import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema } from "@shared/schema";
+import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, insertAnnouncementSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Simple session management for development
@@ -871,6 +871,176 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching creator content:", error);
       res.status(500).json({ message: "Failed to fetch creator content" });
+    }
+  });
+
+  // Announcement routes - Admin only for management
+  app.get('/api/admin/announcements', checkAdmin, async (req: any, res) => {
+    try {
+      const { status, targetAudience, type } = req.query;
+      const filters: any = {};
+      if (status) filters.status = status;
+      if (targetAudience) filters.targetAudience = targetAudience;
+      if (type) filters.type = type;
+      
+      const announcements = await storage.getAnnouncements(filters);
+      res.json(announcements);
+    } catch (error) {
+      console.error("Error fetching announcements:", error);
+      res.status(500).json({ message: "Failed to fetch announcements" });
+    }
+  });
+
+  app.get('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const announcement = await storage.getAnnouncementById(id);
+      if (!announcement) {
+        return res.status(404).json({ message: "Announcement not found" });
+      }
+      res.json(announcement);
+    } catch (error) {
+      console.error("Error fetching announcement:", error);
+      res.status(500).json({ message: "Failed to fetch announcement" });
+    }
+  });
+
+  app.post('/api/admin/announcements', checkAdmin, async (req: any, res) => {
+    try {
+      const announcementData = insertAnnouncementSchema.parse({
+        ...req.body,
+        createdBy: req.session.userId
+      });
+      
+      const announcement = await storage.createAnnouncement(announcementData);
+      res.status(201).json(announcement);
+    } catch (error: any) {
+      console.error("Error creating announcement:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
+      res.status(500).json({ message: "Failed to create announcement" });
+    }
+  });
+
+  app.patch('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updateData = req.body;
+      
+      const announcement = await storage.updateAnnouncement(id, updateData);
+      res.json(announcement);
+    } catch (error) {
+      console.error("Error updating announcement:", error);
+      res.status(500).json({ message: "Failed to update announcement" });
+    }
+  });
+
+  app.delete('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteAnnouncement(id);
+      res.json({ message: "Announcement deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting announcement:", error);
+      res.status(500).json({ message: "Failed to delete announcement" });
+    }
+  });
+
+  app.patch('/api/admin/announcements/:id/archive', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const announcement = await storage.archiveAnnouncement(id);
+      res.json(announcement);
+    } catch (error) {
+      console.error("Error archiving announcement:", error);
+      res.status(500).json({ message: "Failed to archive announcement" });
+    }
+  });
+
+  app.get('/api/admin/announcements/:id/analytics', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const analytics = await storage.getAnnouncementAnalytics(id);
+      if (!analytics) {
+        return res.status(404).json({ message: "Announcement not found" });
+      }
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching announcement analytics:", error);
+      res.status(500).json({ message: "Failed to fetch announcement analytics" });
+    }
+  });
+
+  // User announcement routes - View announcements for current user
+  app.get('/api/announcements', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const announcements = await storage.getAnnouncementsForUser(userId);
+      res.json(announcements);
+    } catch (error) {
+      console.error("Error fetching user announcements:", error);
+      res.status(500).json({ message: "Failed to fetch announcements" });
+    }
+  });
+
+  // User interaction routes
+  app.post('/api/announcements/:id/view', checkAuth, async (req: any, res) => {
+    try {
+      const announcementId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      
+      const interaction = await storage.markAnnouncementAsViewed(userId, announcementId);
+      await storage.incrementAnnouncementViews(announcementId);
+      
+      res.json(interaction);
+    } catch (error) {
+      console.error("Error marking announcement as viewed:", error);
+      res.status(500).json({ message: "Failed to mark announcement as viewed" });
+    }
+  });
+
+  app.post('/api/announcements/:id/click', checkAuth, async (req: any, res) => {
+    try {
+      const announcementId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      
+      const interaction = await storage.markAnnouncementAsClicked(userId, announcementId);
+      await storage.incrementAnnouncementClicks(announcementId);
+      
+      res.json(interaction);
+    } catch (error) {
+      console.error("Error marking announcement as clicked:", error);
+      res.status(500).json({ message: "Failed to mark announcement as clicked" });
+    }
+  });
+
+  app.post('/api/announcements/:id/dismiss', checkAuth, async (req: any, res) => {
+    try {
+      const announcementId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      
+      const interaction = await storage.dismissAnnouncement(userId, announcementId);
+      await storage.incrementAnnouncementDismissals(announcementId);
+      
+      res.json(interaction);
+    } catch (error) {
+      console.error("Error dismissing announcement:", error);
+      res.status(500).json({ message: "Failed to dismiss announcement" });
+    }
+  });
+
+  app.get('/api/announcements/dismissed', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const dismissed = await storage.getDismissedAnnouncements(userId);
+      res.json(dismissed);
+    } catch (error) {
+      console.error("Error fetching dismissed announcements:", error);
+      res.status(500).json({ message: "Failed to fetch dismissed announcements" });
     }
   });
 

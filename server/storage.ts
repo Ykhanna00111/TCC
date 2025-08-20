@@ -12,6 +12,8 @@ import {
   eventRegistrations,
   dashboardSessions,
   moderationActions,
+  announcements,
+  announcementInteractions,
   type User,
   type UpsertUser,
   type Job,
@@ -39,6 +41,10 @@ import {
   type InsertDashboardSession,
   type ModerationAction,
   type InsertModerationAction,
+  type Announcement,
+  type InsertAnnouncement,
+  type AnnouncementInteraction,
+  type InsertAnnouncementInteraction,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, ilike, sql, or } from "drizzle-orm";
@@ -137,6 +143,28 @@ export interface IStorage {
   getModerationHistory(filters: any, limit: number, offset: number): Promise<ModerationAction[]>;
   getModerationStats(): Promise<any>;
   getCreatorContent(creatorId: string, type?: string, status?: string): Promise<any[]>;
+
+  // Announcement operations
+  getAnnouncements(filters?: { status?: string; targetAudience?: string; type?: string }): Promise<Announcement[]>;
+  getAnnouncementById(id: number): Promise<Announcement | undefined>;
+  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  updateAnnouncement(id: number, announcement: Partial<InsertAnnouncement>): Promise<Announcement>;
+  deleteAnnouncement(id: number): Promise<void>;
+  archiveAnnouncement(id: number): Promise<Announcement>;
+  
+  // User-targeted announcements
+  getAnnouncementsForUser(userId: string): Promise<Announcement[]>;
+  getUserAnnouncementInteraction(userId: string, announcementId: number): Promise<AnnouncementInteraction | undefined>;
+  markAnnouncementAsViewed(userId: string, announcementId: number): Promise<AnnouncementInteraction>;
+  markAnnouncementAsClicked(userId: string, announcementId: number): Promise<AnnouncementInteraction>;
+  dismissAnnouncement(userId: string, announcementId: number): Promise<AnnouncementInteraction>;
+  getDismissedAnnouncements(userId: string): Promise<Announcement[]>;
+  
+  // Analytics
+  incrementAnnouncementViews(announcementId: number): Promise<void>;
+  incrementAnnouncementClicks(announcementId: number): Promise<void>;
+  incrementAnnouncementDismissals(announcementId: number): Promise<void>;
+  getAnnouncementAnalytics(announcementId: number): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1156,6 +1184,266 @@ export class DatabaseStorage implements IStorage {
     }
     
     return allContent.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  // Announcement operations
+  async getAnnouncements(filters?: { status?: string; targetAudience?: string; type?: string }): Promise<Announcement[]> {
+    const conditions = [];
+    
+    if (filters?.status) {
+      conditions.push(eq(announcements.status, filters.status));
+    } else {
+      conditions.push(eq(announcements.status, 'active'));
+    }
+    
+    if (filters?.targetAudience) {
+      conditions.push(eq(announcements.targetAudience, filters.targetAudience));
+    }
+    
+    if (filters?.type) {
+      conditions.push(eq(announcements.type, filters.type));
+    }
+
+    return await db
+      .select()
+      .from(announcements)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(announcements.displayOrder), desc(announcements.createdAt));
+  }
+
+  async getAnnouncementById(id: number): Promise<Announcement | undefined> {
+    const [announcement] = await db.select().from(announcements).where(eq(announcements.id, id));
+    return announcement;
+  }
+
+  async createAnnouncement(announcementData: InsertAnnouncement): Promise<Announcement> {
+    const [announcement] = await db.insert(announcements).values(announcementData).returning();
+    return announcement;
+  }
+
+  async updateAnnouncement(id: number, announcementData: Partial<InsertAnnouncement>): Promise<Announcement> {
+    const [updatedAnnouncement] = await db
+      .update(announcements)
+      .set({ ...announcementData, updatedAt: new Date() })
+      .where(eq(announcements.id, id))
+      .returning();
+    return updatedAnnouncement;
+  }
+
+  async deleteAnnouncement(id: number): Promise<void> {
+    await db.delete(announcements).where(eq(announcements.id, id));
+  }
+
+  async archiveAnnouncement(id: number): Promise<Announcement> {
+    const [archivedAnnouncement] = await db
+      .update(announcements)
+      .set({ status: 'archived', updatedAt: new Date() })
+      .where(eq(announcements.id, id))
+      .returning();
+    return archivedAnnouncement;
+  }
+
+  // User-targeted announcements
+  async getAnnouncementsForUser(userId: string): Promise<Announcement[]> {
+    // Get user to determine role
+    const user = await this.getUser(userId);
+    if (!user) return [];
+
+    const conditions = [eq(announcements.status, 'active')];
+    
+    // Add audience targeting conditions
+    const audienceConditions = [
+      eq(announcements.targetAudience, 'both'),
+      eq(announcements.targetAudience, 'all_users'),
+    ];
+
+    if (user.role === 'creator') {
+      audienceConditions.push(eq(announcements.targetAudience, 'all_creators'));
+    }
+
+    // Check for specific user targeting
+    audienceConditions.push(sql`${announcements.targetUserIds} @> ARRAY[${userId}]`);
+
+    // Check for role-based targeting
+    if (user.role) {
+      audienceConditions.push(sql`${announcements.targetRoles} @> ARRAY[${user.role}]::text[]`);
+    }
+
+    conditions.push(or(...audienceConditions));
+
+    return await db
+      .select()
+      .from(announcements)
+      .where(and(...conditions))
+      .orderBy(desc(announcements.displayOrder), desc(announcements.createdAt));
+  }
+
+  async getUserAnnouncementInteraction(userId: string, announcementId: number): Promise<AnnouncementInteraction | undefined> {
+    const [interaction] = await db
+      .select()
+      .from(announcementInteractions)
+      .where(and(
+        eq(announcementInteractions.userId, userId),
+        eq(announcementInteractions.announcementId, announcementId)
+      ));
+    return interaction;
+  }
+
+  async markAnnouncementAsViewed(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const existing = await this.getUserAnnouncementInteraction(userId, announcementId);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(announcementInteractions)
+        .set({ 
+          isViewed: true, 
+          viewedAt: new Date(),
+          updatedAt: new Date() 
+        })
+        .where(eq(announcementInteractions.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [newInteraction] = await db
+        .insert(announcementInteractions)
+        .values({
+          userId,
+          announcementId,
+          isViewed: true,
+          viewedAt: new Date(),
+        })
+        .returning();
+      return newInteraction;
+    }
+  }
+
+  async markAnnouncementAsClicked(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const existing = await this.getUserAnnouncementInteraction(userId, announcementId);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(announcementInteractions)
+        .set({ 
+          isClicked: true, 
+          clickedAt: new Date(),
+          updatedAt: new Date() 
+        })
+        .where(eq(announcementInteractions.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [newInteraction] = await db
+        .insert(announcementInteractions)
+        .values({
+          userId,
+          announcementId,
+          isClicked: true,
+          clickedAt: new Date(),
+        })
+        .returning();
+      return newInteraction;
+    }
+  }
+
+  async dismissAnnouncement(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const existing = await this.getUserAnnouncementInteraction(userId, announcementId);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(announcementInteractions)
+        .set({ 
+          isDismissed: true, 
+          dismissedAt: new Date(),
+          updatedAt: new Date() 
+        })
+        .where(eq(announcementInteractions.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [newInteraction] = await db
+        .insert(announcementInteractions)
+        .values({
+          userId,
+          announcementId,
+          isDismissed: true,
+          dismissedAt: new Date(),
+        })
+        .returning();
+      return newInteraction;
+    }
+  }
+
+  async getDismissedAnnouncements(userId: string): Promise<Announcement[]> {
+    const dismissedInteractions = await db
+      .select({ announcementId: announcementInteractions.announcementId })
+      .from(announcementInteractions)
+      .where(and(
+        eq(announcementInteractions.userId, userId),
+        eq(announcementInteractions.isDismissed, true)
+      ));
+
+    if (dismissedInteractions.length === 0) return [];
+
+    const dismissedIds = dismissedInteractions.map((i: any) => i.announcementId);
+
+    return await db
+      .select()
+      .from(announcements)
+      .where(sql`${announcements.id} = ANY(${dismissedIds})`)
+      .orderBy(desc(announcements.createdAt));
+  }
+
+  // Analytics
+  async incrementAnnouncementViews(announcementId: number): Promise<void> {
+    await db
+      .update(announcements)
+      .set({ viewCount: sql`${announcements.viewCount} + 1` })
+      .where(eq(announcements.id, announcementId));
+  }
+
+  async incrementAnnouncementClicks(announcementId: number): Promise<void> {
+    await db
+      .update(announcements)
+      .set({ clickCount: sql`${announcements.clickCount} + 1` })
+      .where(eq(announcements.id, announcementId));
+  }
+
+  async incrementAnnouncementDismissals(announcementId: number): Promise<void> {
+    await db
+      .update(announcements)
+      .set({ dismissCount: sql`${announcements.dismissCount} + 1` })
+      .where(eq(announcements.id, announcementId));
+  }
+
+  async getAnnouncementAnalytics(announcementId: number): Promise<any> {
+    const announcement = await this.getAnnouncementById(announcementId);
+    if (!announcement) return null;
+
+    const totalInteractions = await db
+      .select({
+        totalViews: sql<number>`COUNT(CASE WHEN ${announcementInteractions.isViewed} THEN 1 END)`,
+        totalClicks: sql<number>`COUNT(CASE WHEN ${announcementInteractions.isClicked} THEN 1 END)`,
+        totalDismissals: sql<number>`COUNT(CASE WHEN ${announcementInteractions.isDismissed} THEN 1 END)`,
+        uniqueUsers: sql<number>`COUNT(DISTINCT ${announcementInteractions.userId})`,
+      })
+      .from(announcementInteractions)
+      .where(eq(announcementInteractions.announcementId, announcementId));
+
+    return {
+      announcement,
+      analytics: {
+        viewCount: announcement.viewCount,
+        clickCount: announcement.clickCount,
+        dismissCount: announcement.dismissCount,
+        ...totalInteractions[0],
+        clickThroughRate: totalInteractions[0].totalViews > 0 
+          ? ((totalInteractions[0].totalClicks / totalInteractions[0].totalViews) * 100).toFixed(2)
+          : '0.00',
+        dismissalRate: totalInteractions[0].totalViews > 0 
+          ? ((totalInteractions[0].totalDismissals / totalInteractions[0].totalViews) * 100).toFixed(2)
+          : '0.00',
+      }
+    };
   }
 }
 

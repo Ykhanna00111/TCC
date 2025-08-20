@@ -24,6 +24,7 @@ import UserProfile from "@/pages/user-profile";
 import CreatorProfile from "@/pages/creator-profile";
 import NotFound from "@/pages/not-found";
 import AdminDashboard from "@/pages/admin-dashboard";
+import AdminAnnouncements from "@/pages/admin-announcements";
 import CreatorContentStatus from "@/pages/creator-content-status";
 
 function AuthenticatedRouter() {
@@ -60,6 +61,7 @@ function AuthenticatedRouter() {
       <Route path="/create-event" component={CreateEvent} />
       <Route path="/content-status" component={CreatorContentStatus} />
       <Route path="/admin" component={AdminDashboard} />
+      <Route path="/admin/announcements" component={AdminAnnouncements} />
       <Route path="/profile" component={UserProfile} />
       <Route path="/creator-profile" component={CreatorProfile} />
       <Route component={NotFound} />

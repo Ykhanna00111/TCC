@@ -249,6 +249,67 @@ export const moderationActions = pgTable("moderation_actions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Advanced Announcements system
+export const announcements = pgTable("announcements", {
+  id: serial("id").primaryKey(),
+  title: varchar("title").notNull(),
+  message: text("message").notNull(),
+  imageUrl: varchar("image_url"),
+  videoUrl: varchar("video_url"),
+  linkUrl: varchar("link_url"),
+  linkText: varchar("link_text"),
+  
+  // Display type and style
+  type: varchar("type").notNull(), // banner, popup, feed, highlight
+  style: varchar("style").notNull(), // top_banner, carousel_banner, centered_popup, bottom_corner_toast, news_feed_section, side_panel_news, ticker, spotlight
+  priority: varchar("priority").notNull().default("info"), // info, promo, critical
+  
+  // Audience targeting
+  targetAudience: varchar("target_audience").notNull(), // all_creators, all_users, both, specific_users, specific_creators, role_based, tag_based, batch_based
+  targetUserIds: text("target_user_ids").array(), // Specific user IDs when targeting individuals
+  targetRoles: text("target_roles").array(), // Roles when role-based targeting
+  targetTags: text("target_tags").array(), // Tags when tag-based targeting
+  targetBatches: text("target_batches").array(), // Batch identifiers
+  
+  // Status and timing
+  status: varchar("status").notNull().default("active"), // active, archived
+  displayOrder: integer("display_order").default(0), // For ordering multiple announcements
+  startDate: timestamp("start_date").defaultNow(),
+  endDate: timestamp("end_date"),
+  
+  // Analytics
+  viewCount: integer("view_count").default(0),
+  clickCount: integer("click_count").default(0),
+  dismissCount: integer("dismiss_count").default(0),
+  
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// User announcement interactions (dismissals, views, clicks)
+export const announcementInteractions = pgTable("announcement_interactions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  announcementId: integer("announcement_id").references(() => announcements.id).notNull(),
+  
+  // Interaction types
+  isDismissed: boolean("is_dismissed").default(false),
+  isViewed: boolean("is_viewed").default(false),
+  isClicked: boolean("is_clicked").default(false),
+  
+  // Timestamps
+  viewedAt: timestamp("viewed_at"),
+  dismissedAt: timestamp("dismissed_at"),
+  clickedAt: timestamp("clicked_at"),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  // Ensure unique user-announcement combinations
+  index("announcement_interactions_user_announcement_idx").on(table.userId, table.announcementId)
+]);
+
 // Relations
 
 // Profile stats relations
@@ -312,6 +373,26 @@ export const dashboardSessionsRelations = relations(dashboardSessions, ({ one })
 }));
 
 // User relations
+// Announcement relations
+export const announcementsRelations = relations(announcements, ({ one, many }) => ({
+  creator: one(users, {
+    fields: [announcements.createdBy],
+    references: [users.id],
+  }),
+  interactions: many(announcementInteractions),
+}));
+
+export const announcementInteractionsRelations = relations(announcementInteractions, ({ one }) => ({
+  user: one(users, {
+    fields: [announcementInteractions.userId],
+    references: [users.id],
+  }),
+  announcement: one(announcements, {
+    fields: [announcementInteractions.announcementId],
+    references: [announcements.id],
+  }),
+}));
+
 export const usersRelations = relations(users, ({ one, many }) => ({
   profileStats: one(profileStats),
   activities: many(userActivities),
@@ -323,6 +404,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   content: many(content),
   jobs: many(jobs),
   events: many(events),
+  announcements: many(announcements),
+  announcementInteractions: many(announcementInteractions),
 }));
 
 export const jobsRelations = relations(jobs, ({ one }) => ({
@@ -444,6 +527,27 @@ export const insertModerationActionSchema = createInsertSchema(moderationActions
   createdAt: true,
 });
 
+// Announcement schemas
+export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  viewCount: true,
+  clickCount: true,
+  dismissCount: true,
+}).extend({
+  targetUserIds: z.array(z.string()).optional(),
+  targetRoles: z.array(z.string()).optional(),
+  targetTags: z.array(z.string()).optional(),
+  targetBatches: z.array(z.string()).optional(),
+});
+
+export const insertAnnouncementInteractionSchema = createInsertSchema(announcementInteractions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // User registration schema with password validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -507,3 +611,9 @@ export type DashboardSession = typeof dashboardSessions.$inferSelect;
 export type InsertDashboardSession = z.infer<typeof insertDashboardSessionSchema>;
 export type ModerationAction = typeof moderationActions.$inferSelect;
 export type InsertModerationAction = z.infer<typeof insertModerationActionSchema>;
+
+// Announcement types
+export type Announcement = typeof announcements.$inferSelect;
+export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
+export type AnnouncementInteraction = typeof announcementInteractions.$inferSelect;
+export type InsertAnnouncementInteraction = z.infer<typeof insertAnnouncementInteractionSchema>;
