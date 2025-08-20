@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import session from "express-session";
-import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema } from "@shared/schema";
+import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Simple session management for development
@@ -20,45 +20,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
   app.post('/api/auth/register', async (req, res) => {
     try {
-      const { email, password, firstName, lastName, role } = req.body;
+      // Validate request body with Zod schema
+      const userData = insertUserSchema.parse(req.body);
       
-      if (!email || !password || !firstName || !lastName || !role) {
-        return res.status(400).json({ message: "All fields are required" });
+      // Check if email already exists
+      const existingEmailUser = await storage.getUserByEmail(userData.email!);
+      if (existingEmailUser) {
+        return res.status(409).json({ message: "Email already exists" });
       }
 
-      if (role !== 'user' && role !== 'creator') {
-        return res.status(400).json({ message: "Invalid role" });
+      // Check if username already exists
+      const existingUsernameUser = await storage.getUserByUsername(userData.username!);
+      if (existingUsernameUser) {
+        return res.status(409).json({ message: "Username already exists" });
       }
 
-      // Check if user already exists
-      const existingUser = await storage.getUserByEmail(email);
-      if (existingUser) {
-        return res.status(409).json({ message: "User already exists" });
-      }
-
-      const user = await storage.createAccount(email, password, firstName, lastName, role);
+      const user = await storage.createAccount(userData);
       
       // Auto login after registration
       (req as any).session.userId = user.id;
       (req as any).session.userRole = user.role;
       
-      const redirectTo = role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
+      const redirectTo = userData.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
       res.status(201).json({ success: true, user, redirectTo });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Registration error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
       res.status(500).json({ message: "Registration failed" });
     }
   });
 
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const { email, password } = req.body;
-      
-      if (!email || !password) {
-        return res.status(400).json({ message: "Email and password are required" });
-      }
+      // Validate request body with Zod schema
+      const loginData = loginSchema.parse(req.body);
 
-      const user = await storage.authenticateUser(email, password);
+      const user = await storage.authenticateUser(loginData.emailOrUsername, loginData.password);
       if (!user) {
         return res.status(401).json({ message: "Invalid credentials" });
       }
@@ -68,8 +70,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const redirectTo = user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
       res.json({ success: true, user, redirectTo });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Login error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
       res.status(500).json({ message: "Login failed" });
     }
   });

@@ -17,9 +17,11 @@ import {
   type InsertEvent,
   type News,
   type InsertNews,
+  type InsertUser,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, ilike, sql } from "drizzle-orm";
+import { eq, desc, and, ilike, sql, or } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 export interface IStorage {
   // User operations (mandatory for Replit Auth)
@@ -28,8 +30,10 @@ export interface IStorage {
   
   // Authentication operations
   getUserByEmail(email: string): Promise<User | undefined>;
-  createAccount(email: string, password: string, firstName: string, lastName: string, role: string): Promise<User>;
-  authenticateUser(email: string, password: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmailOrUsername(emailOrUsername: string): Promise<User | undefined>;
+  createAccount(userData: InsertUser): Promise<User>;
+  authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined>;
 
   // Job operations
   getJobs(filters?: { location?: string; type?: string; level?: string }): Promise<Job[]>;
@@ -105,31 +109,53 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createAccount(email: string, password: string, firstName: string, lastName: string, role: string): Promise<User> {
-    // Simple password hashing (in production, use bcrypt)
-    const hashedPassword = Buffer.from(password).toString('base64');
-    
-    const userData = {
-      email,
-      password: hashedPassword,
-      firstName,
-      lastName,
-      role
-    };
-
-    const [user] = await db.insert(users).values(userData).returning();
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const [user] = await db.select().from(users).where(eq(users.username, username));
     return user;
   }
 
-  async authenticateUser(email: string, password: string): Promise<User | undefined> {
-    const user = await this.getUserByEmail(email);
+  async getUserByEmailOrUsername(emailOrUsername: string): Promise<User | undefined> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(
+        or(
+          eq(users.email, emailOrUsername),
+          eq(users.username, emailOrUsername)
+        )
+      );
+    return user;
+  }
+
+  async createAccount(userData: InsertUser): Promise<User> {
+    // Hash password with bcrypt
+    const saltRounds = 12;
+    const hashedPassword = await bcrypt.hash(userData.password, saltRounds);
+    
+    const userToInsert = {
+      ...userData,
+      password: hashedPassword,
+    };
+
+    const [user] = await db.insert(users).values(userToInsert).returning();
+    return user;
+  }
+
+  async authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined> {
+    const user = await this.getUserByEmailOrUsername(emailOrUsername);
     if (!user || !user.password) {
       return undefined;
     }
 
-    // Simple password verification (in production, use bcrypt)
-    const hashedPassword = Buffer.from(password).toString('base64');
-    if (user.password === hashedPassword) {
+    // Verify password with bcrypt
+    const isValidPassword = await bcrypt.compare(password, user.password);
+    if (isValidPassword) {
       return user;
     }
 

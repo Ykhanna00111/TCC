@@ -14,13 +14,51 @@ export default function CleanLogin() {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
+    username: '',
     password: '',
     firstName: '',
     lastName: '',
     role: 'user' as 'user' | 'creator'
   });
+  
+  const [passwordValidation, setPasswordValidation] = useState({
+    length: false,
+    lowercase: false,
+    uppercase: false,
+    number: false,
+    special: false,
+    complexity: false
+  });
 
   const { toast } = useToast();
+
+  // Password validation function
+  const validatePassword = (password: string) => {
+    const hasLowercase = /[a-z]/.test(password);
+    const hasUppercase = /[A-Z]/.test(password);
+    const hasNumber = /[0-9]/.test(password);
+    const hasSpecial = /[^a-zA-Z0-9]/.test(password);
+    const hasLength = password.length >= 8;
+    const complexity = [hasLowercase, hasUppercase, hasNumber, hasSpecial].filter(Boolean).length >= 3;
+    
+    setPasswordValidation({
+      length: hasLength,
+      lowercase: hasLowercase,
+      uppercase: hasUppercase,
+      number: hasNumber,
+      special: hasSpecial,
+      complexity
+    });
+    
+    return hasLength && complexity && password.length <= 128;
+  };
+
+  const handlePasswordChange = (password: string) => {
+    setFormData({...formData, password});
+    if (!isLogin) {
+      validatePassword(password);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +67,7 @@ export default function CleanLogin() {
     try {
       const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
       const payload = isLogin 
-        ? { email: formData.email, password: formData.password }
+        ? { emailOrUsername: formData.email || formData.username, password: formData.password }
         : formData;
 
       const response = await fetch(endpoint, {
@@ -64,6 +102,7 @@ export default function CleanLogin() {
           // Reset form and switch to login mode
           setFormData({
             email: '',
+            username: '',
             password: '',
             firstName: '',
             lastName: '',
@@ -72,11 +111,20 @@ export default function CleanLogin() {
           setIsLogin(true);
         }
       } else {
-        toast({
-          title: "Error",
-          description: data.message || "Something went wrong",
-          variant: "destructive"
-        });
+        // Handle detailed validation errors
+        if (data.errors && Array.isArray(data.errors)) {
+          toast({
+            title: "Validation Error",
+            description: data.errors.join(', '),
+            variant: "destructive"
+          });
+        } else {
+          toast({
+            title: "Error",
+            description: data.message || "Something went wrong",
+            variant: "destructive"
+          });
+        }
       }
     } catch (error) {
       toast({
@@ -324,14 +372,32 @@ export default function CleanLogin() {
                 </div>
               )}
 
+              {!isLogin && (
+                <div className="space-y-2">
+                  <Label htmlFor="username" className="text-gray-300">Username</Label>
+                  <Input
+                    id="username"
+                    type="text"
+                    value={formData.username}
+                    onChange={(e) => setFormData({...formData, username: e.target.value})}
+                    required={!isLogin}
+                    placeholder="Choose a unique username"
+                    className="bg-gray-700 border-gray-600 text-white"
+                  />
+                </div>
+              )}
+
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-gray-300">Email</Label>
+                <Label htmlFor="email" className="text-gray-300">
+                  {isLogin ? "Email or Username" : "Email"}
+                </Label>
                 <Input
                   id="email"
-                  type="email"
+                  type={isLogin ? "text" : "email"}
                   value={formData.email}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
                   required
+                  placeholder={isLogin ? "Enter email or username" : "Enter your email"}
                   className="bg-gray-700 border-gray-600 text-white"
                 />
               </div>
@@ -343,8 +409,10 @@ export default function CleanLogin() {
                     id="password"
                     type={showPassword ? "text" : "password"}
                     value={formData.password}
-                    onChange={(e) => setFormData({...formData, password: e.target.value})}
+                    onChange={(e) => handlePasswordChange(e.target.value)}
                     required
+                    minLength={8}
+                    maxLength={128}
                     className="bg-gray-700 border-gray-600 text-white pr-10"
                   />
                   <Button
@@ -361,6 +429,33 @@ export default function CleanLogin() {
                     )}
                   </Button>
                 </div>
+                {!isLogin && formData.password && (
+                  <div className="mt-2 space-y-1 text-xs">
+                    <div className="text-gray-300 font-medium">Password Requirements:</div>
+                    <div className={`flex items-center gap-2 ${passwordValidation.length ? 'text-green-400' : 'text-gray-500'}`}>
+                      <span className="w-2 h-2 rounded-full bg-current"></span>
+                      At least 8 characters
+                    </div>
+                    <div className={`flex items-center gap-2 ${passwordValidation.complexity ? 'text-green-400' : 'text-gray-500'}`}>
+                      <span className="w-2 h-2 rounded-full bg-current"></span>
+                      At least 3 of: uppercase, lowercase, number, special character
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 mt-2">
+                      <div className={`flex items-center gap-1 text-xs ${passwordValidation.lowercase ? 'text-green-400' : 'text-gray-500'}`}>
+                        ✓ Lowercase
+                      </div>
+                      <div className={`flex items-center gap-1 text-xs ${passwordValidation.uppercase ? 'text-green-400' : 'text-gray-500'}`}>
+                        ✓ Uppercase
+                      </div>
+                      <div className={`flex items-center gap-1 text-xs ${passwordValidation.number ? 'text-green-400' : 'text-gray-500'}`}>
+                        ✓ Number
+                      </div>
+                      <div className={`flex items-center gap-1 text-xs ${passwordValidation.special ? 'text-green-400' : 'text-gray-500'}`}>
+                        ✓ Special
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {!isLogin && (

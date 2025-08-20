@@ -30,6 +30,7 @@ export const sessions = pgTable(
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
   email: varchar("email").unique(),
+  username: varchar("username").unique(), // New username field
   password: varchar("password"), // for local authentication
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
@@ -199,6 +200,38 @@ export const insertNewsSchema = createInsertSchema(news).omit({
   updatedAt: true,
 });
 
+// User registration schema with password validation
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  password: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must not exceed 128 characters")
+    .refine((password) => {
+      // OWASP complexity rules: must meet at least 3 of 4 criteria
+      const criteria = [
+        /[a-z]/.test(password), // lowercase
+        /[A-Z]/.test(password), // uppercase  
+        /[0-9]/.test(password), // digit
+        /[^a-zA-Z0-9]/.test(password), // special character
+      ];
+      const metCriteria = criteria.filter(Boolean).length;
+      return metCriteria >= 3;
+    }, "Password must meet at least 3 of the following: lowercase letter, uppercase letter, digit, special character"),
+  username: z.string()
+    .min(3, "Username must be at least 3 characters")
+    .max(30, "Username must not exceed 30 characters")
+    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens"),
+});
+
+// Login schema that accepts either email or username
+export const loginSchema = z.object({
+  emailOrUsername: z.string().min(1, "Email or username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
@@ -212,3 +245,5 @@ export type Event = typeof events.$inferSelect;
 export type InsertEvent = z.infer<typeof insertEventSchema>;
 export type News = typeof news.$inferSelect;
 export type InsertNews = z.infer<typeof insertNewsSchema>;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type LoginRequest = z.infer<typeof loginSchema>;
