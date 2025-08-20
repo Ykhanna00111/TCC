@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent } from "@/components/ui/card";
-import { Shield, Home, Info, Mail, Lock, FileText, Github, Linkedin, Twitter, Globe } from "lucide-react";
+import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Twitter } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Footer() {
@@ -17,9 +17,7 @@ export default function Footer() {
 
   const socialLinks = [
     { href: "https://linkedin.com/company/cyberinfosec", label: "LinkedIn", icon: Linkedin },
-    { href: "https://github.com/cyberinfosec", label: "GitHub", icon: Github },
     { href: "https://twitter.com/cyberinfosec", label: "Twitter", icon: Twitter },
-    { href: "https://cyberinfosec.com", label: "Website", icon: Globe },
   ];
 
   return (
