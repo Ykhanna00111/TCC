@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users } from "lucide-react";
+import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users, Clock } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
@@ -299,6 +299,14 @@ export default function CreatorDashboard() {
               >
                 <FileText className="w-4 h-4 mr-2" />
                 View My Content
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                onClick={() => window.location.href = '/content-status'}
+              >
+                <Clock className="w-4 h-4 mr-2" />
+                Content Status
               </Button>
               <Button
                 variant="outline"

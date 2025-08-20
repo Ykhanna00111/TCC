@@ -11,6 +11,7 @@ import {
   courseEnrollments,
   eventRegistrations,
   dashboardSessions,
+  moderationActions,
   type User,
   type UpsertUser,
   type Job,
@@ -36,6 +37,8 @@ import {
   type InsertEventRegistration,
   type DashboardSession,
   type InsertDashboardSession,
+  type ModerationAction,
+  type InsertModerationAction,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, ilike, sql, or } from "drizzle-orm";
@@ -54,7 +57,7 @@ export interface IStorage {
   authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined>;
 
   // Job operations
-  getJobs(filters?: { location?: string; type?: string; level?: string }): Promise<Job[]>;
+  getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]>;
   getJobById(id: number): Promise<Job | undefined>;
   createJob(job: InsertJob): Promise<Job>;
   updateJob(id: number, job: Partial<InsertJob>): Promise<Job>;
@@ -62,14 +65,14 @@ export interface IStorage {
   searchJobs(query: string): Promise<Job[]>;
 
   // Course operations
-  getCourses(filters?: { category?: string; level?: string; isFree?: boolean }): Promise<Course[]>;
+  getCourses(filters?: { category?: string; level?: string; isFree?: boolean; status?: string; showAll?: boolean }): Promise<Course[]>;
   getCourseById(id: number): Promise<Course | undefined>;
   createCourse(course: InsertCourse): Promise<Course>;
   updateCourse(id: number, course: Partial<InsertCourse>): Promise<Course>;
   deleteCourse(id: number): Promise<void>;
 
   // Content operations
-  getContent(filters?: { type?: string; category?: string }): Promise<Content[]>;
+  getContent(filters?: { type?: string; category?: string; status?: string; showAll?: boolean }): Promise<Content[]>;
   getContentById(id: number): Promise<Content | undefined>;
   createContent(content: InsertContent): Promise<Content>;
   updateContent(id: number, content: Partial<InsertContent>): Promise<Content>;
@@ -78,7 +81,7 @@ export interface IStorage {
   incrementContentLikes(id: number): Promise<void>;
 
   // Event operations
-  getEvents(filters?: { type?: string }): Promise<Event[]>;
+  getEvents(filters?: { type?: string; status?: string; showAll?: boolean }): Promise<Event[]>;
   getEventById(id: number): Promise<Event | undefined>;
   createEvent(event: InsertEvent): Promise<Event>;
   updateEvent(id: number, event: Partial<InsertEvent>): Promise<Event>;
@@ -126,6 +129,14 @@ export interface IStorage {
   startDashboardSession(userId: string, page: string): Promise<DashboardSession>;
   endDashboardSession(userId: string, sessionId: number): Promise<void>;
   updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void>;
+
+  // Moderation operations
+  getPendingContent(type?: string): Promise<any[]>;
+  approveContent(contentType: string, contentId: number, moderatorId: string): Promise<any>;
+  rejectContent(contentType: string, contentId: number, moderatorId: string, rejectionReason: string): Promise<any>;
+  getModerationHistory(filters: any, limit: number, offset: number): Promise<ModerationAction[]>;
+  getModerationStats(): Promise<any>;
+  getCreatorContent(creatorId: string, type?: string, status?: string): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -216,7 +227,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Job operations
-  async getJobs(filters?: { location?: string; type?: string; level?: string }): Promise<Job[]> {
+  async getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]> {
     const conditions = [eq(jobs.isActive, true)];
     
     if (filters?.location && filters.location !== "All Locations" && filters.location !== "all") {
@@ -227,6 +238,14 @@ export class DatabaseStorage implements IStorage {
     }
     if (filters?.level) {
       conditions.push(eq(jobs.level, filters.level));
+    }
+    
+    // Filter by status for moderation
+    if (filters?.status) {
+      conditions.push(eq(jobs.status, filters.status));
+    } else if (!filters?.showAll) {
+      // Default to approved content only
+      conditions.push(eq(jobs.status, 'approved'));
     }
 
     return await db.select().from(jobs).where(and(...conditions)).orderBy(desc(jobs.createdAt));
@@ -269,7 +288,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Course operations
-  async getCourses(filters?: { category?: string; level?: string; isFree?: boolean }): Promise<Course[]> {
+  async getCourses(filters?: { category?: string; level?: string; isFree?: boolean; status?: string; showAll?: boolean }): Promise<Course[]> {
     const conditions = [eq(courses.isPublished, true)];
 
     if (filters?.category) {
@@ -280,6 +299,14 @@ export class DatabaseStorage implements IStorage {
     }
     if (filters?.isFree !== undefined) {
       conditions.push(eq(courses.isFree, filters.isFree));
+    }
+    
+    // Filter by status for moderation
+    if (filters?.status) {
+      conditions.push(eq(courses.status, filters.status));
+    } else if (!filters?.showAll) {
+      // Default to approved content only
+      conditions.push(eq(courses.status, 'approved'));
     }
 
     return await db.select().from(courses).where(and(...conditions)).orderBy(desc(courses.createdAt));
@@ -309,7 +336,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Content operations
-  async getContent(filters?: { type?: string; category?: string }): Promise<Content[]> {
+  async getContent(filters?: { type?: string; category?: string; status?: string; showAll?: boolean }): Promise<Content[]> {
     const conditions = [eq(content.isPublished, true)];
 
     if (filters?.type) {
@@ -317,6 +344,14 @@ export class DatabaseStorage implements IStorage {
     }
     if (filters?.category) {
       conditions.push(eq(content.category, filters.category));
+    }
+    
+    // Filter by status for moderation
+    if (filters?.status) {
+      conditions.push(eq(content.status, filters.status));
+    } else if (!filters?.showAll) {
+      // Default to approved content only
+      conditions.push(eq(content.status, 'approved'));
     }
 
     return await db.select().from(content).where(and(...conditions)).orderBy(desc(content.createdAt));
@@ -360,11 +395,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Event operations
-  async getEvents(filters?: { type?: string }): Promise<Event[]> {
+  async getEvents(filters?: { type?: string; status?: string; showAll?: boolean }): Promise<Event[]> {
     const conditions = [eq(events.isActive, true)];
 
     if (filters?.type) {
       conditions.push(eq(events.type, filters.type));
+    }
+    
+    // Filter by status for moderation
+    if (filters?.status) {
+      conditions.push(eq(events.status, filters.status));
+    } else if (!filters?.showAll) {
+      // Default to approved content only
+      conditions.push(eq(events.status, 'approved'));
     }
 
     return await db.select().from(events).where(and(...conditions)).orderBy(desc(events.createdAt));
@@ -810,6 +853,309 @@ export class DatabaseStorage implements IStorage {
         await this.updateProfileStats(session[0].userId, { totalTimeSpent: newTotalTime });
       }
     }
+  }
+
+  // Moderation operations
+  async getPendingContent(type?: string): Promise<any[]> {
+    const allPending = [];
+    
+    if (!type || type === 'job') {
+      const pendingJobs = await db
+        .select()
+        .from(jobs)
+        .where(eq(jobs.status, 'pending'))
+        .orderBy(desc(jobs.createdAt));
+      allPending.push(...pendingJobs.map(item => ({ ...item, contentType: 'job' })));
+    }
+    
+    if (!type || type === 'course') {
+      const pendingCourses = await db
+        .select()
+        .from(courses)
+        .where(eq(courses.status, 'pending'))
+        .orderBy(desc(courses.createdAt));
+      allPending.push(...pendingCourses.map(item => ({ ...item, contentType: 'course' })));
+    }
+    
+    if (!type || type === 'content') {
+      const pendingContent = await db
+        .select()
+        .from(content)
+        .where(eq(content.status, 'pending'))
+        .orderBy(desc(content.createdAt));
+      allPending.push(...pendingContent.map(item => ({ ...item, contentType: 'content' })));
+    }
+    
+    if (!type || type === 'event') {
+      const pendingEvents = await db
+        .select()
+        .from(events)
+        .where(eq(events.status, 'pending'))
+        .orderBy(desc(events.createdAt));
+      allPending.push(...pendingEvents.map(item => ({ ...item, contentType: 'event' })));
+    }
+    
+    return allPending.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async approveContent(contentType: string, contentId: number, moderatorId: string): Promise<any> {
+    let result;
+    let contentTitle = '';
+    
+    const updateData = {
+      status: 'approved',
+      moderatedBy: moderatorId,
+      moderatedAt: new Date(),
+      rejectionReason: null
+    };
+    
+    switch (contentType) {
+      case 'job':
+        const [job] = await db
+          .update(jobs)
+          .set(updateData)
+          .where(eq(jobs.id, contentId))
+          .returning();
+        result = job;
+        contentTitle = job?.title || 'Unknown Job';
+        break;
+        
+      case 'course':
+        const [course] = await db
+          .update(courses)
+          .set(updateData)
+          .where(eq(courses.id, contentId))
+          .returning();
+        result = course;
+        contentTitle = course?.title || 'Unknown Course';
+        break;
+        
+      case 'content':
+        const [contentItem] = await db
+          .update(content)
+          .set(updateData)
+          .where(eq(content.id, contentId))
+          .returning();
+        result = contentItem;
+        contentTitle = contentItem?.title || 'Unknown Content';
+        break;
+        
+      case 'event':
+        const [event] = await db
+          .update(events)
+          .set(updateData)
+          .where(eq(events.id, contentId))
+          .returning();
+        result = event;
+        contentTitle = event?.title || 'Unknown Event';
+        break;
+        
+      default:
+        throw new Error(`Unsupported content type: ${contentType}`);
+    }
+    
+    // Log moderation action
+    await db.insert(moderationActions).values({
+      contentType,
+      contentId,
+      contentTitle,
+      previousStatus: 'pending',
+      newStatus: 'approved',
+      moderatorId,
+    });
+    
+    return result;
+  }
+
+  async rejectContent(contentType: string, contentId: number, moderatorId: string, rejectionReason: string): Promise<any> {
+    let result;
+    let contentTitle = '';
+    
+    const updateData = {
+      status: 'rejected',
+      moderatedBy: moderatorId,
+      moderatedAt: new Date(),
+      rejectionReason
+    };
+    
+    switch (contentType) {
+      case 'job':
+        const [job] = await db
+          .update(jobs)
+          .set(updateData)
+          .where(eq(jobs.id, contentId))
+          .returning();
+        result = job;
+        contentTitle = job?.title || 'Unknown Job';
+        break;
+        
+      case 'course':
+        const [course] = await db
+          .update(courses)
+          .set(updateData)
+          .where(eq(courses.id, contentId))
+          .returning();
+        result = course;
+        contentTitle = course?.title || 'Unknown Course';
+        break;
+        
+      case 'content':
+        const [contentItem] = await db
+          .update(content)
+          .set(updateData)
+          .where(eq(content.id, contentId))
+          .returning();
+        result = contentItem;
+        contentTitle = contentItem?.title || 'Unknown Content';
+        break;
+        
+      case 'event':
+        const [event] = await db
+          .update(events)
+          .set(updateData)
+          .where(eq(events.id, contentId))
+          .returning();
+        result = event;
+        contentTitle = event?.title || 'Unknown Event';
+        break;
+        
+      default:
+        throw new Error(`Unsupported content type: ${contentType}`);
+    }
+    
+    // Log moderation action
+    await db.insert(moderationActions).values({
+      contentType,
+      contentId,
+      contentTitle,
+      previousStatus: 'pending',
+      newStatus: 'rejected',
+      moderatorId,
+      rejectionReason,
+    });
+    
+    return result;
+  }
+
+  async getModerationHistory(filters: any, limit: number, offset: number): Promise<ModerationAction[]> {
+    const conditions = [];
+    
+    if (filters.contentType) {
+      conditions.push(eq(moderationActions.contentType, filters.contentType));
+    }
+    if (filters.moderatorId) {
+      conditions.push(eq(moderationActions.moderatorId, filters.moderatorId));
+    }
+    
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    
+    return await db
+      .select()
+      .from(moderationActions)
+      .where(whereClause)
+      .orderBy(desc(moderationActions.createdAt))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async getModerationStats(): Promise<any> {
+    const [jobStats] = await db
+      .select({
+        pending: sql`COUNT(CASE WHEN status = 'pending' THEN 1 END)`,
+        approved: sql`COUNT(CASE WHEN status = 'approved' THEN 1 END)`,
+        rejected: sql`COUNT(CASE WHEN status = 'rejected' THEN 1 END)`,
+      })
+      .from(jobs);
+      
+    const [courseStats] = await db
+      .select({
+        pending: sql`COUNT(CASE WHEN status = 'pending' THEN 1 END)`,
+        approved: sql`COUNT(CASE WHEN status = 'approved' THEN 1 END)`,
+        rejected: sql`COUNT(CASE WHEN status = 'rejected' THEN 1 END)`,
+      })
+      .from(courses);
+      
+    const [contentStats] = await db
+      .select({
+        pending: sql`COUNT(CASE WHEN status = 'pending' THEN 1 END)`,
+        approved: sql`COUNT(CASE WHEN status = 'approved' THEN 1 END)`,
+        rejected: sql`COUNT(CASE WHEN status = 'rejected' THEN 1 END)`,
+      })
+      .from(content);
+      
+    const [eventStats] = await db
+      .select({
+        pending: sql`COUNT(CASE WHEN status = 'pending' THEN 1 END)`,
+        approved: sql`COUNT(CASE WHEN status = 'approved' THEN 1 END)`,
+        rejected: sql`COUNT(CASE WHEN status = 'rejected' THEN 1 END)`,
+      })
+      .from(events);
+    
+    return {
+      jobs: jobStats,
+      courses: courseStats,
+      content: contentStats,
+      events: eventStats,
+      totalPending: 
+        parseInt(jobStats.pending as string) + 
+        parseInt(courseStats.pending as string) + 
+        parseInt(contentStats.pending as string) + 
+        parseInt(eventStats.pending as string),
+    };
+  }
+
+  async getCreatorContent(creatorId: string, type?: string, status?: string): Promise<any[]> {
+    const allContent = [];
+    
+    if (!type || type === 'job') {
+      const conditions = [eq(jobs.posterId, creatorId)];
+      if (status) conditions.push(eq(jobs.status, status));
+      
+      const creatorJobs = await db
+        .select()
+        .from(jobs)
+        .where(and(...conditions))
+        .orderBy(desc(jobs.createdAt));
+      allContent.push(...creatorJobs.map(item => ({ ...item, contentType: 'job' })));
+    }
+    
+    if (!type || type === 'course') {
+      const conditions = [eq(courses.instructorId, creatorId)];
+      if (status) conditions.push(eq(courses.status, status));
+      
+      const creatorCourses = await db
+        .select()
+        .from(courses)
+        .where(and(...conditions))
+        .orderBy(desc(courses.createdAt));
+      allContent.push(...creatorCourses.map(item => ({ ...item, contentType: 'course' })));
+    }
+    
+    if (!type || type === 'content') {
+      const conditions = [eq(content.authorId, creatorId)];
+      if (status) conditions.push(eq(content.status, status));
+      
+      const creatorContent = await db
+        .select()
+        .from(content)
+        .where(and(...conditions))
+        .orderBy(desc(content.createdAt));
+      allContent.push(...creatorContent.map(item => ({ ...item, contentType: 'content' })));
+    }
+    
+    if (!type || type === 'event') {
+      const conditions = [eq(events.organizerId, creatorId)];
+      if (status) conditions.push(eq(events.status, status));
+      
+      const creatorEvents = await db
+        .select()
+        .from(events)
+        .where(and(...conditions))
+        .orderBy(desc(events.createdAt));
+      allContent.push(...creatorEvents.map(item => ({ ...item, contentType: 'event' })));
+    }
+    
+    return allContent.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 }
 

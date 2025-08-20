@@ -116,6 +116,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   };
 
+  // Middleware to check if user is an admin
+  const checkAdmin = (req: any, res: any, next: any) => {
+    if (req.session && req.session.userId && req.session.userRole === 'admin') {
+      next();
+    } else {
+      res.status(403).json({ message: "Admin access required" });
+    }
+  };
+
   app.get('/api/auth/user', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -128,7 +137,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Job routes
-  app.get('/api/jobs', async (req, res) => {
+  app.get('/api/jobs', async (req: any, res) => {
     try {
       const { location, type, level, search } = req.query;
       
@@ -142,6 +151,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (location) filters.location = location;
       if (type) filters.type = type;
       if (level) filters.level = level;
+
+      // Only show approved content to regular users, all content to admins
+      if (req.session && req.session.userRole === 'admin') {
+        filters.showAll = true;
+      } else {
+        filters.status = 'approved';
+      }
 
       const jobs = await storage.getJobs(filters);
       res.json(jobs);
@@ -202,13 +218,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Course routes
-  app.get('/api/courses', async (req, res) => {
+  app.get('/api/courses', async (req: any, res) => {
     try {
       const { category, level, isFree } = req.query;
       const filters: any = {};
       if (category) filters.category = category;
       if (level) filters.level = level;
       if (isFree !== undefined) filters.isFree = isFree === 'true';
+
+      // Only show approved content to regular users, all content to admins
+      if (req.session && req.session.userRole === 'admin') {
+        filters.showAll = true;
+      } else {
+        filters.status = 'approved';
+      }
 
       const courses = await storage.getCourses(filters);
       res.json(courses);
@@ -269,12 +292,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Content routes
-  app.get('/api/content', async (req, res) => {
+  app.get('/api/content', async (req: any, res) => {
     try {
       const { type, category } = req.query;
       const filters: any = {};
       if (type) filters.type = type;
       if (category) filters.category = category;
+
+      // Only show approved content to regular users, all content to admins
+      if (req.session && req.session.userRole === 'admin') {
+        filters.showAll = true;
+      } else {
+        filters.status = 'approved';
+      }
 
       const content = await storage.getContent(filters);
       res.json(content);
@@ -350,11 +380,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Event routes
-  app.get('/api/events', async (req, res) => {
+  app.get('/api/events', async (req: any, res) => {
     try {
       const { type } = req.query;
       const filters: any = {};
       if (type) filters.type = type;
+
+      // Only show approved content to regular users, all content to admins
+      if (req.session && req.session.userRole === 'admin') {
+        filters.showAll = true;
+      } else {
+        filters.status = 'approved';
+      }
 
       const events = await storage.getEvents(filters);
       res.json(events);
@@ -757,6 +794,83 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating session time:", error);
       res.status(500).json({ message: "Failed to update session time" });
+    }
+  });
+
+  // Admin moderation routes
+  app.get('/api/admin/pending-content', checkAdmin, async (req: any, res) => {
+    try {
+      const { type } = req.query; // job, course, content, event
+      const pendingContent = await storage.getPendingContent(type);
+      res.json(pendingContent);
+    } catch (error) {
+      console.error("Error fetching pending content:", error);
+      res.status(500).json({ message: "Failed to fetch pending content" });
+    }
+  });
+
+  app.post('/api/admin/approve-content', checkAdmin, async (req: any, res) => {
+    try {
+      const { contentType, contentId } = req.body;
+      const moderatorId = req.session.userId;
+      
+      const result = await storage.approveContent(contentType, contentId, moderatorId);
+      res.json(result);
+    } catch (error) {
+      console.error("Error approving content:", error);
+      res.status(500).json({ message: "Failed to approve content" });
+    }
+  });
+
+  app.post('/api/admin/reject-content', checkAdmin, async (req: any, res) => {
+    try {
+      const { contentType, contentId, rejectionReason } = req.body;
+      const moderatorId = req.session.userId;
+      
+      const result = await storage.rejectContent(contentType, contentId, moderatorId, rejectionReason);
+      res.json(result);
+    } catch (error) {
+      console.error("Error rejecting content:", error);
+      res.status(500).json({ message: "Failed to reject content" });
+    }
+  });
+
+  app.get('/api/admin/moderation-history', checkAdmin, async (req: any, res) => {
+    try {
+      const { limit = 50, offset = 0, contentType, moderatorId } = req.query;
+      const filters: any = {};
+      if (contentType) filters.contentType = contentType;
+      if (moderatorId) filters.moderatorId = moderatorId;
+      
+      const history = await storage.getModerationHistory(filters, parseInt(limit as string), parseInt(offset as string));
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching moderation history:", error);
+      res.status(500).json({ message: "Failed to fetch moderation history" });
+    }
+  });
+
+  app.get('/api/admin/moderation-stats', checkAdmin, async (req: any, res) => {
+    try {
+      const stats = await storage.getModerationStats();
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching moderation stats:", error);
+      res.status(500).json({ message: "Failed to fetch moderation stats" });
+    }
+  });
+
+  // Creator routes to view their own content (including pending/rejected)
+  app.get('/api/creator/my-content', checkCreator, async (req: any, res) => {
+    try {
+      const creatorId = req.session.userId;
+      const { type, status } = req.query;
+      
+      const content = await storage.getCreatorContent(creatorId, type, status);
+      res.json(content);
+    } catch (error) {
+      console.error("Error fetching creator content:", error);
+      res.status(500).json({ message: "Failed to fetch creator content" });
     }
   });
 

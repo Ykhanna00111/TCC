@@ -54,6 +54,10 @@ export const jobs = pgTable("jobs", {
   requirements: text("requirements").notNull(),
   companyLogo: varchar("company_logo"),
   posterId: varchar("poster_id").references(() => users.id),
+  status: varchar("status").notNull().default("pending"), // pending, approved, rejected
+  rejectionReason: text("rejection_reason"),
+  moderatedBy: varchar("moderated_by").references(() => users.id),
+  moderatedAt: timestamp("moderated_at"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -73,6 +77,10 @@ export const courses = pgTable("courses", {
   imageUrl: varchar("image_url"),
   rating: decimal("rating", { precision: 3, scale: 2 }),
   enrollmentCount: integer("enrollment_count").default(0),
+  status: varchar("status").notNull().default("pending"), // pending, approved, rejected
+  rejectionReason: text("rejection_reason"),
+  moderatedBy: varchar("moderated_by").references(() => users.id),
+  moderatedAt: timestamp("moderated_at"),
   isPublished: boolean("is_published").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -92,6 +100,10 @@ export const content = pgTable("content", {
   videoUrl: varchar("video_url"),
   views: integer("views").default(0),
   likes: integer("likes").default(0),
+  status: varchar("status").notNull().default("pending"), // pending, approved, rejected
+  rejectionReason: text("rejection_reason"),
+  moderatedBy: varchar("moderated_by").references(() => users.id),
+  moderatedAt: timestamp("moderated_at"),
   isPublished: boolean("is_published").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -111,6 +123,10 @@ export const events = pgTable("events", {
   imageUrl: varchar("image_url"),
   organizerId: varchar("organizer_id").references(() => users.id),
   participantCount: integer("participant_count").default(0),
+  status: varchar("status").notNull().default("pending"), // pending, approved, rejected
+  rejectionReason: text("rejection_reason"),
+  moderatedBy: varchar("moderated_by").references(() => users.id),
+  moderatedAt: timestamp("moderated_at"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -220,6 +236,19 @@ export const dashboardSessions = pgTable("dashboard_sessions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Moderation actions table
+export const moderationActions = pgTable("moderation_actions", {
+  id: serial("id").primaryKey(),
+  contentType: varchar("content_type").notNull(), // job, course, content, event
+  contentId: integer("content_id").notNull(),
+  contentTitle: varchar("content_title").notNull(),
+  previousStatus: varchar("previous_status").notNull(),
+  newStatus: varchar("new_status").notNull(), // approved, rejected
+  moderatorId: varchar("moderator_id").references(() => users.id).notNull(),
+  rejectionReason: text("rejection_reason"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 
 // Profile stats relations
@@ -301,6 +330,10 @@ export const jobsRelations = relations(jobs, ({ one }) => ({
     fields: [jobs.posterId],
     references: [users.id],
   }),
+  moderator: one(users, {
+    fields: [jobs.moderatedBy],
+    references: [users.id],
+  }),
 }));
 
 export const coursesRelations = relations(courses, ({ one }) => ({
@@ -308,11 +341,37 @@ export const coursesRelations = relations(courses, ({ one }) => ({
     fields: [courses.instructorId],
     references: [users.id],
   }),
+  moderator: one(users, {
+    fields: [courses.moderatedBy],
+    references: [users.id],
+  }),
 }));
 
 export const contentRelations = relations(content, ({ one }) => ({
   author: one(users, {
     fields: [content.authorId],
+    references: [users.id],
+  }),
+  moderator: one(users, {
+    fields: [content.moderatedBy],
+    references: [users.id],
+  }),
+}));
+
+export const eventsRelations = relations(events, ({ one }) => ({
+  organizer: one(users, {
+    fields: [events.organizerId],
+    references: [users.id],
+  }),
+  moderator: one(users, {
+    fields: [events.moderatedBy],
+    references: [users.id],
+  }),
+}));
+
+export const moderationActionsRelations = relations(moderationActions, ({ one }) => ({
+  moderator: one(users, {
+    fields: [moderationActions.moderatorId],
     references: [users.id],
   }),
 }));
@@ -380,6 +439,11 @@ export const insertDashboardSessionSchema = createInsertSchema(dashboardSessions
   createdAt: true,
 });
 
+export const insertModerationActionSchema = createInsertSchema(moderationActions).omit({
+  id: true,
+  createdAt: true,
+});
+
 // User registration schema with password validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -441,3 +505,5 @@ export type EventRegistration = typeof eventRegistrations.$inferSelect;
 export type InsertEventRegistration = z.infer<typeof insertEventRegistrationSchema>;
 export type DashboardSession = typeof dashboardSessions.$inferSelect;
 export type InsertDashboardSession = z.infer<typeof insertDashboardSessionSchema>;
+export type ModerationAction = typeof moderationActions.$inferSelect;
+export type InsertModerationAction = z.infer<typeof insertModerationActionSchema>;

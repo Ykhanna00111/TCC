@@ -23,13 +23,22 @@ import About from "@/pages/about";
 import UserProfile from "@/pages/user-profile";
 import CreatorProfile from "@/pages/creator-profile";
 import NotFound from "@/pages/not-found";
+import AdminDashboard from "@/pages/admin-dashboard";
+import CreatorContentStatus from "@/pages/creator-content-status";
 
 function AuthenticatedRouter() {
   const { user } = useAuth();
   const isCreator = (user as any)?.role === 'creator';
+  const isAdmin = (user as any)?.role === 'admin';
   
-  const HomePage = () => isCreator ? <CreatorDashboard /> : <UserDashboard />;
-  const DashboardPage = () => isCreator ? <CreatorDashboard /> : <UserDashboard />;
+  const HomePage = () => {
+    if (isAdmin) return <AdminDashboard />;
+    return isCreator ? <CreatorDashboard /> : <UserDashboard />;
+  };
+  const DashboardPage = () => {
+    if (isAdmin) return <AdminDashboard />;
+    return isCreator ? <CreatorDashboard /> : <UserDashboard />;
+  };
   
   return (
     <Switch>
@@ -49,6 +58,8 @@ function AuthenticatedRouter() {
       <Route path="/create-content" component={CreateContentPage} />
       <Route path="/my-content" component={MyContent} />
       <Route path="/create-event" component={CreateEvent} />
+      <Route path="/content-status" component={CreatorContentStatus} />
+      <Route path="/admin" component={AdminDashboard} />
       <Route path="/profile" component={UserProfile} />
       <Route path="/creator-profile" component={CreatorProfile} />
       <Route component={NotFound} />
