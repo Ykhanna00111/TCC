@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent } from "@/components/ui/card";
-import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Twitter } from "lucide-react";
+import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Twitter, Youtube } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Footer() {
@@ -18,6 +18,7 @@ export default function Footer() {
   const socialLinks = [
     { href: "https://linkedin.com/company/cyberinfosec", label: "LinkedIn", icon: Linkedin },
     { href: "https://twitter.com/cyberinfosec", label: "Twitter", icon: Twitter },
+    { href: "https://youtube.com/@cyberinfosec", label: "YouTube", icon: Youtube },
   ];
 
   return (
@@ -66,7 +67,7 @@ export default function Footer() {
             <div className="space-y-3">
               <h3 className="text-white font-semibold">Connect With Us</h3>
               <div className="grid grid-cols-2 gap-2">
-                {socialLinks.map(({ href, label, icon: Icon }) => (
+                {socialLinks.slice(0, 2).map(({ href, label, icon: Icon }) => (
                   <Button
                     key={href}
                     variant="outline"
@@ -80,6 +81,19 @@ export default function Footer() {
                     </a>
                   </Button>
                 ))}
+              </div>
+              <div className="mt-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-red-400"
+                  asChild
+                >
+                  <a href={socialLinks[2].href} target="_blank" rel="noopener noreferrer">
+                    <Youtube className="w-4 h-4 mr-2" />
+                    {socialLinks[2].label}
+                  </a>
+                </Button>
               </div>
               <div className="pt-2">
                 <p className="text-gray-400 text-xs">
