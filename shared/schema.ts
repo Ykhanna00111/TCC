@@ -174,6 +174,17 @@ export const profileStats = pgTable("profile_stats", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Live registration tracking table for admin dashboard
+export const registrationStats = pgTable("registration_stats", {
+  id: serial("id").primaryKey(),
+  date: timestamp("date").defaultNow(),
+  userRegistrations: integer("user_registrations").default(0),
+  creatorRegistrations: integer("creator_registrations").default(0),
+  totalActiveUsers: integer("total_active_users").default(0),
+  totalActiveCreators: integer("total_active_creators").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // User activity tracking table
 export const userActivities = pgTable("user_activities", {
   id: serial("id").primaryKey(),
@@ -459,29 +470,57 @@ export const moderationActionsRelations = relations(moderationActions, ({ one })
   }),
 }));
 
-// Insert schemas
+// Enhanced validation schemas with mandatory fields
 export const insertJobSchema = createInsertSchema(jobs).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  title: z.string().min(5, "Job title must be at least 5 characters").max(200, "Job title too long"),
+  company: z.string().min(2, "Company name is required").max(100, "Company name too long"),
+  location: z.string().min(2, "Location is required").max(100, "Location too long"),
+  description: z.string().min(50, "Job description must be at least 50 characters").max(5000, "Description too long"),
+  requirements: z.string().min(20, "Requirements must be at least 20 characters").max(3000, "Requirements too long"),
+  type: z.enum(["full-time", "part-time", "contract"], { required_error: "Employment type is required" }),
+  workType: z.enum(["remote", "onsite", "hybrid"], { required_error: "Work type is required" }),
+  level: z.enum(["entry", "mid", "senior"], { required_error: "Experience level is required" })
 });
 
 export const insertCourseSchema = createInsertSchema(courses).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  title: z.string().min(5, "Course title must be at least 5 characters").max(200, "Course title too long"),
+  description: z.string().min(50, "Course description must be at least 50 characters").max(2000, "Description too long"),
+  level: z.enum(["beginner", "intermediate", "advanced"], { required_error: "Course level is required" }),
+  category: z.string().min(3, "Category is required").max(50, "Category too long"),
+  duration: z.number().min(1, "Duration must be at least 1 hour").max(200, "Duration too long").optional()
 });
 
 export const insertContentSchema = createInsertSchema(content).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  title: z.string().min(5, "Content title must be at least 5 characters").max(200, "Content title too long"),
+  description: z.string().min(20, "Description must be at least 20 characters").max(500, "Description too long"),
+  content: z.string().min(100, "Content body must be at least 100 characters").max(20000, "Content too long").optional(),
+  type: z.enum(["research-paper", "article", "writeup", "walkthrough", "video", "lab", "promotion"], { required_error: "Content type is required" }),
+  category: z.string().min(3, "Category is required").max(50, "Category too long")
 });
 
 export const insertEventSchema = createInsertSchema(events).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  title: z.string().min(5, "Event title must be at least 5 characters").max(200, "Event title too long"),
+  description: z.string().min(50, "Event description must be at least 50 characters").max(2000, "Description too long"),
+  type: z.enum(["hackathon", "ctf", "bug-bounty", "conference", "webinar"], { required_error: "Event type is required" }),
+  startDate: z.string().min(1, "Start date is required"),
+  endDate: z.string().min(1, "End date is required"),
+  location: z.string().min(3, "Location is required").max(200, "Location too long").optional()
 });
 
 export const insertNewsSchema = createInsertSchema(news).omit({
@@ -522,10 +561,65 @@ export const insertDashboardSessionSchema = createInsertSchema(dashboardSessions
   createdAt: true,
 });
 
+// Admin override schemas - less strict validation for admin users
+export const adminInsertJobSchema = createInsertSchema(jobs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Job title is required"),
+  company: z.string().min(1, "Company name is required"),
+  location: z.string().min(1, "Location is required"),
+  description: z.string().min(1, "Job description is required"),
+  requirements: z.string().min(1, "Requirements are required")
+});
+
+export const adminInsertCourseSchema = createInsertSchema(courses).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Course title is required"),
+  description: z.string().min(1, "Course description is required"),
+  level: z.enum(["beginner", "intermediate", "advanced"]),
+  category: z.string().min(1, "Category is required")
+});
+
+export const adminInsertContentSchema = createInsertSchema(content).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Content title is required"),
+  description: z.string().min(1, "Description is required"),
+  type: z.enum(["research-paper", "article", "writeup", "walkthrough", "video", "lab", "promotion"]),
+  category: z.string().min(1, "Category is required")
+});
+
+export const adminInsertEventSchema = createInsertSchema(events).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Event title is required"),
+  description: z.string().min(1, "Event description is required"),
+  type: z.enum(["hackathon", "ctf", "bug-bounty", "conference", "webinar"]),
+  startDate: z.string().min(1, "Start date is required"),
+  endDate: z.string().min(1, "End date is required")
+});
+
 export const insertModerationActionSchema = createInsertSchema(moderationActions).omit({
   id: true,
   createdAt: true,
 });
+
+export const insertRegistrationStatsSchema = createInsertSchema(registrationStats).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Type exports for TypeScript
+export type RegistrationStats = typeof registrationStats.$inferSelect;
 
 // Announcement schemas
 export const insertAnnouncementSchema = createInsertSchema(announcements).omit({

@@ -1090,6 +1090,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Live registration tracking routes for admin dashboard
+  app.get('/api/admin/live-registration-stats', checkAdmin, async (req: any, res) => {
+    try {
+      const stats = await storage.getLiveRegistrationStats();
+      res.json(stats);
+    } catch (error) {
+      console.error('Error fetching live registration stats:', error);
+      res.status(500).json({ message: 'Failed to fetch registration stats' });
+    }
+  });
+
+  app.get('/api/admin/recent-registrations', checkAdmin, async (req: any, res) => {
+    try {
+      const hours = parseInt(req.query.hours as string) || 24;
+      const registrations = await storage.getRecentRegistrations(hours);
+      res.json(registrations);
+    } catch (error) {
+      console.error('Error fetching recent registrations:', error);
+      res.status(500).json({ message: 'Failed to fetch recent registrations' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

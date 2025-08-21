@@ -14,6 +14,7 @@ import {
   moderationActions,
   announcements,
   announcementInteractions,
+  registrationStats,
   type User,
   type UpsertUser,
   type Job,
@@ -45,9 +46,10 @@ import {
   type InsertAnnouncement,
   type AnnouncementInteraction,
   type InsertAnnouncementInteraction,
+  type RegistrationStats,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, ilike, sql, or } from "drizzle-orm";
+import { eq, desc, and, ilike, sql, or, gte } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface IStorage {
@@ -165,6 +167,11 @@ export interface IStorage {
   incrementAnnouncementClicks(announcementId: number): Promise<void>;
   incrementAnnouncementDismissals(announcementId: number): Promise<void>;
   getAnnouncementAnalytics(announcementId: number): Promise<any>;
+  
+  // Live registration tracking
+  getLiveRegistrationStats(): Promise<any>;
+  updateRegistrationStats(userRegistrations: number, creatorRegistrations: number): Promise<void>;
+  getRecentRegistrations(hours?: number): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1444,6 +1451,57 @@ export class DatabaseStorage implements IStorage {
           : '0.00',
       }
     };
+  }
+
+  // Live registration tracking implementation
+  async getLiveRegistrationStats(): Promise<any> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Get registrations from today
+    const todayRegistrations = await db.select().from(users).where(
+      gte(users.createdAt, today)
+    );
+    
+    const userRegistrations = todayRegistrations.filter(u => u.role === 'user').length;
+    const creatorRegistrations = todayRegistrations.filter(u => u.role === 'creator').length;
+    
+    // Get total counts
+    const totalUsers = await db.select({ count: sql<number>`count(*)` }).from(users).where(eq(users.role, 'user'));
+    const totalCreators = await db.select({ count: sql<number>`count(*)` }).from(users).where(eq(users.role, 'creator'));
+    
+    return {
+      todayUserRegistrations: userRegistrations,
+      todayCreatorRegistrations: creatorRegistrations,
+      totalUsers: totalUsers[0]?.count || 0,
+      totalCreators: totalCreators[0]?.count || 0,
+      totalRegistrations: todayRegistrations.length
+    };
+  }
+
+  async updateRegistrationStats(userRegistrations: number, creatorRegistrations: number): Promise<void> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // This could be implemented as a background job to track daily stats
+    // For now, we'll calculate real-time stats in getLiveRegistrationStats
+  }
+
+  async getRecentRegistrations(hours: number = 24): Promise<any[]> {
+    const cutoffTime = new Date();
+    cutoffTime.setHours(cutoffTime.getHours() - hours);
+    
+    const recentRegistrations = await db.select({
+      id: users.id,
+      email: users.email,
+      username: users.username,
+      role: users.role,
+      createdAt: users.createdAt
+    }).from(users).where(
+      gte(users.createdAt, cutoffTime)
+    ).orderBy(desc(users.createdAt));
+    
+    return recentRegistrations;
   }
 }
 

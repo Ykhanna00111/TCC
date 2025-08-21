@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOut } from 'lucide-react';
+import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOut, UserPlus, TrendingUp, Users } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { Link, useLocation } from "wouter";
 import { useAuth } from '@/hooks/useAuth';
@@ -46,6 +46,20 @@ export default function AdminDashboard() {
   const { data: moderationStats, isLoading: statsLoading } = useQuery({
     queryKey: ['/api/admin/moderation-stats'],
     enabled: activeTab === 'stats',
+  });
+
+  // Fetch live registration stats
+  const { data: liveStats, isLoading: liveStatsLoading } = useQuery({
+    queryKey: ['/api/admin/live-registration-stats'],
+    enabled: activeTab === 'stats',
+    refetchInterval: 30000, // Refresh every 30 seconds for live data
+  });
+
+  // Fetch recent registrations
+  const { data: recentRegistrations, isLoading: recentLoading } = useQuery({
+    queryKey: ['/api/admin/recent-registrations'],
+    enabled: activeTab === 'stats',
+    refetchInterval: 60000, // Refresh every minute
   });
 
   // Fetch moderation history
@@ -320,57 +334,211 @@ export default function AdminDashboard() {
           </TabsContent>
 
           {/* Statistics Tab */}
-          <TabsContent value="stats" className="space-y-4">
-            {statsLoading ? (
-              <div className="text-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
-                <p className="text-gray-400 mt-2">Loading statistics...</p>
-              </div>
-            ) : moderationStats ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {Object.entries(moderationStats).map(([key, stats]: [string, any]) => {
-                  if (key === 'totalPending') {
+          <TabsContent value="stats" className="space-y-6">
+            {/* Live Registration Tracking */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-green-400" />
+                Live Registration Tracking
+              </h3>
+              
+              {liveStatsLoading ? (
+                <div className="text-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
+                  <p className="text-gray-400 mt-2">Loading live statistics...</p>
+                </div>
+              ) : liveStats ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <Card className="bg-gradient-to-r from-blue-900 to-blue-800 border-blue-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-blue-200">Today's Users</p>
+                          <p className="text-2xl font-bold text-white">{liveStats.todayUserRegistrations}</p>
+                        </div>
+                        <UserPlus className="h-8 w-8 text-blue-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-gradient-to-r from-purple-900 to-purple-800 border-purple-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-purple-200">Today's Creators</p>
+                          <p className="text-2xl font-bold text-white">{liveStats.todayCreatorRegistrations}</p>
+                        </div>
+                        <UserPlus className="h-8 w-8 text-purple-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-gradient-to-r from-green-900 to-green-800 border-green-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-green-200">Total Users</p>
+                          <p className="text-2xl font-bold text-white">{liveStats.totalUsers}</p>
+                        </div>
+                        <Users className="h-8 w-8 text-green-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-gradient-to-r from-orange-900 to-orange-800 border-orange-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-orange-200">Total Creators</p>
+                          <p className="text-2xl font-bold text-white">{liveStats.totalCreators}</p>
+                        </div>
+                        <Users className="h-8 w-8 text-orange-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="bg-gradient-to-r from-gray-900 to-gray-800 border-gray-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-gray-200">Today Total</p>
+                          <p className="text-2xl font-bold text-white">{liveStats.totalRegistrations}</p>
+                        </div>
+                        <TrendingUp className="h-8 w-8 text-gray-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              ) : (
+                <Card className="bg-gray-900 border-gray-700">
+                  <CardContent className="text-center py-8">
+                    <TrendingUp className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-white mb-2">No Live Data Available</h3>
+                    <p className="text-gray-400">Live registration data is not available at this time.</p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
+            {/* Recent Registrations */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                <Clock className="h-5 w-5 text-blue-400" />
+                Recent Registrations (Last 24 Hours)
+              </h3>
+              
+              {recentLoading ? (
+                <div className="text-center py-4">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-400 mx-auto"></div>
+                  <p className="text-gray-400 mt-2">Loading recent registrations...</p>
+                </div>
+              ) : recentRegistrations && recentRegistrations.length > 0 ? (
+                <Card className="bg-gray-900 border-gray-700">
+                  <CardContent className="p-6">
+                    <div className="space-y-3 max-h-64 overflow-y-auto">
+                      {recentRegistrations.map((user: any) => (
+                        <div key={user.id} className="flex items-center justify-between p-3 bg-gray-800 rounded-lg">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                              <span className="text-white text-sm font-semibold">
+                                {user.username ? user.username.charAt(0).toUpperCase() : user.email.charAt(0).toUpperCase()}
+                              </span>
+                            </div>
+                            <div>
+                              <p className="text-white font-medium">{user.username || user.email}</p>
+                              <p className="text-gray-400 text-sm">{user.email}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <Badge className={user.role === 'creator' ? 'bg-purple-600' : 'bg-blue-600'}>
+                              {user.role}
+                            </Badge>
+                            <p className="text-gray-400 text-xs mt-1">
+                              {new Date(user.createdAt).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="bg-gray-900 border-gray-700">
+                  <CardContent className="text-center py-8">
+                    <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-white mb-2">No Recent Registrations</h3>
+                    <p className="text-gray-400">No new registrations in the last 24 hours.</p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
+            {/* Moderation Statistics */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                <BarChart3 className="h-5 w-5 text-orange-400" />
+                Moderation Statistics
+              </h3>
+              
+              {statsLoading ? (
+                <div className="text-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-400 mx-auto"></div>
+                  <p className="text-gray-400 mt-2">Loading moderation statistics...</p>
+                </div>
+              ) : moderationStats ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {Object.entries(moderationStats).map(([key, stats]: [string, any]) => {
+                    if (key === 'totalPending') {
+                      return (
+                        <Card key={key} className="bg-gray-900 border-gray-700">
+                          <CardHeader className="pb-3">
+                            <CardTitle className="text-lg text-white flex items-center gap-2">
+                              <AlertTriangle className="h-5 w-5 text-yellow-400" />
+                              Total Pending
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="text-3xl font-bold text-yellow-400">{stats}</div>
+                          </CardContent>
+                        </Card>
+                      );
+                    }
+                    
                     return (
                       <Card key={key} className="bg-gray-900 border-gray-700">
                         <CardHeader className="pb-3">
-                          <CardTitle className="text-lg text-white flex items-center gap-2">
-                            <AlertTriangle className="h-5 w-5 text-yellow-400" />
-                            Total Pending
+                          <CardTitle className="text-lg text-white capitalize">
+                            {key === 'jobs' ? 'Jobs' : key}
                           </CardTitle>
                         </CardHeader>
-                        <CardContent>
-                          <div className="text-3xl font-bold text-yellow-400">{stats}</div>
+                        <CardContent className="space-y-2">
+                          <div className="flex justify-between">
+                            <span className="text-gray-400">Pending:</span>
+                            <span className="text-yellow-400 font-semibold">{stats.pending}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-gray-400">Approved:</span>
+                            <span className="text-green-400 font-semibold">{stats.approved}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-gray-400">Rejected:</span>
+                            <span className="text-red-400 font-semibold">{stats.rejected}</span>
+                          </div>
                         </CardContent>
                       </Card>
                     );
-                  }
-                  
-                  return (
-                    <Card key={key} className="bg-gray-900 border-gray-700">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-lg text-white capitalize">
-                          {key === 'jobs' ? 'Jobs' : key}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-2">
-                        <div className="flex justify-between">
-                          <span className="text-gray-400">Pending:</span>
-                          <span className="text-yellow-400 font-semibold">{stats.pending}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-400">Approved:</span>
-                          <span className="text-green-400 font-semibold">{stats.approved}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-400">Rejected:</span>
-                          <span className="text-red-400 font-semibold">{stats.rejected}</span>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            ) : null}
+                  })}
+                </div>
+              ) : (
+                <Card className="bg-gray-900 border-gray-700">
+                  <CardContent className="text-center py-8">
+                    <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-white mb-2">No Statistics Available</h3>
+                    <p className="text-gray-400">Statistics data is not available at this time.</p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </TabsContent>
 
           {/* History Tab */}
