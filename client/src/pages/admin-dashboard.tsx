@@ -26,7 +26,7 @@ export default function AdminDashboard() {
     try {
       await apiRequest('POST', '/api/auth/logout', {});
       queryClient.clear();
-      setLocation('/login');
+      window.location.href = '/';
     } catch (error) {
       toast({
         title: 'Logout Failed',

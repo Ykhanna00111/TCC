@@ -22,6 +22,14 @@ A comprehensive cybersecurity knowledge platform that empowers professionals to 
 ✓ Created flexible announcement targeting system (all users, creators, specific groups)
 ✓ Built announcement management page with full CRUD operations and analytics tracking
 
+**Date: August 21, 2025**
+✓ Fixed logout redirect issue - now properly redirects to login page (/) instead of showing 404
+✓ Created standalone News page (/news) accessible from main navigation
+✓ Added News link to header navigation menu
+✓ Simplified profile news sections to link to standalone News page
+✓ Created content detail page with proper routing for viewing individual content items
+✓ Fixed user announcements API endpoint and improved error handling
+
 ## Database Setup Issue Resolution
 
 ### Problem
