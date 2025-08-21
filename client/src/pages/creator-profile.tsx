@@ -488,43 +488,16 @@ export default function CreatorProfile() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                {announcements.length > 0 ? (
-                  announcements.slice(0, 3).map((announcement: any) => (
-                    <div key={announcement.id} className="border border-gray-700 rounded-lg p-3 bg-gray-900">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <Badge 
-                              variant={announcement.type === 'banner' ? 'default' : 'secondary'}
-                              className="text-xs"
-                            >
-                              {announcement.type}
-                            </Badge>
-                            {announcement.isDismissible && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-4 w-4 p-0 text-gray-400 hover:text-white"
-                                onClick={() => dismissMutation.mutate(announcement.id)}
-                              >
-                                <X className="h-3 w-3" />
-                              </Button>
-                            )}
-                          </div>
-                          <h4 className="text-white text-sm font-medium mb-1">{announcement.title}</h4>
-                          <p className="text-gray-400 text-xs line-clamp-2">{announcement.content}</p>
-                          <div className="text-xs text-gray-500 mt-2">
-                            {new Date(announcement.createdAt).toLocaleDateString()}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center text-sm text-gray-400 py-4">
-                    No announcements available
-                  </div>
-                )}
+                <div className="text-center text-sm text-gray-400">
+                  <Bell className="h-8 w-8 text-gray-600 mx-auto mb-2" />
+                  <p className="mb-3">Stay updated with platform news</p>
+                  <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400 text-xs" asChild>
+                    <Link href="/news">
+                      <Bell className="w-3 h-3 mr-1" />
+                      View All News
+                    </Link>
+                  </Button>
+                </div>
               </CardContent>
             </Card>
 

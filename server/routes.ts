@@ -880,7 +880,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.session.userId;
       
       // Get user from database to check role
-      const { data: users } = await storage.db.from('users').select('*').eq('id', userId).single();
+      const users = await storage.getUser(userId);
       
       if (!users) {
         return res.status(404).json({ message: "User not found" });
