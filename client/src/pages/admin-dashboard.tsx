@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,8 +20,11 @@ export default function AdminDashboard() {
   const [selectedContent, setSelectedContent] = useState<any>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
-  const [createType, setCreateType] = useState('job'); // job, course, content, event
-  const [formData, setFormData] = useState<any>({});
+  // Creator-style filter states
+  const [jobWorkType, setJobWorkType] = useState("");
+  const [courseCategory, setCourseCategory] = useState("");
+  const [contentType, setContentType] = useState("");
+  const [eventType, setEventType] = useState("");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -138,54 +141,6 @@ export default function AdminDashboard() {
     }
   };
 
-  // Create content mutations
-  const createJobMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/jobs", data),
-    onSuccess: () => {
-      toast({ title: "Success!", description: "Job created successfully" });
-      setFormData({});
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-    },
-    onError: (error: any) => {
-      toast({ title: "Error", description: error.message || "Failed to create job", variant: "destructive" });
-    },
-  });
-
-  const createCourseMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/courses", data),
-    onSuccess: () => {
-      toast({ title: "Success!", description: "Course created successfully" });
-      setFormData({});
-      queryClient.invalidateQueries({ queryKey: ["/api/courses"] });
-    },
-    onError: (error: any) => {
-      toast({ title: "Error", description: error.message || "Failed to create course", variant: "destructive" });
-    },
-  });
-
-  const createContentMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/content", data),
-    onSuccess: () => {
-      toast({ title: "Success!", description: "Content created successfully" });
-      setFormData({});
-      queryClient.invalidateQueries({ queryKey: ["/api/content"] });
-    },
-    onError: (error: any) => {
-      toast({ title: "Error", description: error.message || "Failed to create content", variant: "destructive" });
-    },
-  });
-
-  const createEventMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/events", data),
-    onSuccess: () => {
-      toast({ title: "Success!", description: "Event created successfully" });
-      setFormData({});
-      queryClient.invalidateQueries({ queryKey: ["/api/events"] });
-    },
-    onError: (error: any) => {
-      toast({ title: "Error", description: error.message || "Failed to create event", variant: "destructive" });
-    },
-  });
 
   const getContentTypeColor = (type: string) => {
     const colors = {
@@ -392,352 +347,165 @@ export default function AdminDashboard() {
 
           {/* Create Content Tab */}
           <TabsContent value="create" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-              <Card 
-                className={`cursor-pointer transition-all ${createType === 'job' ? 'bg-blue-900 border-blue-600' : 'bg-gray-900 border-gray-700 hover:border-blue-600'}`}
-                onClick={() => setCreateType('job')}
-              >
-                <CardContent className="p-4 text-center">
-                  <Briefcase className="h-8 w-8 mx-auto mb-2 text-blue-400" />
-                  <p className="font-medium text-white">Create Job</p>
+            <h2 className="text-2xl font-bold text-white mb-6">Admin Content Creation</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {/* Post a Job */}
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white flex items-center">
+                    <Briefcase className="w-5 h-5 mr-2 text-green-400" />
+                    Post a Job
+                  </CardTitle>
+                  <CardDescription className="text-gray-400">
+                    Share cybersecurity job opportunities
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Select value={jobWorkType} onValueChange={setJobWorkType}>
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue placeholder="Select work type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="remote">Remote</SelectItem>
+                      <SelectItem value="hybrid">Hybrid</SelectItem>
+                      <SelectItem value="onsite">Onsite</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    className="w-full bg-green-600 hover:bg-green-700"
+                    onClick={() => {
+                      const params = jobWorkType ? `?workType=${jobWorkType}` : '';
+                      window.location.href = `/create-job${params}`;
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create Job Posting
+                  </Button>
                 </CardContent>
               </Card>
-              
-              <Card 
-                className={`cursor-pointer transition-all ${createType === 'course' ? 'bg-green-900 border-green-600' : 'bg-gray-900 border-gray-700 hover:border-green-600'}`}
-                onClick={() => setCreateType('course')}
-              >
-                <CardContent className="p-4 text-center">
-                  <BookOpen className="h-8 w-8 mx-auto mb-2 text-green-400" />
-                  <p className="font-medium text-white">Create Course</p>
+
+              {/* New Course */}
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white flex items-center">
+                    <BookOpen className="w-5 h-5 mr-2 text-blue-400" />
+                    New Course
+                  </CardTitle>
+                  <CardDescription className="text-gray-400">
+                    Create educational cybersecurity courses
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Select value={courseCategory} onValueChange={setCourseCategory}>
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Network Security">Network Security</SelectItem>
+                      <SelectItem value="Penetration Testing">Penetration Testing</SelectItem>
+                      <SelectItem value="Incident Response">Incident Response</SelectItem>
+                      <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
+                      <SelectItem value="Web Security">Web Security</SelectItem>
+                      <SelectItem value="Cryptography">Cryptography</SelectItem>
+                      <SelectItem value="Digital Forensics">Digital Forensics</SelectItem>
+                      <SelectItem value="Cloud Security">Cloud Security</SelectItem>
+                      <SelectItem value="Mobile Security">Mobile Security</SelectItem>
+                      <SelectItem value="IoT Security">IoT Security</SelectItem>
+                      <SelectItem value="DevSecOps">DevSecOps</SelectItem>
+                      <SelectItem value="Risk Management">Risk Management</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    className="w-full bg-blue-600 hover:bg-blue-700"
+                    onClick={() => {
+                      const params = courseCategory ? `?category=${courseCategory}` : '';
+                      window.location.href = `/create-course${params}`;
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create Course
+                  </Button>
                 </CardContent>
               </Card>
-              
-              <Card 
-                className={`cursor-pointer transition-all ${createType === 'content' ? 'bg-purple-900 border-purple-600' : 'bg-gray-900 border-gray-700 hover:border-purple-600'}`}
-                onClick={() => setCreateType('content')}
-              >
-                <CardContent className="p-4 text-center">
-                  <FileText className="h-8 w-8 mx-auto mb-2 text-purple-400" />
-                  <p className="font-medium text-white">Create Content</p>
+
+              {/* Content Generation */}
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white flex items-center">
+                    <FileText className="w-5 h-5 mr-2 text-purple-400" />
+                    Content Generation
+                  </CardTitle>
+                  <CardDescription className="text-gray-400">
+                    Share articles, writeups, and educational content
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Select value={contentType} onValueChange={setContentType}>
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue placeholder="Select content type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="research-paper">Research Papers</SelectItem>
+                      <SelectItem value="article">Articles</SelectItem>
+                      <SelectItem value="writeup">Writeups</SelectItem>
+                      <SelectItem value="walkthrough">Walkthroughs</SelectItem>
+                      <SelectItem value="video">Videos</SelectItem>
+                      <SelectItem value="lab">Labs</SelectItem>
+                      <SelectItem value="promotion">Promotions</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    className="w-full bg-purple-600 hover:bg-purple-700"
+                    onClick={() => {
+                      const params = contentType ? `?type=${contentType}` : '';
+                      window.location.href = `/create-content${params}`;
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create Content
+                  </Button>
                 </CardContent>
               </Card>
-              
-              <Card 
-                className={`cursor-pointer transition-all ${createType === 'event' ? 'bg-orange-900 border-orange-600' : 'bg-gray-900 border-gray-700 hover:border-orange-600'}`}
-                onClick={() => setCreateType('event')}
-              >
-                <CardContent className="p-4 text-center">
-                  <Calendar className="h-8 w-8 mx-auto mb-2 text-orange-400" />
-                  <p className="font-medium text-white">Create Event</p>
+
+              {/* Host an Event */}
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white flex items-center">
+                    <Calendar className="w-5 h-5 mr-2 text-orange-400" />
+                    Host an Event
+                  </CardTitle>
+                  <CardDescription className="text-gray-400">
+                    Organize CTFs, conferences, and workshops
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Select value={eventType} onValueChange={setEventType}>
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue placeholder="Select event type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hackathon">Hackathon</SelectItem>
+                      <SelectItem value="ctf">CTF</SelectItem>
+                      <SelectItem value="bug-bounty">Bug Bounty</SelectItem>
+                      <SelectItem value="conference">Conference</SelectItem>
+                      <SelectItem value="webinar">Webinar</SelectItem>
+                      <SelectItem value="workshop">Workshop</SelectItem>
+                      <SelectItem value="networking">Networking</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    className="w-full bg-orange-600 hover:bg-orange-700"
+                    onClick={() => {
+                      const params = eventType ? `?type=${eventType}` : '';
+                      window.location.href = `/create-event${params}`;
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create Event
+                  </Button>
                 </CardContent>
               </Card>
             </div>
-
-            {/* Dynamic Form Based on createType */}
-            <Card className="bg-gray-900 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white capitalize">Create {createType}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {createType === 'job' && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label className="text-white">Job Title</Label>
-                        <Input 
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.title || ''}
-                          onChange={(e) => setFormData({...formData, title: e.target.value})}
-                          placeholder="e.g. Senior Security Engineer"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-white">Company</Label>
-                        <Input 
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.company || ''}
-                          onChange={(e) => setFormData({...formData, company: e.target.value})}
-                          placeholder="e.g. CyberCorp Inc."
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div>
-                        <Label className="text-white">Location</Label>
-                        <Input 
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.location || ''}
-                          onChange={(e) => setFormData({...formData, location: e.target.value})}
-                          placeholder="e.g. New York, NY"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-white">Job Type</Label>
-                        <Select value={formData.type || 'full-time'} onValueChange={(value) => setFormData({...formData, type: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="full-time">Full-time</SelectItem>
-                            <SelectItem value="part-time">Part-time</SelectItem>
-                            <SelectItem value="contract">Contract</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-white">Experience Level</Label>
-                        <Select value={formData.level || 'mid'} onValueChange={(value) => setFormData({...formData, level: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="entry">Entry Level</SelectItem>
-                            <SelectItem value="mid">Mid Level</SelectItem>
-                            <SelectItem value="senior">Senior Level</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <div>
-                      <Label className="text-white">Job Description</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.description || ''}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Describe the job role and responsibilities..."
-                        rows={4}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-white">Requirements</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.requirements || ''}
-                        onChange={(e) => setFormData({...formData, requirements: e.target.value})}
-                        placeholder="List the job requirements and qualifications..."
-                        rows={3}
-                      />
-                    </div>
-                    <Button 
-                      onClick={() => createJobMutation.mutate(formData)}
-                      disabled={createJobMutation.isPending}
-                      className="bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      {createJobMutation.isPending ? "Creating..." : "Create Job"}
-                    </Button>
-                  </div>
-                )}
-                
-                {createType === 'course' && (
-                  <div className="space-y-4">
-                    <div>
-                      <Label className="text-white">Course Title</Label>
-                      <Input 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.title || ''}
-                        onChange={(e) => setFormData({...formData, title: e.target.value})}
-                        placeholder="e.g. Advanced Penetration Testing"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-white">Description</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.description || ''}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Describe what students will learn..."
-                        rows={4}
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label className="text-white">Category</Label>
-                        <Select value={formData.category || 'network-security'} onValueChange={(value) => setFormData({...formData, category: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="network-security">Network Security</SelectItem>
-                            <SelectItem value="penetration-testing">Penetration Testing</SelectItem>
-                            <SelectItem value="incident-response">Incident Response</SelectItem>
-                            <SelectItem value="malware-analysis">Malware Analysis</SelectItem>
-                            <SelectItem value="web-security">Web Security</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-white">Level</Label>
-                        <Select value={formData.level || 'beginner'} onValueChange={(value) => setFormData({...formData, level: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="beginner">Beginner</SelectItem>
-                            <SelectItem value="intermediate">Intermediate</SelectItem>
-                            <SelectItem value="advanced">Advanced</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <Button 
-                      onClick={() => createCourseMutation.mutate(formData)}
-                      disabled={createCourseMutation.isPending}
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                    >
-                      {createCourseMutation.isPending ? "Creating..." : "Create Course"}
-                    </Button>
-                  </div>
-                )}
-                
-                {createType === 'content' && (
-                  <div className="space-y-4">
-                    <div>
-                      <Label className="text-white">Content Title</Label>
-                      <Input 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.title || ''}
-                        onChange={(e) => setFormData({...formData, title: e.target.value})}
-                        placeholder="e.g. Latest Cybersecurity Trends"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label className="text-white">Content Type</Label>
-                        <Select value={formData.type || 'article'} onValueChange={(value) => setFormData({...formData, type: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="article">Article</SelectItem>
-                            <SelectItem value="video">Video</SelectItem>
-                            <SelectItem value="tutorial">Tutorial</SelectItem>
-                            <SelectItem value="research">Research</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-white">Category</Label>
-                        <Select value={formData.category || 'general'} onValueChange={(value) => setFormData({...formData, category: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="general">General</SelectItem>
-                            <SelectItem value="news">News</SelectItem>
-                            <SelectItem value="tutorial">Tutorial</SelectItem>
-                            <SelectItem value="analysis">Analysis</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <div>
-                      <Label className="text-white">Description</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.description || ''}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Brief description of the content..."
-                        rows={3}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-white">Content</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.content || ''}
-                        onChange={(e) => setFormData({...formData, content: e.target.value})}
-                        placeholder="Write your content here..."
-                        rows={6}
-                      />
-                    </div>
-                    <Button 
-                      onClick={() => createContentMutation.mutate(formData)}
-                      disabled={createContentMutation.isPending}
-                      className="bg-purple-600 hover:bg-purple-700 text-white"
-                    >
-                      {createContentMutation.isPending ? "Creating..." : "Create Content"}
-                    </Button>
-                  </div>
-                )}
-                
-                {createType === 'event' && (
-                  <div className="space-y-4">
-                    <div>
-                      <Label className="text-white">Event Title</Label>
-                      <Input 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.title || ''}
-                        onChange={(e) => setFormData({...formData, title: e.target.value})}
-                        placeholder="e.g. Cybersecurity Hackathon 2024"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-white">Description</Label>
-                      <Textarea 
-                        className="bg-gray-800 border-gray-600 text-white"
-                        value={formData.description || ''}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Describe the event..."
-                        rows={4}
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label className="text-white">Event Type</Label>
-                        <Select value={formData.type || 'hackathon'} onValueChange={(value) => setFormData({...formData, type: value})}>
-                          <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="hackathon">Hackathon</SelectItem>
-                            <SelectItem value="conference">Conference</SelectItem>
-                            <SelectItem value="workshop">Workshop</SelectItem>
-                            <SelectItem value="webinar">Webinar</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-white">Location</Label>
-                        <Input 
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.location || ''}
-                          onChange={(e) => setFormData({...formData, location: e.target.value})}
-                          placeholder="e.g. San Francisco, CA"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label className="text-white">Start Date</Label>
-                        <Input 
-                          type="datetime-local"
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.startDate || ''}
-                          onChange={(e) => setFormData({...formData, startDate: e.target.value})}
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-white">End Date</Label>
-                        <Input 
-                          type="datetime-local"
-                          className="bg-gray-800 border-gray-600 text-white"
-                          value={formData.endDate || ''}
-                          onChange={(e) => setFormData({...formData, endDate: e.target.value})}
-                        />
-                      </div>
-                    </div>
-                    <Button 
-                      onClick={() => createEventMutation.mutate(formData)}
-                      disabled={createEventMutation.isPending}
-                      className="bg-orange-600 hover:bg-orange-700 text-white"
-                    >
-                      {createEventMutation.isPending ? "Creating..." : "Create Event"}
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </TabsContent>
 
           {/* Statistics Tab */}
