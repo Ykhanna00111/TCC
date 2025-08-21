@@ -125,6 +125,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   };
 
+  // Middleware to check if user is a creator or admin (can create content)
+  const checkCreatorOrAdmin = (req: any, res: any, next: any) => {
+    if (req.session && req.session.userId && (req.session.userRole === 'creator' || req.session.userRole === 'admin')) {
+      next();
+    } else {
+      res.status(403).json({ message: "Creator or Admin access required" });
+    }
+  };
+
   app.get('/api/auth/user', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
@@ -181,7 +190,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/jobs', checkCreator, async (req: any, res) => {
+  app.post('/api/jobs', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const jobData = insertJobSchema.parse({
         ...req.body,
@@ -255,7 +264,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/courses', checkCreator, async (req: any, res) => {
+  app.post('/api/courses', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const courseData = insertCourseSchema.parse({
         ...req.body,
@@ -332,7 +341,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/content', checkCreator, async (req: any, res) => {
+  app.post('/api/content', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const contentData = insertContentSchema.parse({
         ...req.body,
@@ -415,7 +424,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/events', checkCreator, async (req: any, res) => {
+  app.post('/api/events', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const eventData = insertEventSchema.parse({
         ...req.body,
