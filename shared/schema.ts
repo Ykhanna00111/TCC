@@ -479,6 +479,7 @@ export const insertJobSchema = createInsertSchema(jobs).omit({
   title: z.string().min(5, "Job title must be at least 5 characters").max(200, "Job title too long"),
   company: z.string().min(2, "Company name is required").max(100, "Company name too long"),
   location: z.string().min(2, "Location is required").max(100, "Location too long"),
+  salary: z.string().min(1, "Salary/compensation is required (use 'Unpaid' if no compensation)").max(100, "Salary info too long"),
   description: z.string().min(50, "Job description must be at least 50 characters").max(5000, "Description too long"),
   requirements: z.string().min(20, "Requirements must be at least 20 characters").max(3000, "Requirements too long"),
   type: z.enum(["full-time", "part-time", "contract"], { required_error: "Employment type is required" }),
@@ -486,7 +487,7 @@ export const insertJobSchema = createInsertSchema(jobs).omit({
   level: z.enum(["entry", "mid", "senior"], { required_error: "Experience level is required" })
 });
 
-export const insertCourseSchema = createInsertSchema(courses).omit({
+const baseCourseSchema = createInsertSchema(courses).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -495,7 +496,20 @@ export const insertCourseSchema = createInsertSchema(courses).omit({
   description: z.string().min(50, "Course description must be at least 50 characters").max(2000, "Description too long"),
   level: z.enum(["beginner", "intermediate", "advanced"], { required_error: "Course level is required" }),
   category: z.string().min(3, "Category is required").max(50, "Category too long"),
-  duration: z.number().min(1, "Duration must be at least 1 hour").max(200, "Duration too long").optional()
+  duration: z.number().min(1, "Duration must be at least 1 hour").max(200, "Duration too long").optional(),
+  price: z.string().optional(),
+  isFree: z.boolean().optional()
+});
+
+export const insertCourseSchema = baseCourseSchema.refine((data) => {
+  // If course is not free, price must be provided and not empty/zero
+  if (data.isFree === false && (!data.price || data.price === "0" || data.price.trim() === "")) {
+    return false;
+  }
+  return true;
+}, {
+  message: "Price is required and must be greater than 0 for paid courses",
+  path: ["price"]
 });
 
 export const insertContentSchema = createInsertSchema(content).omit({
@@ -518,9 +532,9 @@ export const insertEventSchema = createInsertSchema(events).omit({
   title: z.string().min(5, "Event title must be at least 5 characters").max(200, "Event title too long"),
   description: z.string().min(50, "Event description must be at least 50 characters").max(2000, "Description too long"),
   type: z.enum(["hackathon", "ctf", "bug-bounty", "conference", "webinar"], { required_error: "Event type is required" }),
-  startDate: z.string().min(1, "Start date is required"),
-  endDate: z.string().min(1, "End date is required"),
-  location: z.string().min(3, "Location is required").max(200, "Location too long").optional()
+  startDate: z.string().min(1, "Start date and time is required"),
+  endDate: z.string().min(1, "End date and time is required"),
+  location: z.string().optional()
 });
 
 export const insertNewsSchema = createInsertSchema(news).omit({

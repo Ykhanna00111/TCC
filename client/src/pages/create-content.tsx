@@ -187,27 +187,85 @@ export default function CreateContentPage() {
                   </div>
 
                   {formData.type === 'video' && (
-                    <div className="space-y-2">
-                      <Label htmlFor="videoUrl" className="text-white">Video URL</Label>
-                      <Input
-                        id="videoUrl"
-                        value={formData.videoUrl}
-                        onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
-                        placeholder="https://youtube.com/watch?v=..."
-                        className="bg-gray-700 border-gray-600 text-white"
-                      />
+                    <div className="space-y-4">
+                      <Label className="text-white">Video</Label>
+                      <div className="grid grid-cols-1 gap-4">
+                        <div>
+                          <Label className="text-white text-sm">Upload Video</Label>
+                          <Input
+                            type="file"
+                            accept="video/*"
+                            className="bg-gray-700 border-gray-600 text-white"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (event) => {
+                                  setFormData({ ...formData, videoUrl: event.target?.result as string });
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="videoUrl" className="text-white text-sm">Or paste Video URL</Label>
+                          <Input
+                            id="videoUrl"
+                            value={formData.videoUrl}
+                            onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                            placeholder="https://youtube.com/watch?v=..."
+                            className="bg-gray-700 border-gray-600 text-white"
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
 
-                  <div className="space-y-2">
-                    <Label htmlFor="imageUrl" className="text-white">Cover Image URL</Label>
-                    <Input
-                      id="imageUrl"
-                      value={formData.imageUrl}
-                      onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                      placeholder="https://example.com/image.jpg"
-                      className="bg-gray-700 border-gray-600 text-white"
-                    />
+                  <div className="space-y-4">
+                    <Label className="text-white">Cover Image</Label>
+                    <div className="grid grid-cols-1 gap-4">
+                      <div>
+                        <Label className="text-white text-sm">Upload Image</Label>
+                        <Input
+                          type="file"
+                          accept="image/*"
+                          className="bg-gray-700 border-gray-600 text-white"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onload = (event) => {
+                                setFormData({ ...formData, imageUrl: event.target?.result as string });
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="imageUrl" className="text-white text-sm">Or paste Image URL</Label>
+                        <Input
+                          id="imageUrl"
+                          value={formData.imageUrl}
+                          onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                          placeholder="https://example.com/image.jpg"
+                          className="bg-gray-700 border-gray-600 text-white"
+                        />
+                      </div>
+                    </div>
+                    {formData.imageUrl && (
+                      <div className="mt-2">
+                        <img 
+                          src={formData.imageUrl} 
+                          alt="Cover Image Preview" 
+                          className="max-w-48 max-h-32 object-cover border border-gray-600 rounded"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-2">

@@ -228,42 +228,76 @@ export default function CreateJob() {
                   />
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-6">
-                  <FormField
-                    control={form.control}
-                    name="salary"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="cyber-text">Salary Range (Optional)</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="e.g. $80,000 - $120,000"
-                            className="cyber-dark cyber-border cyber-text"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                <FormField
+                  control={form.control}
+                  name="salary"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text">Salary/Compensation *</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g. $80,000 - $120,000 or 'Unpaid'"
+                          className="cyber-dark cyber-border cyber-text"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-                  <FormField
-                    control={form.control}
-                    name="companyLogo"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="cyber-text">Company Logo URL (Optional)</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="https://example.com/logo.png"
-                            className="cyber-dark cyber-border cyber-text"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                <div className="space-y-4">
+                  <FormLabel className="cyber-text">Company Logo</FormLabel>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div>
+                      <FormLabel className="cyber-text text-sm">Upload Logo</FormLabel>
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        className="cyber-dark cyber-border cyber-text"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            // Convert to URL for preview/display
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              form.setValue("companyLogo", event.target?.result as string);
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="companyLogo"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="cyber-text text-sm">Or paste URL</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="https://example.com/logo.png"
+                              className="cyber-dark cyber-border cyber-text"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  {form.watch("companyLogo") && (
+                    <div className="mt-2">
+                      <img 
+                        src={form.watch("companyLogo")} 
+                        alt="Company Logo Preview" 
+                        className="max-w-24 max-h-24 object-contain border border-gray-600 rounded"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <FormField

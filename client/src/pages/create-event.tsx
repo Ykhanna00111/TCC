@@ -274,23 +274,58 @@ export default function CreateEvent() {
                   />
                 </div>
 
-                <FormField
-                  control={form.control}
-                  name="imageUrl"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="cyber-text">Event Banner Image URL (Optional)</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="https://example.com/event-banner.jpg"
-                          className="cyber-dark cyber-border cyber-text"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                <div className="space-y-4">
+                  <FormLabel className="cyber-text">Event Banner Image</FormLabel>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div>
+                      <FormLabel className="cyber-text text-sm">Upload Banner Image</FormLabel>
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        className="cyber-dark cyber-border cyber-text"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              form.setValue("imageUrl", event.target?.result as string);
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="imageUrl"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="cyber-text text-sm">Or paste Image URL</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="https://example.com/event-banner.jpg"
+                              className="cyber-dark cyber-border cyber-text"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  {form.watch("imageUrl") && (
+                    <div className="mt-2">
+                      <img 
+                        src={form.watch("imageUrl")} 
+                        alt="Event Banner Preview" 
+                        className="max-w-64 max-h-32 object-cover border border-gray-600 rounded"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </div>
                   )}
-                />
+                </div>
 
                 <FormField
                   control={form.control}
