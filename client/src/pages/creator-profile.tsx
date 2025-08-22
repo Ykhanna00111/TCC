@@ -28,6 +28,8 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function CreatorProfile() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -39,6 +41,8 @@ export default function CreatorProfile() {
     newPassword: "",
     confirmPassword: ""
   });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: user } = useQuery({
     queryKey: ['/api/auth/user'],
@@ -53,8 +57,6 @@ export default function CreatorProfile() {
   const { data: announcements = [] } = useQuery({
     queryKey: ['/api/user/announcements'],
   });
-
-  const queryClient = useQueryClient();
 
   // Dismiss announcement mutation
   const dismissMutation = useMutation({

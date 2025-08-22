@@ -27,6 +27,8 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function UserProfile() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -38,6 +40,8 @@ export default function UserProfile() {
     newPassword: "",
     confirmPassword: ""
   });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: user } = useQuery({
     queryKey: ['/api/auth/user'],
@@ -63,7 +67,7 @@ export default function UserProfile() {
   // Fetch live user activities
   const { data: recentActivity = [] } = useQuery({
     queryKey: ['/api/user/activities'],
-    select: (data) => data?.map((activity: any) => ({
+    select: (data: any) => data?.map((activity: any) => ({
       type: activity.type,
       title: activity.targetTitle,
       action: activity.action,
@@ -77,8 +81,6 @@ export default function UserProfile() {
   const { data: announcements = [] } = useQuery({
     queryKey: ['/api/user/announcements'],
   });
-
-  const queryClient = useQueryClient();
 
   // Dismiss announcement mutation
   const dismissMutation = useMutation({
@@ -108,252 +110,246 @@ export default function UserProfile() {
     },
   });
 
-  const achievements = [
-    { title: "Course Completion", description: `Completed ${userStats?.coursesCompleted || 0} courses`, icon: Award, color: "text-blue-400" },
-    { title: "Active Learner", description: `Enrolled in ${userStats?.coursesEnrolled || 0} courses`, icon: BookOpen, color: "text-green-400" },
-    { title: "Event Participant", description: `Attended ${userStats?.eventsAttended || 0} events`, icon: Calendar, color: "text-purple-400" },
-    { title: "Job Hunter", description: `Applied to ${userStats?.jobsApplied || 0} jobs`, icon: Briefcase, color: "text-yellow-400" }
-  ];
+  // Password change mutation
+  const passwordMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return apiRequest('POST', '/api/auth/change-password', data);
+    },
+    onSuccess: () => {
+      toast({ title: "Success", description: "Password changed successfully" });
+      setEditForm({ ...editForm, currentPassword: "", newPassword: "", confirmPassword: "" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Error", 
+        description: error.message || "Failed to change password", 
+        variant: "destructive" 
+      });
+    },
+  });
 
-  function getActivityIcon(type: string) {
-    switch (type) {
-      case 'course': return BookOpen;
+  // Profile update mutation
+  const profileMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return apiRequest('PATCH', '/api/auth/profile', data);
+    },
+    onSuccess: () => {
+      toast({ title: "Success", description: "Profile updated successfully" });
+      queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      setEditProfileOpen(false);
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Error", 
+        description: error.message || "Failed to update profile", 
+        variant: "destructive" 
+      });
+    },
+  });
+
+  // Handle form submission
+  const handleSaveChanges = async () => {
+    try {
+      // Update profile if any profile fields are filled
+      const profileData: any = {};
+      if (editForm.firstName.trim()) profileData.firstName = editForm.firstName.trim();
+      if (editForm.lastName.trim()) profileData.lastName = editForm.lastName.trim();
+      if (editForm.email.trim()) profileData.email = editForm.email.trim();
+      
+      if (Object.keys(profileData).length > 0) {
+        await profileMutation.mutateAsync(profileData);
+      }
+
+      // Change password if password fields are filled
+      if (editForm.currentPassword || editForm.newPassword || editForm.confirmPassword) {
+        if (!editForm.currentPassword || !editForm.newPassword || !editForm.confirmPassword) {
+          toast({ 
+            title: "Error", 
+            description: "Please fill in all password fields", 
+            variant: "destructive" 
+          });
+          return;
+        }
+        
+        if (editForm.newPassword !== editForm.confirmPassword) {
+          toast({ 
+            title: "Error", 
+            description: "New passwords don't match", 
+            variant: "destructive" 
+          });
+          return;
+        }
+        
+        await passwordMutation.mutateAsync({
+          currentPassword: editForm.currentPassword,
+          newPassword: editForm.newPassword,
+          confirmPassword: editForm.confirmPassword
+        });
+      }
+
+    } catch (error) {
+      // Error handling is done in the mutations
+    }
+  };
+
+  const getActivityIcon = (type: string) => {
+    switch(type) {
       case 'job': return Briefcase;
+      case 'course': return BookOpen;
       case 'event': return Calendar;
       case 'content': return FileText;
       default: return FileText;
     }
-  }
+  };
 
-  function formatTimeSpent(minutes: number) {
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    return `${hours}h ${remainingMinutes}m`;
-  }
-
-  const getActionColor = (action: string) => {
-    switch (action) {
-      case 'completed': return 'text-green-400 border-green-400';
-      case 'applied': return 'text-blue-400 border-blue-400';
-      case 'registered': return 'text-purple-400 border-purple-400';
-      case 'viewed': return 'text-yellow-400 border-yellow-400';
-      case 'saved': return 'text-gray-400 border-gray-400';
-      default: return 'text-gray-400 border-gray-400';
+  const achievements = [
+    {
+      title: "First Login",
+      description: "Completed initial platform onboarding",
+      icon: CheckCircle,
+      color: "text-green-400"
+    },
+    {
+      title: "Profile Setup",
+      description: "Added personal information to profile",
+      icon: UserIcon,
+      color: "text-blue-400"
+    },
+    {
+      title: "Active Member",
+      description: "Regular platform engagement",
+      icon: TrendingUp,
+      color: "text-purple-400"
     }
+  ];
+
+  const dismissAnnouncement = (announcementId: number) => {
+    dismissMutation.mutate(announcementId);
+  };
+
+  const markAsViewed = (announcementId: number) => {
+    viewMutation.mutate(announcementId);
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+    <div className="min-h-screen bg-gray-900 text-white">
       <Header />
       
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <div className="mb-8">
-          <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mb-6">
+          <Button 
+            variant="outline" 
+            size="sm"
+            className="mb-4 border-gray-600 text-gray-300 hover:bg-gray-800"
+            asChild
+          >
+            <Link href="/dashboard/user">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Dashboard
             </Link>
           </Button>
-          
-          <div className="flex items-center gap-4 mb-4">
-            <div className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center">
-              <UserIcon className="w-8 h-8 text-gray-400" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-white">
-                {(user as any)?.firstName} {(user as any)?.lastName}
-              </h1>
-              <p className="text-gray-400">{(user as any)?.email}</p>
-              <Badge className="mt-1 bg-green-600 text-white">
-                User Account
-              </Badge>
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-green-400">{userStats?.profileViews || 0}</div>
-              <div className="text-sm text-gray-400">Profile Views</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-blue-400">{formatTimeSpent(userStats?.totalTimeSpent || 0)}</div>
-              <div className="text-sm text-gray-400">Time Spent</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-purple-400">{userStats?.coursesCompleted || 0}</div>
-              <div className="text-sm text-gray-400">Completed</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-400">{userStats?.eventsAttended || 0}</div>
-              <div className="text-sm text-gray-400">Events Attended</div>
-            </div>
-          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Activity Overview */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Statistics Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Card className="bg-gray-800 border-gray-700">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Main Profile Card */}
+          <div className="lg:col-span-2">
+            <Card className="bg-gray-800 border-gray-700">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-white text-lg">User Profile</CardTitle>
+                <CardDescription className="text-gray-400">Manage your account settings and profile information</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                {/* Profile Header */}
+                <div className="flex items-center justify-between pb-6 border-b border-gray-700">
+                  <div className="flex items-center space-x-4">
+                    <div className="w-16 h-16 bg-green-600 rounded-full flex items-center justify-center">
+                      <UserIcon className="w-8 h-8 text-white" />
+                    </div>
                     <div>
-                      <div className="text-2xl font-bold text-blue-400">{userStats?.jobsApplied || 0}</div>
+                      <h3 className="text-lg font-semibold text-white">
+                        {(user as any)?.firstName && (user as any)?.lastName 
+                          ? `${(user as any).firstName} ${(user as any).lastName}` 
+                          : (user as any)?.username || 'User Profile'
+                        }
+                      </h3>
+                      <p className="text-sm text-gray-300">Member since {(user as any)?.createdAt ? new Date((user as any).createdAt).toLocaleDateString() : 'Unknown'}</p>
+                      <p className="text-sm text-gray-400">{(user as any)?.email}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <Badge variant={(user as any)?.role === 'admin' ? 'default' : 'secondary'} className="mb-2">
+                      {(user as any)?.role === 'creator' ? 'Content Creator' : (user as any)?.role === 'admin' ? 'Administrator' : 'Community Member'}
+                    </Badge>
+                  </div>
+                </div>
+
+                {/* Profile Statistics */}
+                <div>
+                  <h4 className="text-sm font-semibold mb-3 text-white">Profile Statistics</h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="bg-gray-700 rounded-lg p-3 text-center">
+                      <div className="text-lg font-bold text-white">{userStats?.profileViews || 0}</div>
+                      <div className="text-xs text-gray-400">Profile Views</div>
+                    </div>
+                    <div className="bg-gray-700 rounded-lg p-3 text-center">
+                      <div className="text-lg font-bold text-white">{userStats?.jobsApplied || 0}</div>
                       <div className="text-xs text-gray-400">Jobs Applied</div>
                     </div>
-                    <Briefcase className="w-6 h-6 text-blue-400" />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-gray-800 border-gray-700">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-2xl font-bold text-green-400">{userStats?.coursesEnrolled || 0}</div>
+                    <div className="bg-gray-700 rounded-lg p-3 text-center">
+                      <div className="text-lg font-bold text-white">{userStats?.coursesEnrolled || 0}</div>
                       <div className="text-xs text-gray-400">Courses Enrolled</div>
                     </div>
-                    <BookOpen className="w-6 h-6 text-green-400" />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-gray-800 border-gray-700">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-2xl font-bold text-purple-400">{userStats?.eventsRegistered || 0}</div>
-                      <div className="text-xs text-gray-400">Events Registered</div>
+                    <div className="bg-gray-700 rounded-lg p-3 text-center">
+                      <div className="text-lg font-bold text-white">{userStats?.eventsAttended || 0}</div>
+                      <div className="text-xs text-gray-400">Events Attended</div>
                     </div>
-                    <Calendar className="w-6 h-6 text-purple-400" />
                   </div>
-                </CardContent>
-              </Card>
+                </div>
 
-              <Card className="bg-gray-800 border-gray-700">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-2xl font-bold text-yellow-400">{userStats?.contentViewed || 0}</div>
-                      <div className="text-xs text-gray-400">Content Viewed</div>
-                    </div>
-                    <FileText className="w-6 h-6 text-yellow-400" />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Recent Activity */}
-            <Card className="bg-gray-800 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white flex items-center">
-                  <TrendingUp className="w-5 h-5 mr-2 text-green-400" />
-                  Recent Activity
-                </CardTitle>
-                <CardDescription className="text-gray-400">
-                  Your latest interactions on the platform
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {recentActivity.map((activity, index) => {
-                  const IconComponent = activity.icon;
-                  return (
-                    <div key={index} className="flex items-center justify-between p-3 bg-gray-900 rounded-lg">
-                      <div className="flex items-center gap-3">
-                        <IconComponent className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <h4 className="font-semibold text-white text-sm">{activity.title}</h4>
-                          <p className="text-xs text-gray-500">{activity.date}</p>
-                        </div>
+                {/* Recent Activity */}
+                <div>
+                  <h4 className="text-sm font-semibold mb-3 text-white">Recent Activity</h4>
+                  <div className="space-y-2">
+                    {recentActivity.length > 0 ? (
+                      recentActivity.slice(0, 5).map((activity: any, index: number) => {
+                        const IconComponent = activity.icon;
+                        return (
+                          <div key={index} className="flex items-center gap-3 p-2 bg-gray-700 rounded-lg">
+                            <IconComponent className="w-4 h-4 text-green-400" />
+                            <div className="flex-1">
+                              <div className="text-xs text-white">{activity.action} {activity.title}</div>
+                              <div className="text-xs text-gray-400">{activity.date} • {activity.category}</div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="text-center text-sm text-gray-400 py-4">
+                        <Clock className="h-8 w-8 text-gray-600 mx-auto mb-2" />
+                        <p>No recent activity</p>
+                        <p className="text-xs mt-1">Start exploring jobs, courses, and events to see activity here</p>
                       </div>
-                      <Badge variant="outline" className={`text-xs ${getActionColor(activity.action)}`}>
-                        {activity.action}
-                      </Badge>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-
-            {/* Progress Overview */}
-            <Card className="bg-gray-800 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white">Learning Progress</CardTitle>
-                <CardDescription className="text-gray-400">
-                  Track your educational journey
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between p-3 bg-gray-900 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle className="w-5 h-5 text-green-400" />
-                    <div>
-                      <div className="font-semibold text-white text-sm">Course Completions</div>
-                      <div className="text-xs text-gray-400">
-                        {userStats?.coursesCompleted || 0} of {userStats?.coursesEnrolled || 0} enrolled courses
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-green-400 font-semibold">
-                    {(userStats?.coursesEnrolled || 0) > 0 ? Math.round(((userStats?.coursesCompleted || 0) / (userStats?.coursesEnrolled || 1)) * 100) : 0}%
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between p-3 bg-gray-900 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Clock className="w-5 h-5 text-blue-400" />
-                    <div>
-                      <div className="font-semibold text-white text-sm">Event Attendance</div>
-                      <div className="text-xs text-gray-400">
-                        {userStats?.eventsAttended || 0} of {userStats?.eventsRegistered || 0} registered events
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-blue-400 font-semibold">
-                    {(userStats?.eventsRegistered || 0) > 0 ? Math.round(((userStats?.eventsAttended || 0) / (userStats?.eventsRegistered || 1)) * 100) : 0}%
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Sidebar */}
-          <div className="space-y-6">
-            {/* Profile Info */}
-            <Card className="bg-gray-800 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white text-sm">Profile Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="text-sm">
-                  <div className="text-gray-400">Member since</div>
-                  <div className="text-white">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently joined'}</div>
-                </div>
-                <div className="text-sm">
-                  <div className="text-gray-400">Account Type</div>
-                  <div className="text-white">{user?.role || 'User'}</div>
-                </div>
-                <div className="text-sm">
-                  <div className="text-gray-400">Email</div>
-                  <div className="text-white">{user?.email || 'Not specified'}</div>
-                </div>
-                <div className="mt-4">
+                {/* Edit Profile Button */}
+                <div className="pt-4 border-t border-gray-700">
                   <Dialog open={editProfileOpen} onOpenChange={setEditProfileOpen}>
                     <DialogTrigger asChild>
-                      <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400">
+                      <Button className="bg-green-600 hover:bg-green-700">
                         <Settings className="w-4 h-4 mr-2" />
                         Edit Profile
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="bg-gray-800 border-gray-700 text-white">
+                    <DialogContent className="sm:max-w-md bg-gray-800 border-gray-600 text-white">
                       <DialogHeader>
-                        <DialogTitle>Edit Profile</DialogTitle>
+                        <DialogTitle className="text-white">Edit Profile</DialogTitle>
                         <DialogDescription className="text-gray-400">
-                          Update your profile information and password
+                          Update your profile information and change your password.
                         </DialogDescription>
                       </DialogHeader>
-                      <div className="space-y-4 py-4">
+                      <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label htmlFor="firstName">First Name</Label>
@@ -361,7 +357,7 @@ export default function UserProfile() {
                               id="firstName"
                               value={editForm.firstName}
                               onChange={(e) => setEditForm({...editForm, firstName: e.target.value})}
-                              placeholder={user?.firstName}
+                              placeholder={(user as any)?.firstName}
                               className="bg-gray-900 border-gray-600"
                             />
                           </div>
@@ -371,7 +367,7 @@ export default function UserProfile() {
                               id="lastName"
                               value={editForm.lastName}
                               onChange={(e) => setEditForm({...editForm, lastName: e.target.value})}
-                              placeholder={user?.lastName}
+                              placeholder={(user as any)?.lastName}
                               className="bg-gray-900 border-gray-600"
                             />
                           </div>
@@ -386,7 +382,7 @@ export default function UserProfile() {
                             type="email"
                             value={editForm.email}
                             onChange={(e) => setEditForm({...editForm, email: e.target.value})}
-                            placeholder={user?.email}
+                            placeholder={(user as any)?.email}
                             className="bg-gray-900 border-gray-600"
                           />
                         </div>
@@ -433,8 +429,12 @@ export default function UserProfile() {
                         <Button variant="outline" onClick={() => setEditProfileOpen(false)}>
                           Cancel
                         </Button>
-                        <Button className="bg-green-600 hover:bg-green-700">
-                          Save Changes
+                        <Button 
+                          className="bg-green-600 hover:bg-green-700" 
+                          onClick={handleSaveChanges}
+                          disabled={profileMutation.isPending || passwordMutation.isPending}
+                        >
+                          {(profileMutation.isPending || passwordMutation.isPending) ? "Saving..." : "Save Changes"}
                         </Button>
                       </div>
                     </DialogContent>
@@ -442,7 +442,10 @@ export default function UserProfile() {
                 </div>
               </CardContent>
             </Card>
+          </div>
 
+          {/* Sidebar */}
+          <div className="space-y-6">
             {/* Achievements */}
             <Card className="bg-gray-800 border-gray-700">
               <CardHeader>

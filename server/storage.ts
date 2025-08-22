@@ -63,6 +63,8 @@ export interface IStorage {
   getUserByEmailOrUsername(emailOrUsername: string): Promise<User | undefined>;
   createAccount(userData: InsertUser): Promise<User>;
   authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined>;
+  changeUserPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean>;
+  updateUserProfile(userId: string, profileData: { firstName?: string; lastName?: string; email?: string }): Promise<User>;
 
   // Job operations
   getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]>;
@@ -259,6 +261,58 @@ export class DatabaseStorage implements IStorage {
     }
 
     return undefined;
+  }
+
+  async changeUserPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    
+    // Get user and verify current password
+    const user = await this.getUser(userId);
+    if (!user || !user.password) {
+      return false;
+    }
+
+    // Verify current password
+    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
+    if (!isCurrentPasswordValid) {
+      return false;
+    }
+
+    // Hash new password
+    const saltRounds = 12;
+    const hashedNewPassword = await bcrypt.hash(newPassword, saltRounds);
+
+    // Update password in database
+    await db
+      .update(users)
+      .set({ 
+        password: hashedNewPassword,
+        updatedAt: sql`NOW()`
+      })
+      .where(eq(users.id, userId));
+
+    return true;
+  }
+
+  async updateUserProfile(userId: string, profileData: { firstName?: string; lastName?: string; email?: string }): Promise<User> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    
+    const updateData: any = {
+      ...profileData,
+      updatedAt: sql`NOW()`
+    };
+
+    const [updatedUser] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning();
+
+    return updatedUser;
   }
 
   // Job operations

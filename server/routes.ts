@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import session from "express-session";
-import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Simple session management for development
@@ -142,6 +142,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Password change endpoint
+  app.post('/api/auth/change-password', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const passwordData = passwordChangeSchema.parse(req.body);
+      
+      const success = await storage.changeUserPassword(
+        userId, 
+        passwordData.currentPassword, 
+        passwordData.newPassword
+      );
+      
+      if (!success) {
+        return res.status(400).json({ message: "Current password is incorrect" });
+      }
+      
+      res.json({ success: true, message: "Password changed successfully" });
+    } catch (error: any) {
+      console.error("Password change error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
+      res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
+  // Profile update endpoint
+  app.patch('/api/auth/profile', checkAuth, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const profileData = profileUpdateSchema.parse(req.body);
+      
+      const updatedUser = await storage.updateUserProfile(userId, profileData);
+      res.json({ success: true, user: updatedUser });
+    } catch (error: any) {
+      console.error("Profile update error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
+      res.status(500).json({ message: "Failed to update profile" });
     }
   });
 

@@ -688,6 +688,36 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+// Password change schema
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must not exceed 128 characters")
+    .refine((password) => {
+      // OWASP complexity rules: must meet at least 3 of 4 criteria
+      const criteria = [
+        /[a-z]/.test(password), // lowercase
+        /[A-Z]/.test(password), // uppercase  
+        /[0-9]/.test(password), // digit
+        /[^a-zA-Z0-9]/.test(password), // special character
+      ];
+      const metCriteria = criteria.filter(Boolean).length;
+      return metCriteria >= 3;
+    }, "Password must meet at least 3 of the following: lowercase letter, uppercase letter, digit, special character"),
+  confirmPassword: z.string().min(1, "Password confirmation is required"),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
+// Profile update schema
+export const profileUpdateSchema = z.object({
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  email: z.string().email("Invalid email address").optional(),
+});
+
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
@@ -703,6 +733,8 @@ export type News = typeof news.$inferSelect;
 export type InsertNews = z.infer<typeof insertNewsSchema>;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type LoginRequest = z.infer<typeof loginSchema>;
+export type PasswordChangeRequest = z.infer<typeof passwordChangeSchema>;
+export type ProfileUpdateRequest = z.infer<typeof profileUpdateSchema>;
 
 // New tracking types
 export type ProfileStats = typeof profileStats.$inferSelect;
