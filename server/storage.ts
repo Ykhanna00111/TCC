@@ -176,6 +176,1070 @@ export interface IStorage {
   getRecentRegistrations(hours?: number): Promise<any[]>;
 }
 
+class MemStorage implements IStorage {
+  private users: Map<string, User> = new Map();
+  private usersByEmail: Map<string, User> = new Map();
+  private usersByUsername: Map<string, User> = new Map();
+  private jobs: Map<number, Job> = new Map();
+  private courses: Map<number, Course> = new Map();
+  private contentItems: Map<number, Content> = new Map();
+  private events: Map<number, Event> = new Map();
+  private newsItems: Map<number, News> = new Map();
+  private profileStatsMap: Map<string, ProfileStats> = new Map();
+  private userActivitiesMap: Map<string, UserActivity[]> = new Map();
+  private savedJobsMap: Map<string, Set<number>> = new Map();
+  private courseEnrollmentsMap: Map<string, Map<number, CourseEnrollment>> = new Map();
+  private eventRegistrationsMap: Map<string, Map<number, EventRegistration>> = new Map();
+  private dashboardSessionsMap: Map<number, DashboardSession> = new Map();
+  private moderationActionsArr: ModerationAction[] = [];
+  private announcementsMap: Map<number, Announcement> = new Map();
+  private announcementInteractionsMap: Map<string, Map<number, AnnouncementInteraction>> = new Map();
+  
+  private nextJobId = 1;
+  private nextCourseId = 1;
+  private nextContentId = 1;
+  private nextEventId = 1;
+  private nextNewsId = 1;
+  private nextSessionId = 1;
+  private nextModerationId = 1;
+  private nextAnnouncementId = 1;
+
+  constructor() {
+    this.initializeAdminAccount();
+  }
+
+  private async initializeAdminAccount() {
+    const adminPassword = await bcrypt.hash('Admin@123', 12);
+    const adminUser: User = {
+      id: 'admin-' + Date.now(),
+      email: 'admin@cybersec.com',
+      username: 'admin',
+      password: adminPassword,
+      firstName: 'Admin',
+      lastName: 'User',
+      profileImageUrl: null,
+      role: 'admin',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    
+    this.users.set(adminUser.id, adminUser);
+    this.usersByEmail.set(adminUser.email!, adminUser);
+    this.usersByUsername.set(adminUser.username!, adminUser);
+    
+    console.log('\n===========================================');
+    console.log('DEFAULT ADMIN ACCOUNT CREATED');
+    console.log('===========================================');
+    console.log('Username: admin');
+    console.log('Email: admin@cybersec.com');
+    console.log('Password: Admin@123');
+    console.log('===========================================\n');
+  }
+
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const existingUser = this.users.get(userData.id);
+    const user: User = {
+      ...existingUser,
+      ...userData,
+      updatedAt: new Date(),
+      createdAt: existingUser?.createdAt || new Date(),
+    } as User;
+    
+    this.users.set(user.id, user);
+    if (user.email) this.usersByEmail.set(user.email, user);
+    if (user.username) this.usersByUsername.set(user.username, user);
+    return user;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return this.usersByEmail.get(email);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return this.usersByUsername.get(username);
+  }
+
+  async getUserByEmailOrUsername(emailOrUsername: string): Promise<User | undefined> {
+    return this.usersByEmail.get(emailOrUsername) || this.usersByUsername.get(emailOrUsername);
+  }
+
+  async createAccount(userData: InsertUser): Promise<User> {
+    const hashedPassword = await bcrypt.hash(userData.password, 12);
+    const user: User = {
+      id: 'user-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9),
+      ...userData,
+      password: hashedPassword,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as User;
+    
+    this.users.set(user.id, user);
+    if (user.email) this.usersByEmail.set(user.email, user);
+    if (user.username) this.usersByUsername.set(user.username, user);
+    return user;
+  }
+
+  async authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined> {
+    const user = await this.getUserByEmailOrUsername(emailOrUsername);
+    if (!user || !user.password) return undefined;
+    
+    const isValid = await bcrypt.compare(password, user.password);
+    return isValid ? user : undefined;
+  }
+
+  async changeUserPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
+    const user = this.users.get(userId);
+    if (!user || !user.password) return false;
+    
+    const isCurrentValid = await bcrypt.compare(currentPassword, user.password);
+    if (!isCurrentValid) return false;
+    
+    const hashedNewPassword = await bcrypt.hash(newPassword, 12);
+    user.password = hashedNewPassword;
+    user.updatedAt = new Date();
+    this.users.set(userId, user);
+    return true;
+  }
+
+  async updateUserProfile(userId: string, profileData: { firstName?: string; lastName?: string; email?: string }): Promise<User> {
+    const user = this.users.get(userId);
+    if (!user) throw new Error('User not found');
+    
+    const oldEmail = user.email;
+    Object.assign(user, profileData, { updatedAt: new Date() });
+    
+    if (profileData.email && profileData.email !== oldEmail) {
+      if (oldEmail) this.usersByEmail.delete(oldEmail);
+      this.usersByEmail.set(profileData.email, user);
+    }
+    
+    this.users.set(userId, user);
+    return user;
+  }
+
+  async getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]> {
+    let jobs = Array.from(this.jobs.values()).filter(j => j.isActive);
+    
+    if (filters?.status) {
+      jobs = jobs.filter(j => j.status === filters.status);
+    } else if (!filters?.showAll) {
+      jobs = jobs.filter(j => j.status === 'approved');
+    }
+    
+    if (filters?.location && filters.location !== "All Locations" && filters.location !== "all") {
+      jobs = jobs.filter(j => j.location?.toLowerCase().includes(filters.location!.toLowerCase()));
+    }
+    if (filters?.type) jobs = jobs.filter(j => j.type === filters.type);
+    if (filters?.level) jobs = jobs.filter(j => j.level === filters.level);
+    
+    return jobs.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getJobById(id: number): Promise<Job | undefined> {
+    return this.jobs.get(id);
+  }
+
+  async createJob(job: InsertJob): Promise<Job> {
+    const newJob: Job = {
+      ...job,
+      id: this.nextJobId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Job;
+    this.jobs.set(newJob.id, newJob);
+    return newJob;
+  }
+
+  async updateJob(id: number, job: Partial<InsertJob>): Promise<Job> {
+    const existing = this.jobs.get(id);
+    if (!existing) throw new Error('Job not found');
+    const updated = { ...existing, ...job, updatedAt: new Date() };
+    this.jobs.set(id, updated);
+    return updated;
+  }
+
+  async deleteJob(id: number): Promise<void> {
+    const job = this.jobs.get(id);
+    if (job) {
+      job.isActive = false;
+      this.jobs.set(id, job);
+    }
+  }
+
+  async searchJobs(query: string): Promise<Job[]> {
+    return Array.from(this.jobs.values())
+      .filter(j => j.isActive && j.title?.toLowerCase().includes(query.toLowerCase()))
+      .sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getCourses(filters?: { category?: string; level?: string; isFree?: boolean; status?: string; showAll?: boolean }): Promise<Course[]> {
+    let courses = Array.from(this.courses.values()).filter(c => c.isPublished);
+    
+    if (filters?.status) {
+      courses = courses.filter(c => c.status === filters.status);
+    } else if (!filters?.showAll) {
+      courses = courses.filter(c => c.status === 'approved');
+    }
+    
+    if (filters?.category) courses = courses.filter(c => c.category === filters.category);
+    if (filters?.level) courses = courses.filter(c => c.level === filters.level);
+    if (filters?.isFree !== undefined) courses = courses.filter(c => c.isFree === filters.isFree);
+    
+    return courses.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getCourseById(id: number): Promise<Course | undefined> {
+    return this.courses.get(id);
+  }
+
+  async createCourse(course: InsertCourse): Promise<Course> {
+    const newCourse: Course = {
+      ...course,
+      id: this.nextCourseId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Course;
+    this.courses.set(newCourse.id, newCourse);
+    return newCourse;
+  }
+
+  async updateCourse(id: number, course: Partial<InsertCourse>): Promise<Course> {
+    const existing = this.courses.get(id);
+    if (!existing) throw new Error('Course not found');
+    const updated = { ...existing, ...course, updatedAt: new Date() };
+    this.courses.set(id, updated);
+    return updated;
+  }
+
+  async deleteCourse(id: number): Promise<void> {
+    const course = this.courses.get(id);
+    if (course) {
+      course.isPublished = false;
+      this.courses.set(id, course);
+    }
+  }
+
+  async getContent(filters?: { type?: string; category?: string; status?: string; showAll?: boolean }): Promise<Content[]> {
+    let content = Array.from(this.contentItems.values()).filter(c => c.isPublished);
+    
+    if (filters?.status) {
+      content = content.filter(c => c.status === filters.status);
+    } else if (!filters?.showAll) {
+      content = content.filter(c => c.status === 'approved');
+    }
+    
+    if (filters?.type) content = content.filter(c => c.type === filters.type);
+    if (filters?.category) content = content.filter(c => c.category === filters.category);
+    
+    return content.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getContentById(id: number): Promise<Content | undefined> {
+    return this.contentItems.get(id);
+  }
+
+  async createContent(contentData: InsertContent): Promise<Content> {
+    const newContent: Content = {
+      ...contentData,
+      id: this.nextContentId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Content;
+    this.contentItems.set(newContent.id, newContent);
+    return newContent;
+  }
+
+  async updateContent(id: number, contentData: Partial<InsertContent>): Promise<Content> {
+    const existing = this.contentItems.get(id);
+    if (!existing) throw new Error('Content not found');
+    const updated = { ...existing, ...contentData, updatedAt: new Date() };
+    this.contentItems.set(id, updated);
+    return updated;
+  }
+
+  async deleteContent(id: number): Promise<void> {
+    const content = this.contentItems.get(id);
+    if (content) {
+      content.isPublished = false;
+      this.contentItems.set(id, content);
+    }
+  }
+
+  async incrementContentViews(id: number): Promise<void> {
+    const content = this.contentItems.get(id);
+    if (content) {
+      content.views = (content.views || 0) + 1;
+      this.contentItems.set(id, content);
+    }
+  }
+
+  async incrementContentLikes(id: number): Promise<void> {
+    const content = this.contentItems.get(id);
+    if (content) {
+      content.likes = (content.likes || 0) + 1;
+      this.contentItems.set(id, content);
+    }
+  }
+
+  async getEvents(filters?: { type?: string; status?: string; showAll?: boolean }): Promise<Event[]> {
+    let events = Array.from(this.events.values()).filter(e => e.isActive);
+    
+    if (filters?.status) {
+      events = events.filter(e => e.status === filters.status);
+    } else if (!filters?.showAll) {
+      events = events.filter(e => e.status === 'approved');
+    }
+    
+    if (filters?.type) events = events.filter(e => e.type === filters.type);
+    
+    return events.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getEventById(id: number): Promise<Event | undefined> {
+    return this.events.get(id);
+  }
+
+  async createEvent(event: InsertEvent): Promise<Event> {
+    const newEvent: Event = {
+      ...event,
+      id: this.nextEventId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Event;
+    this.events.set(newEvent.id, newEvent);
+    return newEvent;
+  }
+
+  async updateEvent(id: number, eventData: Partial<InsertEvent>): Promise<Event> {
+    const existing = this.events.get(id);
+    if (!existing) throw new Error('Event not found');
+    const updated = { ...existing, ...eventData, updatedAt: new Date() };
+    this.events.set(id, updated);
+    return updated;
+  }
+
+  async deleteEvent(id: number): Promise<void> {
+    const event = this.events.get(id);
+    if (event) {
+      event.isActive = false;
+      this.events.set(id, event);
+    }
+  }
+
+  async getNews(filters?: { category?: string }): Promise<News[]> {
+    let news = Array.from(this.newsItems.values()).filter(n => n.isPublished);
+    if (filters?.category) news = news.filter(n => n.category === filters.category);
+    return news.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getNewsById(id: number): Promise<News | undefined> {
+    return this.newsItems.get(id);
+  }
+
+  async createNews(newsData: InsertNews): Promise<News> {
+    const newNews: News = {
+      ...newsData,
+      id: this.nextNewsId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as News;
+    this.newsItems.set(newNews.id, newNews);
+    return newNews;
+  }
+
+  async updateNews(id: number, newsData: Partial<InsertNews>): Promise<News> {
+    const existing = this.newsItems.get(id);
+    if (!existing) throw new Error('News not found');
+    const updated = { ...existing, ...newsData, updatedAt: new Date() };
+    this.newsItems.set(id, updated);
+    return updated;
+  }
+
+  async deleteNews(id: number): Promise<void> {
+    const news = this.newsItems.get(id);
+    if (news) {
+      news.isPublished = false;
+      this.newsItems.set(id, news);
+    }
+  }
+
+  async incrementNewsViews(id: number): Promise<void> {
+    const news = this.newsItems.get(id);
+    if (news) {
+      news.views = (news.views || 0) + 1;
+      this.newsItems.set(id, news);
+    }
+  }
+
+  async getProfileStats(userId: string): Promise<ProfileStats | undefined> {
+    return this.profileStatsMap.get(userId);
+  }
+
+  async createProfileStats(stats: InsertProfileStats): Promise<ProfileStats> {
+    const newStats: ProfileStats = {
+      ...stats,
+      id: stats.userId!,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as ProfileStats;
+    this.profileStatsMap.set(stats.userId!, newStats);
+    return newStats;
+  }
+
+  async updateProfileStats(userId: string, stats: Partial<InsertProfileStats>): Promise<ProfileStats> {
+    const existing = this.profileStatsMap.get(userId);
+    if (existing) {
+      const updated = { ...existing, ...stats, updatedAt: new Date() };
+      this.profileStatsMap.set(userId, updated);
+      return updated;
+    }
+    return this.createProfileStats({ userId, ...stats } as InsertProfileStats);
+  }
+
+  async incrementProfileViews(userId: string): Promise<void> {
+    const stats = this.profileStatsMap.get(userId);
+    if (stats) {
+      stats.profileViews = (stats.profileViews || 0) + 1;
+      stats.updatedAt = new Date();
+      this.profileStatsMap.set(userId, stats);
+    }
+  }
+
+  async getUserActivities(userId: string, limit: number = 20): Promise<UserActivity[]> {
+    const activities = this.userActivitiesMap.get(userId) || [];
+    return activities.slice(0, limit);
+  }
+
+  async createUserActivity(activity: InsertUserActivity): Promise<UserActivity> {
+    const newActivity: UserActivity = {
+      ...activity,
+      id: Date.now(),
+      createdAt: new Date(),
+    } as UserActivity;
+    
+    const userActivities = this.userActivitiesMap.get(activity.userId!) || [];
+    userActivities.unshift(newActivity);
+    this.userActivitiesMap.set(activity.userId!, userActivities);
+    return newActivity;
+  }
+
+  async trackActivity(userId: string, type: string, action: string, targetId: number, targetTitle: string, targetCategory?: string, metadata?: any): Promise<void> {
+    await this.createUserActivity({
+      userId,
+      type,
+      action,
+      targetId,
+      targetTitle,
+      targetCategory,
+      metadata
+    });
+  }
+
+  async getSavedJobs(userId: string): Promise<SavedJob[]> {
+    const savedJobIds = this.savedJobsMap.get(userId) || new Set();
+    const savedJobs: SavedJob[] = [];
+    for (const jobId of savedJobIds) {
+      savedJobs.push({
+        id: Date.now() + jobId,
+        userId,
+        jobId,
+        savedAt: new Date(),
+      });
+    }
+    return savedJobs;
+  }
+
+  async saveJob(userId: string, jobId: number): Promise<SavedJob> {
+    const savedJobs = this.savedJobsMap.get(userId) || new Set();
+    savedJobs.add(jobId);
+    this.savedJobsMap.set(userId, savedJobs);
+    return {
+      id: Date.now(),
+      userId,
+      jobId,
+      savedAt: new Date(),
+    };
+  }
+
+  async unsaveJob(userId: string, jobId: number): Promise<void> {
+    const savedJobs = this.savedJobsMap.get(userId);
+    if (savedJobs) {
+      savedJobs.delete(jobId);
+    }
+  }
+
+  async isJobSaved(userId: string, jobId: number): Promise<boolean> {
+    const savedJobs = this.savedJobsMap.get(userId);
+    return savedJobs ? savedJobs.has(jobId) : false;
+  }
+
+  async getCourseEnrollments(userId: string): Promise<CourseEnrollment[]> {
+    const enrollments = this.courseEnrollmentsMap.get(userId);
+    return enrollments ? Array.from(enrollments.values()) : [];
+  }
+
+  async enrollInCourse(userId: string, courseId: number): Promise<CourseEnrollment> {
+    const enrollment: CourseEnrollment = {
+      id: Date.now(),
+      userId,
+      courseId,
+      enrolledAt: new Date(),
+      progress: 0,
+      isCompleted: false,
+      completedAt: null,
+      rating: null,
+    };
+    
+    const userEnrollments = this.courseEnrollmentsMap.get(userId) || new Map();
+    userEnrollments.set(courseId, enrollment);
+    this.courseEnrollmentsMap.set(userId, userEnrollments);
+    return enrollment;
+  }
+
+  async completeCourse(userId: string, courseId: number, rating?: number): Promise<CourseEnrollment> {
+    const userEnrollments = this.courseEnrollmentsMap.get(userId);
+    const enrollment = userEnrollments?.get(courseId);
+    if (!enrollment) throw new Error('Enrollment not found');
+    
+    enrollment.isCompleted = true;
+    enrollment.completedAt = new Date();
+    enrollment.progress = 100;
+    if (rating) enrollment.rating = rating;
+    
+    userEnrollments!.set(courseId, enrollment);
+    return enrollment;
+  }
+
+  async updateCourseProgress(userId: string, courseId: number, progress: number): Promise<CourseEnrollment> {
+    const userEnrollments = this.courseEnrollmentsMap.get(userId);
+    const enrollment = userEnrollments?.get(courseId);
+    if (!enrollment) throw new Error('Enrollment not found');
+    
+    enrollment.progress = progress;
+    userEnrollments!.set(courseId, enrollment);
+    return enrollment;
+  }
+
+  async isEnrolledInCourse(userId: string, courseId: number): Promise<boolean> {
+    const userEnrollments = this.courseEnrollmentsMap.get(userId);
+    return userEnrollments ? userEnrollments.has(courseId) : false;
+  }
+
+  async getEventRegistrations(userId: string): Promise<EventRegistration[]> {
+    const registrations = this.eventRegistrationsMap.get(userId);
+    return registrations ? Array.from(registrations.values()) : [];
+  }
+
+  async registerForEvent(userId: string, eventId: number): Promise<EventRegistration> {
+    const registration: EventRegistration = {
+      id: Date.now(),
+      userId,
+      eventId,
+      registeredAt: new Date(),
+      attended: false,
+      attendedAt: null,
+      rating: null,
+    };
+    
+    const userRegistrations = this.eventRegistrationsMap.get(userId) || new Map();
+    userRegistrations.set(eventId, registration);
+    this.eventRegistrationsMap.set(userId, userRegistrations);
+    return registration;
+  }
+
+  async attendEvent(userId: string, eventId: number, rating?: number): Promise<EventRegistration> {
+    const userRegistrations = this.eventRegistrationsMap.get(userId);
+    const registration = userRegistrations?.get(eventId);
+    if (!registration) throw new Error('Registration not found');
+    
+    registration.attended = true;
+    registration.attendedAt = new Date();
+    if (rating) registration.rating = rating;
+    
+    userRegistrations!.set(eventId, registration);
+    return registration;
+  }
+
+  async isRegisteredForEvent(userId: string, eventId: number): Promise<boolean> {
+    const userRegistrations = this.eventRegistrationsMap.get(userId);
+    return userRegistrations ? userRegistrations.has(eventId) : false;
+  }
+
+  async startDashboardSession(userId: string, page: string): Promise<DashboardSession> {
+    const session: DashboardSession = {
+      id: this.nextSessionId++,
+      userId,
+      page,
+      startTime: new Date(),
+      endTime: null,
+      timeSpentMinutes: 0,
+    };
+    this.dashboardSessionsMap.set(session.id, session);
+    return session;
+  }
+
+  async endDashboardSession(userId: string, sessionId: number): Promise<void> {
+    const session = this.dashboardSessionsMap.get(sessionId);
+    if (session && session.userId === userId) {
+      session.endTime = new Date();
+      const duration = (session.endTime.getTime() - session.startTime.getTime()) / 60000;
+      session.timeSpentMinutes = Math.round(duration);
+      this.dashboardSessionsMap.set(sessionId, session);
+    }
+  }
+
+  async updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void> {
+    const session = this.dashboardSessionsMap.get(sessionId);
+    if (session) {
+      session.timeSpentMinutes = timeSpentMinutes;
+      this.dashboardSessionsMap.set(sessionId, session);
+    }
+  }
+
+  async getPendingContent(type?: string): Promise<any[]> {
+    const pending: any[] = [];
+    
+    if (!type || type === 'job') {
+      pending.push(...Array.from(this.jobs.values()).filter(j => j.status === 'pending'));
+    }
+    if (!type || type === 'course') {
+      pending.push(...Array.from(this.courses.values()).filter(c => c.status === 'pending'));
+    }
+    if (!type || type === 'content') {
+      pending.push(...Array.from(this.contentItems.values()).filter(c => c.status === 'pending'));
+    }
+    if (!type || type === 'event') {
+      pending.push(...Array.from(this.events.values()).filter(e => e.status === 'pending'));
+    }
+    
+    return pending;
+  }
+
+  async approveContent(contentType: string, contentId: number, moderatorId: string): Promise<any> {
+    let content: any;
+    
+    switch (contentType) {
+      case 'job':
+        content = this.jobs.get(contentId);
+        if (content) {
+          content.status = 'approved';
+          this.jobs.set(contentId, content);
+        }
+        break;
+      case 'course':
+        content = this.courses.get(contentId);
+        if (content) {
+          content.status = 'approved';
+          this.courses.set(contentId, content);
+        }
+        break;
+      case 'content':
+        content = this.contentItems.get(contentId);
+        if (content) {
+          content.status = 'approved';
+          this.contentItems.set(contentId, content);
+        }
+        break;
+      case 'event':
+        content = this.events.get(contentId);
+        if (content) {
+          content.status = 'approved';
+          this.events.set(contentId, content);
+        }
+        break;
+    }
+    
+    const action: ModerationAction = {
+      id: this.nextModerationId++,
+      contentType,
+      contentId,
+      moderatorId,
+      action: 'approve',
+      reason: null,
+      createdAt: new Date(),
+    };
+    this.moderationActionsArr.push(action);
+    
+    return content;
+  }
+
+  async rejectContent(contentType: string, contentId: number, moderatorId: string, rejectionReason: string): Promise<any> {
+    let content: any;
+    
+    switch (contentType) {
+      case 'job':
+        content = this.jobs.get(contentId);
+        if (content) {
+          content.status = 'rejected';
+          this.jobs.set(contentId, content);
+        }
+        break;
+      case 'course':
+        content = this.courses.get(contentId);
+        if (content) {
+          content.status = 'rejected';
+          this.courses.set(contentId, content);
+        }
+        break;
+      case 'content':
+        content = this.contentItems.get(contentId);
+        if (content) {
+          content.status = 'rejected';
+          this.contentItems.set(contentId, content);
+        }
+        break;
+      case 'event':
+        content = this.events.get(contentId);
+        if (content) {
+          content.status = 'rejected';
+          this.events.set(contentId, content);
+        }
+        break;
+    }
+    
+    const action: ModerationAction = {
+      id: this.nextModerationId++,
+      contentType,
+      contentId,
+      moderatorId,
+      action: 'reject',
+      reason: rejectionReason,
+      createdAt: new Date(),
+    };
+    this.moderationActionsArr.push(action);
+    
+    return content;
+  }
+
+  async getModerationHistory(filters: any, limit: number, offset: number): Promise<ModerationAction[]> {
+    let actions = [...this.moderationActionsArr];
+    
+    if (filters.contentType) {
+      actions = actions.filter(a => a.contentType === filters.contentType);
+    }
+    if (filters.moderatorId) {
+      actions = actions.filter(a => a.moderatorId === filters.moderatorId);
+    }
+    
+    return actions.slice(offset, offset + limit);
+  }
+
+  async getModerationStats(): Promise<any> {
+    const approved = this.moderationActionsArr.filter(a => a.action === 'approve').length;
+    const rejected = this.moderationActionsArr.filter(a => a.action === 'reject').length;
+    const pending = await this.getPendingContent();
+    
+    return {
+      pendingCount: pending.length,
+      approvedCount: approved,
+      rejectedCount: rejected,
+    };
+  }
+
+  async getCreatorContent(creatorId: string, type?: string, status?: string): Promise<any[]> {
+    const content: any[] = [];
+    
+    if (!type || type === 'job') {
+      let jobs = Array.from(this.jobs.values()).filter(j => j.creatorId === creatorId);
+      if (status) jobs = jobs.filter(j => j.status === status);
+      content.push(...jobs);
+    }
+    if (!type || type === 'course') {
+      let courses = Array.from(this.courses.values()).filter(c => c.instructorId === creatorId);
+      if (status) courses = courses.filter(c => c.status === status);
+      content.push(...courses);
+    }
+    if (!type || type === 'content') {
+      let items = Array.from(this.contentItems.values()).filter(c => c.authorId === creatorId);
+      if (status) items = items.filter(c => c.status === status);
+      content.push(...items);
+    }
+    if (!type || type === 'event') {
+      let events = Array.from(this.events.values()).filter(e => e.creatorId === creatorId);
+      if (status) events = events.filter(e => e.status === status);
+      content.push(...events);
+    }
+    
+    return content;
+  }
+
+  async getAnnouncements(filters?: { status?: string; targetAudience?: string; type?: string }): Promise<Announcement[]> {
+    let announcements = Array.from(this.announcementsMap.values());
+    
+    if (filters?.status) {
+      announcements = announcements.filter(a => a.status === filters.status);
+    }
+    if (filters?.targetAudience) {
+      announcements = announcements.filter(a => a.targetAudience === filters.targetAudience || a.targetAudience === 'all');
+    }
+    if (filters?.type) {
+      announcements = announcements.filter(a => a.type === filters.type);
+    }
+    
+    return announcements.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+
+  async getAnnouncementById(id: number): Promise<Announcement | undefined> {
+    return this.announcementsMap.get(id);
+  }
+
+  async createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement> {
+    const newAnnouncement: Announcement = {
+      ...announcement,
+      id: this.nextAnnouncementId++,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      viewCount: 0,
+      clickCount: 0,
+      dismissCount: 0,
+    } as Announcement;
+    this.announcementsMap.set(newAnnouncement.id, newAnnouncement);
+    return newAnnouncement;
+  }
+
+  async updateAnnouncement(id: number, announcement: Partial<InsertAnnouncement>): Promise<Announcement> {
+    const existing = this.announcementsMap.get(id);
+    if (!existing) throw new Error('Announcement not found');
+    const updated = { ...existing, ...announcement, updatedAt: new Date() };
+    this.announcementsMap.set(id, updated);
+    return updated;
+  }
+
+  async deleteAnnouncement(id: number): Promise<void> {
+    this.announcementsMap.delete(id);
+  }
+
+  async archiveAnnouncement(id: number): Promise<Announcement> {
+    const announcement = this.announcementsMap.get(id);
+    if (!announcement) throw new Error('Announcement not found');
+    announcement.status = 'archived';
+    announcement.updatedAt = new Date();
+    this.announcementsMap.set(id, announcement);
+    return announcement;
+  }
+
+  async getAnnouncementsForUser(userId: string): Promise<Announcement[]> {
+    const user = this.users.get(userId);
+    if (!user) return [];
+    
+    const userInteractions = this.announcementInteractionsMap.get(userId);
+    const dismissedIds = new Set(
+      userInteractions 
+        ? Array.from(userInteractions.entries())
+            .filter(([_, i]) => i.isDismissed)
+            .map(([id]) => id)
+        : []
+    );
+    
+    return Array.from(this.announcementsMap.values())
+      .filter(a => 
+        a.status === 'active' &&
+        (a.targetAudience === 'all' || a.targetAudience === user.role) &&
+        !dismissedIds.has(a.id)
+      )
+      .sort((a, b) => {
+        if (a.priority !== b.priority) return (b.priority || 0) - (a.priority || 0);
+        return b.createdAt!.getTime() - a.createdAt!.getTime();
+      });
+  }
+
+  async getUserAnnouncementInteraction(userId: string, announcementId: number): Promise<AnnouncementInteraction | undefined> {
+    const userInteractions = this.announcementInteractionsMap.get(userId);
+    return userInteractions?.get(announcementId);
+  }
+
+  async markAnnouncementAsViewed(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const userInteractions = this.announcementInteractionsMap.get(userId) || new Map();
+    const interaction = userInteractions.get(announcementId) || {
+      id: Date.now(),
+      userId,
+      announcementId,
+      isViewed: false,
+      isClicked: false,
+      isDismissed: false,
+      viewedAt: null,
+      clickedAt: null,
+      dismissedAt: null,
+    };
+    
+    if (!interaction.isViewed) {
+      interaction.isViewed = true;
+      interaction.viewedAt = new Date();
+      await this.incrementAnnouncementViews(announcementId);
+    }
+    
+    userInteractions.set(announcementId, interaction);
+    this.announcementInteractionsMap.set(userId, userInteractions);
+    return interaction;
+  }
+
+  async markAnnouncementAsClicked(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const userInteractions = this.announcementInteractionsMap.get(userId) || new Map();
+    const interaction = userInteractions.get(announcementId) || {
+      id: Date.now(),
+      userId,
+      announcementId,
+      isViewed: true,
+      isClicked: false,
+      isDismissed: false,
+      viewedAt: new Date(),
+      clickedAt: null,
+      dismissedAt: null,
+    };
+    
+    if (!interaction.isClicked) {
+      interaction.isClicked = true;
+      interaction.clickedAt = new Date();
+      await this.incrementAnnouncementClicks(announcementId);
+    }
+    
+    userInteractions.set(announcementId, interaction);
+    this.announcementInteractionsMap.set(userId, userInteractions);
+    return interaction;
+  }
+
+  async dismissAnnouncement(userId: string, announcementId: number): Promise<AnnouncementInteraction> {
+    const userInteractions = this.announcementInteractionsMap.get(userId) || new Map();
+    const interaction = userInteractions.get(announcementId) || {
+      id: Date.now(),
+      userId,
+      announcementId,
+      isViewed: true,
+      isClicked: false,
+      isDismissed: false,
+      viewedAt: new Date(),
+      clickedAt: null,
+      dismissedAt: null,
+    };
+    
+    if (!interaction.isDismissed) {
+      interaction.isDismissed = true;
+      interaction.dismissedAt = new Date();
+      await this.incrementAnnouncementDismissals(announcementId);
+    }
+    
+    userInteractions.set(announcementId, interaction);
+    this.announcementInteractionsMap.set(userId, userInteractions);
+    return interaction;
+  }
+
+  async getDismissedAnnouncements(userId: string): Promise<Announcement[]> {
+    const userInteractions = this.announcementInteractionsMap.get(userId);
+    if (!userInteractions) return [];
+    
+    const dismissedIds = Array.from(userInteractions.entries())
+      .filter(([_, i]) => i.isDismissed)
+      .map(([id]) => id);
+    
+    return dismissedIds
+      .map(id => this.announcementsMap.get(id))
+      .filter((a): a is Announcement => a !== undefined);
+  }
+
+  async incrementAnnouncementViews(announcementId: number): Promise<void> {
+    const announcement = this.announcementsMap.get(announcementId);
+    if (announcement) {
+      announcement.viewCount = (announcement.viewCount || 0) + 1;
+      this.announcementsMap.set(announcementId, announcement);
+    }
+  }
+
+  async incrementAnnouncementClicks(announcementId: number): Promise<void> {
+    const announcement = this.announcementsMap.get(announcementId);
+    if (announcement) {
+      announcement.clickCount = (announcement.clickCount || 0) + 1;
+      this.announcementsMap.set(announcementId, announcement);
+    }
+  }
+
+  async incrementAnnouncementDismissals(announcementId: number): Promise<void> {
+    const announcement = this.announcementsMap.get(announcementId);
+    if (announcement) {
+      announcement.dismissCount = (announcement.dismissCount || 0) + 1;
+      this.announcementsMap.set(announcementId, announcement);
+    }
+  }
+
+  async getAnnouncementAnalytics(announcementId: number): Promise<any> {
+    const announcement = this.announcementsMap.get(announcementId);
+    if (!announcement) return null;
+    
+    let totalViews = 0, totalClicks = 0, totalDismissals = 0;
+    const uniqueUsers = new Set<string>();
+    
+    for (const [userId, interactions] of this.announcementInteractionsMap) {
+      const interaction = interactions.get(announcementId);
+      if (interaction) {
+        uniqueUsers.add(userId);
+        if (interaction.isViewed) totalViews++;
+        if (interaction.isClicked) totalClicks++;
+        if (interaction.isDismissed) totalDismissals++;
+      }
+    }
+    
+    return {
+      announcement,
+      analytics: {
+        viewCount: announcement.viewCount || 0,
+        clickCount: announcement.clickCount || 0,
+        dismissCount: announcement.dismissCount || 0,
+        totalViews,
+        totalClicks,
+        totalDismissals,
+        uniqueUsers: uniqueUsers.size,
+        clickThroughRate: totalViews > 0 ? ((totalClicks / totalViews) * 100).toFixed(2) : '0.00',
+        dismissalRate: totalViews > 0 ? ((totalDismissals / totalViews) * 100).toFixed(2) : '0.00',
+      }
+    };
+  }
+
+  async getLiveRegistrationStats(): Promise<any> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const allUsers = Array.from(this.users.values());
+    const todayRegistrations = allUsers.filter(u => u.createdAt && u.createdAt >= today);
+    
+    const userRegistrations = todayRegistrations.filter(u => u.role === 'user').length;
+    const creatorRegistrations = todayRegistrations.filter(u => u.role === 'creator').length;
+    
+    const totalUsers = allUsers.filter(u => u.role === 'user').length;
+    const totalCreators = allUsers.filter(u => u.role === 'creator').length;
+    
+    return {
+      todayUserRegistrations: userRegistrations,
+      todayCreatorRegistrations: creatorRegistrations,
+      totalUsers,
+      totalCreators,
+      totalRegistrations: todayRegistrations.length
+    };
+  }
+
+  async updateRegistrationStats(userRegistrations: number, creatorRegistrations: number): Promise<void> {
+    // No-op for in-memory storage
+  }
+
+  async getRecentRegistrations(hours: number = 24): Promise<any[]> {
+    const cutoffTime = new Date();
+    cutoffTime.setHours(cutoffTime.getHours() - hours);
+    
+    return Array.from(this.users.values())
+      .filter(u => u.createdAt && u.createdAt >= cutoffTime)
+      .map(u => ({
+        id: u.id,
+        email: u.email,
+        username: u.username,
+        role: u.role,
+        createdAt: u.createdAt
+      }))
+      .sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+  }
+}
+
 export class DatabaseStorage implements IStorage {
   // User operations (mandatory for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
@@ -1559,4 +2623,4 @@ export class DatabaseStorage implements IStorage {
   }
 }
 
-export const storage = new DatabaseStorage();
+export const storage = db ? new DatabaseStorage() : new MemStorage();
