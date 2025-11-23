@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
-import logoPath from "@assets/generated_images/thecyberconnect_transparent_logo.png";
+import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
 import { useState } from "react";
 
 export default function CreatorDashboard() {
