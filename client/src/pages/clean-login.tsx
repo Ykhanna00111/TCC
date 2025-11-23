@@ -88,9 +88,9 @@ export default function CleanLogin() {
           // Invalidate auth query to trigger re-authentication check
           queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
           
-          // Small delay for better UX
+          // Small delay for better UX and redirect to dashboard
           setTimeout(() => {
-            window.location.reload();
+            window.location.href = '/dashboard';
           }, 500);
         } else {
           // For signup, show success message and switch to login
