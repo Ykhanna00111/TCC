@@ -17,7 +17,7 @@ export default function Hero() {
               <img 
                 src={logoPath} 
                 alt="TheCyberConnect Logo" 
-                className="w-20 h-20 md:w-24 md:h-24 object-contain"
+                className="w-32 h-32 md:w-40 md:h-40 object-contain"
               />
               <h1 className="text-5xl md:text-6xl font-bold">
                 Welcome to <span className="matrix-glow cyber-green">TheCyberConnect</span>
