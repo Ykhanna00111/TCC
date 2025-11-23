@@ -308,21 +308,21 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-2 sm:space-y-3 relative z-20 mx-4 sm:mx-8 my-2 sm:my-4">
+      <div className="w-full max-w-md space-y-2 relative z-20 mx-4 sm:mx-8 my-2">
         {/* Company Header */}
         <div className="text-center space-y-1">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-[100px] h-[100px] sm:w-[120px] sm:h-[120px]">
+              <div className="logo-flip w-[140px] h-[140px] sm:w-[160px] sm:h-[160px]">
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-front w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] object-contain"
+                  className="logo-front w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-back w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] object-contain"
+                  className="logo-back w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
                 />
               </div>
             </div>
@@ -336,17 +336,17 @@ export default function CleanLogin() {
 
         {/* Login Form */}
         <Card className="cyber-form">
-          <CardHeader className="text-center">
-            <CardTitle className="text-xl text-white">
+          <CardHeader className="text-center py-3">
+            <CardTitle className="text-lg text-white">
               {isLogin ? "Sign In" : "Create Account"}
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <CardContent className="pb-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
               {!isLogin && (
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName" className="text-gray-300">First Name</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="firstName" className="text-gray-300 text-sm">First Name</Label>
                     <Input
                       id="firstName"
                       type="text"
@@ -356,8 +356,8 @@ export default function CleanLogin() {
                       className="bg-gray-700 border-gray-600 text-white"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName" className="text-gray-300">Last Name</Label>
+                  <div className="space-y-1">
+                    <Label htmlFor="lastName" className="text-gray-300 text-sm">Last Name</Label>
                     <Input
                       id="lastName"
                       type="text"
@@ -371,8 +371,8 @@ export default function CleanLogin() {
               )}
 
               {!isLogin && (
-                <div className="space-y-2">
-                  <Label htmlFor="username" className="text-gray-300">Username</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="username" className="text-gray-300 text-sm">Username</Label>
                   <Input
                     id="username"
                     type="text"
@@ -385,8 +385,8 @@ export default function CleanLogin() {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-gray-300">
+              <div className="space-y-1">
+                <Label htmlFor="email" className="text-gray-300 text-sm">
                   {isLogin ? "Email or Username" : "Email"}
                 </Label>
                 <Input
@@ -400,8 +400,8 @@ export default function CleanLogin() {
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-gray-300">Password</Label>
+              <div className="space-y-1">
+                <Label htmlFor="password" className="text-gray-300 text-sm">Password</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -457,9 +457,9 @@ export default function CleanLogin() {
               </div>
 
               {!isLogin && (
-                <div className="space-y-2">
-                  <Label className="text-gray-300">Account Type</Label>
-                  <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label className="text-gray-300 text-sm">Account Type</Label>
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
                       <input
                         type="radio"
@@ -472,7 +472,7 @@ export default function CleanLogin() {
                       />
                       <Label
                         htmlFor="user"
-                        className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 cursor-pointer transition-colors ${
+                        className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 cursor-pointer transition-colors ${
                           formData.role === 'user' 
                             ? 'border-green-400 bg-green-400/10' 
                             : 'border-gray-600 hover:border-gray-500'
@@ -494,7 +494,7 @@ export default function CleanLogin() {
                       />
                       <Label
                         htmlFor="creator"
-                        className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 cursor-pointer transition-colors ${
+                        className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 cursor-pointer transition-colors ${
                           formData.role === 'creator' 
                             ? 'border-green-400 bg-green-400/10' 
                             : 'border-gray-600 hover:border-gray-500'
