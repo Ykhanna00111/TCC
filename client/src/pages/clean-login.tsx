@@ -308,27 +308,27 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-4 sm:space-y-6 relative z-20 mx-4 sm:mx-8 my-4 sm:my-8">
+      <div className="w-full max-w-md space-y-2 sm:space-y-3 relative z-20 mx-4 sm:mx-8 my-2 sm:my-4">
         {/* Company Header */}
-        <div className="text-center space-y-3">
+        <div className="text-center space-y-1">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-[200px] h-[200px] sm:w-[260px] sm:h-[260px]">
+              <div className="logo-flip w-[100px] h-[100px] sm:w-[120px] sm:h-[120px]">
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-front w-[200px] h-[200px] sm:w-[260px] sm:h-[260px] object-contain"
+                  className="logo-front w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-back w-[200px] h-[200px] sm:w-[260px] sm:h-[260px] object-contain"
+                  className="logo-back w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] object-contain"
                 />
               </div>
             </div>
           </div>
           <div className="cyber-tagline">
-            <h2 className="text-sm sm:text-base md:text-lg font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent whitespace-nowrap">
+            <h2 className="text-xs sm:text-sm font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent whitespace-nowrap">
               CYBERSECURITY COMMUNITY PLATFORM
             </h2>
           </div>
