@@ -74,13 +74,13 @@ export default function CreatorDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-3xl mb-2">
-                    Welcome to <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span> Creator Hub
+                    Welcome to <span className="text-white">The</span><span className="text-green-400">CyberConnect</span> Creator Hub
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
                     Your platform to create, share, and impact the cybersecurity community
                   </CardDescription>
                 </div>
-                <img src={logoPath} alt="CyberInfoSec Logo" className="w-16 h-16 object-contain" />
+                <img src={logoPath} alt="TheCyberConnect Logo" className="w-16 h-16 object-contain" />
               </div>
             </CardHeader>
             <CardContent>

@@ -17,7 +17,7 @@ export default function Landing() {
       <section id="platform-overview" className="py-16 cyber-secondary">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold cyber-text mb-4">How CyberInfoSec Works</h2>
+            <h2 className="text-3xl font-bold cyber-text mb-4">How TheCyberConnect Works</h2>
             <p className="text-xl cyber-muted max-w-3xl mx-auto">
               Choose your path in the cybersecurity community. Join as a User to explore opportunities, or become a Creator to share knowledge and opportunities.
             </p>

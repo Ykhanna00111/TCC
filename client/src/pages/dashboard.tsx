@@ -36,7 +36,7 @@ export default function Dashboard() {
         {/* Welcome Section */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-white mb-2">
-            Welcome to CyberInfoSec
+            Welcome to TheCyberConnect
           </h1>
           <p className="text-gray-400 text-lg">
             Your comprehensive cybersecurity platform for jobs, learning, and community.

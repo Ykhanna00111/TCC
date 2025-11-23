@@ -62,13 +62,13 @@ export default function UserDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-3xl mb-2">
-                    Welcome to <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+                    Welcome to <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
                     Your comprehensive cybersecurity community platform
                   </CardDescription>
                 </div>
-                <img src={logoPath} alt="CyberInfoSec Logo" className="w-16 h-16 object-contain" />
+                <img src={logoPath} alt="TheCyberConnect Logo" className="w-16 h-16 object-contain" />
               </div>
             </CardHeader>
             <CardContent>

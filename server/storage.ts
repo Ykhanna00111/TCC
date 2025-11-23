@@ -212,7 +212,7 @@ class MemStorage implements IStorage {
     const adminPassword = await bcrypt.hash('Admin@123', 12);
     const adminUser: User = {
       id: 'admin-' + Date.now(),
-      email: 'admin@cybersec.com',
+      email: 'admin@thecyberconnect.com',
       username: 'admin',
       password: adminPassword,
       firstName: 'Admin',
@@ -231,7 +231,7 @@ class MemStorage implements IStorage {
     console.log('DEFAULT ADMIN ACCOUNT CREATED');
     console.log('===========================================');
     console.log('Username: admin');
-    console.log('Email: admin@cybersec.com');
+    console.log('Email: admin@thecyberconnect.com');
     console.log('Password: Admin@123');
     console.log('===========================================\n');
   }

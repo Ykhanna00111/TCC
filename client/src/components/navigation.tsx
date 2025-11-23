@@ -21,7 +21,7 @@ export default function Navigation() {
           <div className="flex items-center space-x-8">
             <div className="flex items-center">
               <Shield className="cyber-green text-2xl mr-3" />
-              <span className="text-xl font-bold matrix-glow">CyberInfoSec</span>
+              <span className="text-xl font-bold matrix-glow">TheCyberConnect</span>
             </div>
             <div className="hidden md:flex space-x-6">
               <button 

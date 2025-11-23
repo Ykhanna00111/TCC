@@ -41,7 +41,7 @@ export default function Login() {
       if (response.ok) {
         toast({
           title: isLogin ? "Login Successful" : "Account Created",
-          description: `Welcome to CyberInfoSec!`,
+          description: `Welcome to TheCyberConnect!`,
         });
         
         // Redirect after short delay
@@ -73,7 +73,7 @@ export default function Login() {
         <div className="text-center space-y-4">
           <div className="flex items-center justify-center space-x-2">
             <Shield className="cyber-green text-3xl" />
-            <span className="text-2xl font-bold matrix-glow">CyberInfoSec</span>
+            <span className="text-2xl font-bold matrix-glow">TheCyberConnect</span>
           </div>
           <div>
             <h1 className="text-2xl font-bold cyber-text">

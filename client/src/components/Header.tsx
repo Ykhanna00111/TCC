@@ -64,19 +64,19 @@ export default function Header() {
             <div className="header-logo-flip">
               <img 
                 src={logoPath} 
-                alt="CyberInfoSec Logo" 
+                alt="TheCyberConnect Logo" 
                 className="header-logo-front w-12 h-12 object-contain"
               />
               <img 
                 src={logoPath} 
-                alt="CyberInfoSec Logo" 
+                alt="TheCyberConnect Logo" 
                 className="header-logo-back w-12 h-12 object-contain"
               />
             </div>
           </div>
           <div>
             <h1 className="text-xl font-bold">
-              <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+              <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
             </h1>
             <p className="text-xs text-gray-400">Cybersecurity Community Platform</p>
           </div>

@@ -1,7 +1,7 @@
-# CyberInfoSec Platform - Replit Documentation
+# TheCyberConnect Platform - Replit Documentation
 
 ## Project Overview
-A comprehensive cybersecurity knowledge platform that empowers professionals to create, share, and discover cutting-edge security content through an innovative digital learning ecosystem.
+TheCyberConnect is a comprehensive cybersecurity knowledge platform that empowers professionals to create, share, and discover cutting-edge security content through an innovative digital learning ecosystem.
 
 ## Architecture
 - **Frontend**: React.js with TypeScript using Vite

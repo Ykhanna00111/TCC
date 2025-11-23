@@ -82,7 +82,7 @@ export default function CleanLogin() {
         if (isLogin) {
           toast({
             title: "Login Successful",
-            description: `Welcome to CyberInfoSec!`,
+            description: `Welcome to TheCyberConnect!`,
           });
           
           // Invalidate auth query to trigger re-authentication check
@@ -318,12 +318,12 @@ export default function CleanLogin() {
               <div className="logo-flip w-52 h-52">
                 <img 
                   src={logoPath} 
-                  alt="CyberInfoSec Logo" 
+                  alt="TheCyberConnect Logo" 
                   className="logo-front w-52 h-52 object-contain"
                 />
                 <img 
                   src={logoPath} 
-                  alt="CyberInfoSec Logo" 
+                  alt="TheCyberConnect Logo" 
                   className="logo-back w-40 h-40 object-contain"
                 />
               </div>

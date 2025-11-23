@@ -13,7 +13,7 @@ export default function Hero() {
         <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-32">
           <div className="max-w-3xl">
             <h1 className="text-5xl md:text-6xl font-bold mb-6">
-              Welcome to <span className="matrix-glow cyber-green">CyberInfoSec</span>
+              Welcome to <span className="matrix-glow cyber-green">TheCyberConnect</span>
             </h1>
             <p className="text-xl cyber-muted mb-8 leading-relaxed">
               Jobs, courses, content, events, and news - everything you need to advance your cybersecurity career in one comprehensive platform.

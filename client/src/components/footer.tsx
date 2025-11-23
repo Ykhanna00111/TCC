@@ -16,9 +16,9 @@ export default function Footer() {
   ];
 
   const socialLinks = [
-    { href: "https://linkedin.com/company/cyberinfosec", label: "LinkedIn", icon: Linkedin },
-    { href: "https://twitter.com/cyberinfosec", label: "Twitter", icon: Twitter },
-    { href: "https://youtube.com/@cyberinfosec", label: "YouTube", icon: Youtube },
+    { href: "https://linkedin.com/company/thecyberconnect", label: "LinkedIn", icon: Linkedin },
+    { href: "https://twitter.com/thecyberconnect", label: "Twitter", icon: Twitter },
+    { href: "https://youtube.com/@thecyberconnect", label: "YouTube", icon: Youtube },
   ];
 
   return (
@@ -32,8 +32,8 @@ export default function Footer() {
               <div className="flex items-center space-x-2">
                 <Shield className="w-6 h-6 text-green-400" />
                 <span className="text-xl font-bold">
-                  <span className="text-white">Cyber</span>
-                  <span className="text-green-400">InfoSec</span>
+                  <span className="text-white">The</span>
+                  <span className="text-green-400">CyberConnect</span>
                 </span>
               </div>
               <p className="text-gray-400 text-sm leading-relaxed">
@@ -110,7 +110,7 @@ export default function Footer() {
           {/* Bottom Section */}
           <div className="flex flex-col sm:flex-row items-center justify-center space-y-2 sm:space-y-0">
             <div className="text-gray-400 text-sm text-center">
-              © {currentYear} <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>. All rights reserved.
+              © {currentYear} <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>. All rights reserved.
             </div>
           </div>
         </CardContent>
