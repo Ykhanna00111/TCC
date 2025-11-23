@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Shield, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
-import logoPath from "@assets/ChatGPT Image Nov 23, 2025, 05_30_36 AM_1763856324692.png";
+import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763856619538.png";
 
 export default function CleanLogin() {
   const [isLogin, setIsLogin] = useState(true);
