@@ -1,1 +1,1 @@
-# CyberInfoSec Platform
+# TheCyberConnect Platform

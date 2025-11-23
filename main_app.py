@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CyberInfoSec Platform - Simplified FastAPI Application
+TheCyberConnect Platform - Simplified FastAPI Application
 """
 
 from fastapi import FastAPI, Request, Form, HTTPException
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 # Initialize FastAPI app
-app = FastAPI(title="CyberInfoSec Platform", version="1.0.0")
+app = FastAPI(title="TheCyberConnect Platform", version="1.0.0")
 
 # Mount static files and templates
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -177,7 +177,7 @@ class DataStorage:
                 "content": "Full news article content with technical details...",
                 "category": "breaking",
                 "image_url": None,
-                "author": "CyberInfoSec Team",
+                "author": "TheCyberConnect Team",
                 "source_url": None,
                 "is_breaking": True,
                 "views": 15600,

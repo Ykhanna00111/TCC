@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { queryClient } from "@/lib/queryClient";
 import { Link } from "wouter";
-import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
+import logoPath from "@assets/ChatGPT Image Nov 23, 2025, 05_30_36 AM_1763856324692.png";
 
 export default function Header() {
   const { user } = useAuth();

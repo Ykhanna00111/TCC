@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CyberInfoSec Platform - Main Entry Point
+TheCyberConnect Platform - Main Entry Point
 """
 
 import uvicorn
