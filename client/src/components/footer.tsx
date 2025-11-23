@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent } from "@/components/ui/card";
-import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Twitter, Youtube } from "lucide-react";
+import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Instagram, Newspaper } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Footer() {
@@ -10,15 +10,13 @@ export default function Footer() {
   const navigationLinks = [
     { href: "/", label: "Home", icon: Home },
     { href: "/about", label: "About", icon: Info },
-    { href: "/contact", label: "Contact", icon: Mail },
-    { href: "/privacy", label: "Privacy Policy", icon: Lock },
-    { href: "/terms", label: "Terms of Service", icon: FileText },
+    { href: "/news", label: "News", icon: Newspaper },
   ];
 
   const socialLinks = [
-    { href: "https://linkedin.com/company/thecyberconnect", label: "LinkedIn", icon: Linkedin },
-    { href: "https://twitter.com/thecyberconnect", label: "Twitter", icon: Twitter },
-    { href: "https://youtube.com/@thecyberconnect", label: "YouTube", icon: Youtube },
+    { href: "https://www.linkedin.com/company/meta-infinium/", label: "LinkedIn", icon: Linkedin },
+    { href: "https://www.instagram.com/metainfinium/", label: "Instagram", icon: Instagram },
+    { href: "mailto:metainfinium@gmail.com", label: "Email", icon: Mail },
   ];
 
   return (
@@ -54,7 +52,7 @@ export default function Footer() {
                     className="w-full justify-start text-gray-400 hover:text-white hover:bg-gray-700 h-8"
                     asChild
                   >
-                    <Link href={href}>
+                    <Link href={href} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
                       <Icon className="w-4 h-4 mr-2" />
                       {label}
                     </Link>
@@ -66,13 +64,13 @@ export default function Footer() {
             {/* Social Media & Contact */}
             <div className="space-y-3">
               <h3 className="text-white font-semibold">Connect With Us</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {socialLinks.slice(0, 2).map(({ href, label, icon: Icon }) => (
+              <div className="space-y-2">
+                {socialLinks.map(({ href, label, icon: Icon }) => (
                   <Button
                     key={href}
                     variant="outline"
                     size="sm"
-                    className="border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-green-400"
+                    className="w-full border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-green-400"
                     asChild
                   >
                     <a href={href} target="_blank" rel="noopener noreferrer">
@@ -81,19 +79,6 @@ export default function Footer() {
                     </a>
                   </Button>
                 ))}
-              </div>
-              <div className="mt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-red-400"
-                  asChild
-                >
-                  <a href={socialLinks[2].href} target="_blank" rel="noopener noreferrer">
-                    <Youtube className="w-4 h-4 mr-2" />
-                    {socialLinks[2].label}
-                  </a>
-                </Button>
               </div>
               <div className="pt-2">
                 <p className="text-gray-400 text-xs">
@@ -108,9 +93,27 @@ export default function Footer() {
           <Separator className="bg-gray-700 mb-4" />
 
           {/* Bottom Section */}
-          <div className="flex flex-col sm:flex-row items-center justify-center space-y-2 sm:space-y-0">
-            <div className="text-gray-400 text-sm text-center">
+          <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0">
+            <div className="text-gray-400 text-sm text-center sm:text-left">
               © {currentYear} <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>. All rights reserved.
+            </div>
+            <div className="flex items-center gap-4 text-sm">
+              <Link 
+                href="/privacy" 
+                className="text-gray-400 hover:text-white transition-colors"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              >
+                <Lock className="w-3 h-3 inline mr-1" />
+                Privacy Policy
+              </Link>
+              <Link 
+                href="/terms" 
+                className="text-gray-400 hover:text-white transition-colors"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              >
+                <FileText className="w-3 h-3 inline mr-1" />
+                Terms of Service
+              </Link>
             </div>
           </div>
         </CardContent>
