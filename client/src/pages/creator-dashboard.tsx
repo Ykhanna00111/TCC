@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
-import logoPath from "@assets/Elegant_Cybersecurity_Logo_with_Metallic_Silver_Accents-removebg-preview_1754389111349.png";
+import logoPath from "@assets/generated_images/thecyberconnect_transparent_logo.png";
 import { useState } from "react";
 
 export default function CreatorDashboard() {
