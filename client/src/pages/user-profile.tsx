@@ -243,7 +243,7 @@ export default function UserProfile() {
             className="mb-4 border-gray-600 text-gray-300 hover:bg-gray-800"
             asChild
           >
-            <Link href="/dashboard/user">
+            <Link href="/dashboard">
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to Dashboard
             </Link>
