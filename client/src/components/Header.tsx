@@ -97,11 +97,7 @@ export default function Header() {
             {user && (
               <div className="text-sm text-gray-300 mr-2">
                 Welcome, <span className="text-green-400">{(user as any).firstName || (user as any).email}</span>
-                {(user as any).role === 'creator' && (
-                  <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">
-                    Creator
-                  </span>
-                )}
+                {(user as any).role === 'creator' && <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">Creator</span>}
               </div>
             )}
             
@@ -168,11 +164,7 @@ export default function Header() {
             {user && (
               <div className="text-sm text-gray-300 mb-3 pb-3 border-b border-gray-800">
                 Welcome, <span className="text-green-400">{(user as any).firstName || (user as any).email}</span>
-                {(user as any).role === 'creator' && (
-                  <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">
-                    Creator
-                  </span>
-                )}
+                {(user as any).role === 'creator' && <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">Creator</span>}
               </div>
             )}
             

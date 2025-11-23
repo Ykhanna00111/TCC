@@ -271,8 +271,6 @@ export default function CleanLogin() {
           transform-style: preserve-3d;
           position: relative;
           display: block;
-          width: 208px;
-          height: 208px;
         }
         
         .logo-front, .logo-back {
@@ -310,21 +308,21 @@ export default function CleanLogin() {
       
 
       
-      <div className="w-full max-w-md space-y-6 relative z-20 mx-8 my-8">
+      <div className="w-full max-w-md space-y-4 sm:space-y-6 relative z-20 mx-4 sm:mx-8 my-4 sm:my-8">
         {/* Company Header */}
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-52 h-52">
+              <div className="logo-flip w-10 h-10 sm:w-[52px] sm:h-[52px]">
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-front w-52 h-52 object-contain"
+                  className="logo-front w-10 h-10 sm:w-[52px] sm:h-[52px] object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-back w-40 h-40 object-contain"
+                  className="logo-back w-10 h-10 sm:w-[52px] sm:h-[52px] object-contain"
                 />
               </div>
             </div>

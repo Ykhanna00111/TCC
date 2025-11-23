@@ -11,6 +11,21 @@ TheCyberConnect is a comprehensive cybersecurity knowledge platform that empower
 - **UI Framework**: Tailwind CSS with Radix UI components
 
 ## Recent Changes
+**Date: November 23, 2025**
+✓ Updated branding from CyberInfoSec to TheCyberConnect across all pages
+✓ Implemented mobile-responsive design with hamburger menu in header
+✓ Added responsive logo sizing (40px mobile, 48px header desktop; 40px mobile, 52px login desktop)
+✓ Optimized login page for mobile devices with responsive spacing
+✓ Made all dashboard pages mobile-friendly with proper grid layouts
+✓ Footer already had proper responsive classes
+
+**Deferred Feature: Email OTP Verification**
+- User requested email OTP verification for signup to prevent fake profiles
+- SendGrid integration was proposed but dismissed by user
+- Implementation deferred pending decision on email provider
+- Options: (1) User provides SendGrid API key, or (2) Implement development mode with console logging
+- Note for future: Search for "sendgrid" or "OTP" integration when ready to implement
+
 **Date: August 20, 2025**
 ✓ Fixed DATABASE_URL environment variable issue that was causing signup/signin failures
 ✓ Created PostgreSQL database with proper environment variable configuration
