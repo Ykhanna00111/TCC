@@ -61,7 +61,7 @@ export default function About() {
             <Shield className="w-16 h-16 text-green-400 mr-4" />
             <div>
               <h1 className="text-5xl font-bold">
-                <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+                <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
               </h1>
               <p className="text-xl text-gray-400 mt-2">Cybersecurity Community Platform</p>
             </div>
