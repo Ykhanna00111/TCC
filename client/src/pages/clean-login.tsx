@@ -313,16 +313,16 @@ export default function CleanLogin() {
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-10 h-10 sm:w-[52px] sm:h-[52px]">
+              <div className="logo-flip w-[200px] h-[200px] sm:w-[260px] sm:h-[260px]">
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-front w-10 h-10 sm:w-[52px] sm:h-[52px] object-contain"
+                  className="logo-front w-[200px] h-[200px] sm:w-[260px] sm:h-[260px] object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="logo-back w-10 h-10 sm:w-[52px] sm:h-[52px] object-contain"
+                  className="logo-back w-[200px] h-[200px] sm:w-[260px] sm:h-[260px] object-contain"
                 />
               </div>
             </div>
