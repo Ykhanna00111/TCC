@@ -7,7 +7,7 @@ export default function AboutSection() {
       <CardHeader>
         <CardTitle className="text-white flex items-center">
           <Shield className="w-5 h-5 mr-2 text-green-400" />
-          About <span className="text-white">Cyber</span><span className="text-green-400">InfoSec</span>
+          About <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
         </CardTitle>
         <CardDescription className="text-gray-400">
           Empowering the cybersecurity community through collaboration and knowledge sharing
