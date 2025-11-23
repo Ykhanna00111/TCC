@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763856619538.png";
+import logoPath from "@assets/generated_images/thecyberconnect_transparent_logo.png";
 
 export default function Hero() {
   return (
