@@ -33,14 +33,14 @@ export default function Header() {
           transform-style: preserve-3d;
           position: relative;
           display: block;
-          width: 40px;
-          height: 40px;
+          width: 56px;
+          height: 56px;
         }
         
         @media (min-width: 640px) {
           .header-logo-flip {
-            width: 48px;
-            height: 48px;
+            width: 64px;
+            height: 64px;
           }
         }
         
@@ -75,12 +75,12 @@ export default function Header() {
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="header-logo-front w-10 h-10 sm:w-12 sm:h-12 object-contain"
+                  className="header-logo-front w-14 h-14 sm:w-16 sm:h-16 object-contain"
                 />
                 <img 
                   src={logoPath} 
                   alt="TheCyberConnect Logo" 
-                  className="header-logo-back w-10 h-10 sm:w-12 sm:h-12 object-contain"
+                  className="header-logo-back w-14 h-14 sm:w-16 sm:h-16 object-contain"
                 />
               </div>
             </div>
