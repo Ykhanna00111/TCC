@@ -89,6 +89,16 @@ export default function Header() {
                 <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
               </h1>
               <p className="text-[10px] sm:text-xs text-gray-400 hidden xs:block">Cybersecurity Community Platform</p>
+              <a 
+                href="https://www.metainfinium.com" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-[9px] sm:text-[10px] text-gray-500 hover:text-green-400 transition-colors hidden xs:block"
+                onClick={(e) => e.stopPropagation()}
+                data-testid="link-meta-infinium"
+              >
+                Powered by Meta Infinium
+              </a>
             </div>
           </Link>
           

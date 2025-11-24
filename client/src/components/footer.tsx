@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent } from "@/components/ui/card";
-import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Instagram, Newspaper } from "lucide-react";
+import { Shield, Home, Info, Mail, Lock, FileText, Linkedin, Instagram, Newspaper, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Footer() {
@@ -38,6 +38,23 @@ export default function Footer() {
                 Empowering cybersecurity professionals through unified access to jobs, 
                 courses, content, and events in one comprehensive platform.
               </p>
+              <div className="pt-2 border-t border-gray-700">
+                <p className="text-green-400 text-sm font-semibold mb-1">A Meta Infinium Product</p>
+                <p className="text-gray-500 text-xs leading-relaxed mb-2">
+                  Empowering the cybersecurity community through innovation
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-green-400 text-xs h-8"
+                  asChild
+                >
+                  <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" data-testid="link-meta-infinium-footer">
+                    <ExternalLink className="w-3 h-3 mr-1" />
+                    Visit Meta Infinium
+                  </a>
+                </Button>
+              </div>
             </div>
 
             {/* Navigation Links */}
@@ -95,13 +112,17 @@ export default function Footer() {
           {/* Bottom Section */}
           <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0">
             <div className="text-gray-400 text-sm text-center sm:text-left">
-              © {currentYear} <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>. All rights reserved.
+              <div>© {currentYear} <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300 transition-colors">Meta Infinium</a>. All rights reserved.</div>
+              <div className="text-xs text-gray-500 mt-1">
+                <span className="text-white">The</span><span className="text-green-400">CyberConnect</span> is a product of Meta Infinium.
+              </div>
             </div>
             <div className="flex items-center gap-4 text-sm">
               <Link 
                 href="/privacy" 
                 className="text-gray-400 hover:text-white transition-colors"
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                data-testid="link-privacy"
               >
                 <Lock className="w-3 h-3 inline mr-1" />
                 Privacy Policy
@@ -110,6 +131,7 @@ export default function Footer() {
                 href="/terms" 
                 className="text-gray-400 hover:text-white transition-colors"
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                data-testid="link-terms"
               >
                 <FileText className="w-3 h-3 inline mr-1" />
                 Terms of Service
