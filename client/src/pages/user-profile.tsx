@@ -380,11 +380,12 @@ export default function UserProfile() {
                           <Input 
                             id="email"
                             type="email"
-                            value={editForm.email}
-                            onChange={(e) => setEditForm({...editForm, email: e.target.value})}
+                            value={(user as any)?.email || editForm.email}
+                            disabled
                             placeholder={(user as any)?.email}
-                            className="bg-gray-900 border-gray-600"
+                            className="bg-gray-900 border-gray-600 opacity-60 cursor-not-allowed"
                           />
+                          <p className="text-xs text-gray-500">Email cannot be changed</p>
                         </div>
                         <div className="border-t border-gray-700 pt-4">
                           <h4 className="text-sm font-semibold mb-3">Change Password</h4>

@@ -49,7 +49,7 @@ export default function Footer() {
                   className="border-gray-600 text-gray-400 hover:text-white hover:bg-gray-700 hover:border-green-400 text-xs h-8"
                   asChild
                 >
-                  <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" data-testid="link-meta-infinium-footer">
+                  <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" data-testid="button-visit-meta-infinium">
                     <ExternalLink className="w-3 h-3 mr-1" />
                     Visit Meta Infinium
                   </a>

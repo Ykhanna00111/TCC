@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -77,13 +77,28 @@ function AuthenticatedRouter() {
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
+  const [location] = useLocation();
+
+  // Allow public access to privacy and terms pages
+  const publicRoutes = ['/privacy', '/terms'];
+  const isPublicRoute = publicRoutes.includes(location);
 
   // Show loading state while checking authentication
-  if (isLoading) {
+  if (isLoading && !isPublicRoute) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-green-400 text-lg">Loading...</div>
       </div>
+    );
+  }
+
+  // Show public pages without authentication
+  if (isPublicRoute) {
+    return (
+      <Switch>
+        <Route path="/privacy" component={Privacy} />
+        <Route path="/terms" component={Terms} />
+      </Switch>
     );
   }
 

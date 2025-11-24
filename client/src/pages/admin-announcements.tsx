@@ -22,7 +22,7 @@ import BackButton from "@/components/back-button";
 type Announcement = {
   id: number;
   title: string;
-  content: string;
+  message: string;
   type: 'banner' | 'popup' | 'feed' | 'highlight';
   status: 'draft' | 'active' | 'archived';
   targetAudience: 'all_users' | 'all_creators' | 'both' | 'specific_users' | 'specific_roles';
@@ -32,7 +32,7 @@ type Announcement = {
   isDismissible: boolean;
   ctaText: string | null;
   ctaUrl: string | null;
-  style: any;
+  style: string;
   startDate: string | null;
   endDate: string | null;
   viewCount: number;
@@ -45,8 +45,9 @@ type Announcement = {
 
 const announcementFormSchema = z.object({
   title: z.string().min(1, "Title is required"),
-  content: z.string().min(1, "Content is required"),
+  message: z.string().min(1, "Message is required"),
   type: z.enum(["banner", "popup", "feed", "highlight"]),
+  style: z.enum(["top_banner", "carousel_banner", "centered_popup", "bottom_corner_toast", "news_feed_section", "side_panel_news", "ticker", "spotlight"]),
   status: z.enum(["draft", "active", "archived"]),
   targetAudience: z.enum(["all_users", "all_creators", "both", "specific_users", "specific_roles"]),
   displayOrder: z.number().default(0),
@@ -73,18 +74,19 @@ export default function AdminAnnouncements() {
 
   // Create announcement mutation
   const createMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const response = await fetch('/api/admin/announcements', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-      if (!response.ok) throw new Error('Failed to create announcement');
-      return response.json();
+    mutationFn: async (data: z.infer<typeof announcementFormSchema>) => {
+      const processedData = {
+        ...data,
+        targetUserIds: data.targetUserIds ? data.targetUserIds.split(',').map(id => id.trim()) : [],
+        targetRoles: data.targetRoles ? data.targetRoles.split(',').map(role => role.trim()) : [],
+      };
+      const res = await apiRequest('POST', '/api/admin/announcements', processedData);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/announcements'] });
       setIsCreateDialogOpen(false);
+      form.reset();
       toast({ description: "Announcement created successfully" });
     },
     onError: () => {
@@ -94,18 +96,20 @@ export default function AdminAnnouncements() {
 
   // Update announcement mutation
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: any }) => {
-      const response = await fetch(`/api/admin/announcements/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-      if (!response.ok) throw new Error('Failed to update announcement');
-      return response.json();
+    mutationFn: async ({ id, data }: { id: number; data: z.infer<typeof announcementFormSchema> }) => {
+      const processedData = {
+        ...data,
+        targetUserIds: data.targetUserIds ? data.targetUserIds.split(',').map(id => id.trim()) : [],
+        targetRoles: data.targetRoles ? data.targetRoles.split(',').map(role => role.trim()) : [],
+      };
+      const res = await apiRequest('PATCH', `/api/admin/announcements/${id}`, processedData);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/announcements'] });
       setIsEditDialogOpen(false);
+      setSelectedAnnouncement(null);
+      form.reset();
       toast({ description: "Announcement updated successfully" });
     },
     onError: () => {
@@ -155,8 +159,9 @@ export default function AdminAnnouncements() {
     resolver: zodResolver(announcementFormSchema),
     defaultValues: {
       title: "",
-      content: "",
+      message: "",
       type: "banner",
+      style: "top_banner",
       status: "draft",
       targetAudience: "all_users",
       displayOrder: 0,
@@ -169,17 +174,10 @@ export default function AdminAnnouncements() {
   });
 
   const onSubmit = (data: z.infer<typeof announcementFormSchema>) => {
-    const processedData = {
-      ...data,
-      targetUserIds: data.targetUserIds ? data.targetUserIds.split(',').map(id => id.trim()) : null,
-      targetRoles: data.targetRoles ? data.targetRoles.split(',').map(role => role.trim()) : null,
-      style: {},
-    };
-
     if (selectedAnnouncement) {
-      updateMutation.mutate({ id: selectedAnnouncement.id, data: processedData });
+      updateMutation.mutate({ id: selectedAnnouncement.id, data });
     } else {
-      createMutation.mutate(processedData);
+      createMutation.mutate(data);
     }
   };
 
@@ -187,8 +185,9 @@ export default function AdminAnnouncements() {
     setSelectedAnnouncement(announcement);
     form.reset({
       title: announcement.title,
-      content: announcement.content,
+      message: announcement.message,
       type: announcement.type,
+      style: announcement.style || "top_banner",
       status: announcement.status,
       targetAudience: announcement.targetAudience,
       displayOrder: announcement.displayOrder,
@@ -205,8 +204,9 @@ export default function AdminAnnouncements() {
     setSelectedAnnouncement(null);
     form.reset({
       title: "",
-      content: "",
+      message: "",
       type: "banner",
+      style: "top_banner",
       status: "draft",
       targetAudience: "all_users",
       displayOrder: 0,
@@ -310,7 +310,7 @@ export default function AdminAnnouncements() {
                     {getTypeBadge(announcement.type)}
                   </div>
                   <CardDescription className="line-clamp-2">
-                    {announcement.content}
+                    {announcement.message}
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2 ml-4">
@@ -394,13 +394,13 @@ export default function AdminAnnouncements() {
 
                 <FormField
                   control={form.control}
-                  name="content"
+                  name="message"
                   render={({ field }) => (
                     <FormItem className="col-span-2">
-                      <FormLabel>Content</FormLabel>
+                      <FormLabel>Message</FormLabel>
                       <FormControl>
                         <Textarea 
-                          placeholder="Announcement content" 
+                          placeholder="Announcement message" 
                           className="min-h-[100px]"
                           {...field} 
                         />
@@ -427,6 +427,34 @@ export default function AdminAnnouncements() {
                           <SelectItem value="popup">Popup</SelectItem>
                           <SelectItem value="feed">Feed/Card</SelectItem>
                           <SelectItem value="highlight">Highlight</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="style"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Style</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select style" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="top_banner">Top Banner</SelectItem>
+                          <SelectItem value="carousel_banner">Carousel Banner</SelectItem>
+                          <SelectItem value="centered_popup">Centered Popup</SelectItem>
+                          <SelectItem value="bottom_corner_toast">Bottom Corner Toast</SelectItem>
+                          <SelectItem value="news_feed_section">News Feed Section</SelectItem>
+                          <SelectItem value="side_panel_news">Side Panel News</SelectItem>
+                          <SelectItem value="ticker">Ticker</SelectItem>
+                          <SelectItem value="spotlight">Spotlight</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
