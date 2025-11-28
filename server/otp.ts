@@ -19,7 +19,22 @@ class OTPStorage {
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
   
-  storeOTP(email: string, otp: string, userData: OTPRecord['userData']): void {
+  hasPendingOTP(email: string): boolean {
+    const record = this.otpRecords.get(email.toLowerCase());
+    if (!record) return false;
+    return new Date() <= record.expiresAt;
+  }
+  
+  storeOTP(email: string, otp: string, userData: OTPRecord['userData']): { success: boolean; error?: string } {
+    const existingRecord = this.otpRecords.get(email.toLowerCase());
+    
+    if (existingRecord && new Date() <= existingRecord.expiresAt) {
+      return { 
+        success: false, 
+        error: "A verification code was already sent to this email. Please wait for it to expire or use the resend option." 
+      };
+    }
+    
     const expiresAt = new Date(Date.now() + 3 * 60 * 1000);
     
     this.otpRecords.set(email.toLowerCase(), {
@@ -30,6 +45,7 @@ class OTPStorage {
     });
     
     console.log(`OTP stored for ${email}, expires at ${expiresAt.toISOString()}`);
+    return { success: true };
   }
   
   verifyOTP(email: string, otp: string): { valid: boolean; userData?: OTPRecord['userData']; error?: string } {
@@ -56,6 +72,27 @@ class OTPStorage {
   
   removeOTP(email: string): void {
     this.otpRecords.delete(email.toLowerCase());
+  }
+  
+  resendOTP(email: string): string | null {
+    const existingRecord = this.otpRecords.get(email.toLowerCase());
+    
+    if (!existingRecord) {
+      return null;
+    }
+    
+    const newOtp = this.generateOTP();
+    const expiresAt = new Date(Date.now() + 3 * 60 * 1000);
+    
+    this.otpRecords.set(email.toLowerCase(), {
+      ...existingRecord,
+      otp: newOtp,
+      expiresAt
+    });
+    
+    console.log(`OTP regenerated for ${email}, expires at ${expiresAt.toISOString()}`);
+    
+    return newOtp;
   }
   
   cleanupExpired(): void {

@@ -1,77 +1,55 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Bell, X, ArrowLeft, Calendar, User, Eye } from "lucide-react";
+import { Newspaper, ArrowLeft, Calendar, Eye, ExternalLink, User } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link } from "wouter";
 import { useState } from "react";
+import type { News } from "@shared/schema";
 
 export default function NewsPage() {
   const [filter, setFilter] = useState('all');
-  const queryClient = useQueryClient();
 
-  // Fetch user announcements
-  const { data: announcements = [], isLoading } = useQuery({
-    queryKey: ['/api/user/announcements'],
+  const { data: news = [], isLoading } = useQuery<News[]>({
+    queryKey: ['/api/news'],
   });
 
-  // Dismiss announcement mutation
-  const dismissMutation = useMutation({
-    mutationFn: async (announcementId: number) => {
-      const response = await fetch(`/api/user/announcements/${announcementId}/dismiss`, {
-        method: 'POST',
-      });
-      if (!response.ok) throw new Error('Failed to dismiss announcement');
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/user/announcements'] });
-    },
-  });
-
-  // Mark announcement as viewed mutation
-  const viewMutation = useMutation({
-    mutationFn: async (announcementId: number) => {
-      const response = await fetch(`/api/user/announcements/${announcementId}/view`, {
-        method: 'POST',
-      });
-      if (!response.ok) throw new Error('Failed to mark as viewed');
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/user/announcements'] });
-    },
-  });
-
-  const filteredAnnouncements = announcements.filter((announcement: any) => {
+  const filteredNews = news.filter((item: News) => {
     if (filter === 'all') return true;
-    return announcement.type === filter;
+    return item.category === filter;
   });
 
-  const getTypeColor = (type: string) => {
-    const colors = {
-      banner: 'bg-blue-100 text-blue-800 border-blue-200',
-      popup: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      feed: 'bg-green-100 text-green-800 border-green-200',
-      highlight: 'bg-purple-100 text-purple-800 border-purple-200',
+  const getCategoryColor = (category: string) => {
+    const colors: Record<string, string> = {
+      breaking: 'bg-red-500 text-white',
+      tech: 'bg-green-500 text-white',
+      policy: 'bg-blue-500 text-white',
+      research: 'bg-purple-500 text-white',
+      alert: 'bg-orange-500 text-white',
     };
-    return colors[type as keyof typeof colors] || 'bg-gray-100 text-gray-800 border-gray-200';
+    return colors[category] || 'bg-gray-500 text-white';
   };
 
-  const handleAnnouncementClick = (announcementId: number) => {
-    viewMutation.mutate(announcementId);
+  const formatDate = (date: Date | string | null) => {
+    if (!date) return 'Unknown date';
+    const d = typeof date === 'string' ? new Date(date) : date;
+    return d.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
   };
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
         <Header />
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
-            <p className="text-gray-400 mt-2">Loading announcements...</p>
+            <p className="text-gray-400 mt-2">Loading news...</p>
           </div>
         </main>
         <Footer />
@@ -83,139 +61,158 @@ export default function NewsPage() {
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
       
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard">
+            <Link href="/">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Dashboard
+              Back to Home
             </Link>
           </Button>
           
           <div className="flex items-center gap-3 mb-6">
-            <Bell className="h-8 w-8 text-green-400" />
+            <Newspaper className="h-8 w-8 text-green-400" />
             <div>
-              <h1 className="text-3xl font-bold text-white">News & Announcements</h1>
-              <p className="text-gray-400">Stay updated with the latest platform news and updates</p>
+              <h1 className="text-3xl font-bold text-white" data-testid="text-page-title">Cybersecurity News</h1>
+              <p className="text-gray-400">Latest threats, breaches, and security developments</p>
             </div>
           </div>
 
-          {/* Filter Tabs */}
           <div className="flex flex-wrap gap-2 mb-6">
             <Button 
               variant={filter === 'all' ? 'default' : 'outline'}
               size="sm"
               onClick={() => setFilter('all')}
               className={filter === 'all' ? 'bg-green-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-all"
             >
               All
             </Button>
             <Button 
-              variant={filter === 'banner' ? 'default' : 'outline'}
+              variant={filter === 'breaking' ? 'default' : 'outline'}
               size="sm"
-              onClick={() => setFilter('banner')}
-              className={filter === 'banner' ? 'bg-blue-600 text-white' : 'border-gray-600 text-gray-300'}
+              onClick={() => setFilter('breaking')}
+              className={filter === 'breaking' ? 'bg-red-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-breaking"
             >
-              Banners
+              Breaking
             </Button>
             <Button 
-              variant={filter === 'popup' ? 'default' : 'outline'}
+              variant={filter === 'tech' ? 'default' : 'outline'}
               size="sm"
-              onClick={() => setFilter('popup')}
-              className={filter === 'popup' ? 'bg-yellow-600 text-white' : 'border-gray-600 text-gray-300'}
+              onClick={() => setFilter('tech')}
+              className={filter === 'tech' ? 'bg-green-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-tech"
+            >
+              Tech
+            </Button>
+            <Button 
+              variant={filter === 'policy' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFilter('policy')}
+              className={filter === 'policy' ? 'bg-blue-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-policy"
+            >
+              Policy
+            </Button>
+            <Button 
+              variant={filter === 'research' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFilter('research')}
+              className={filter === 'research' ? 'bg-purple-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-research"
+            >
+              Research
+            </Button>
+            <Button 
+              variant={filter === 'alert' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFilter('alert')}
+              className={filter === 'alert' ? 'bg-orange-600 text-white' : 'border-gray-600 text-gray-300'}
+              data-testid="button-filter-alert"
             >
               Alerts
-            </Button>
-            <Button 
-              variant={filter === 'feed' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setFilter('feed')}
-              className={filter === 'feed' ? 'bg-green-600 text-white' : 'border-gray-600 text-gray-300'}
-            >
-              Feed
-            </Button>
-            <Button 
-              variant={filter === 'highlight' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setFilter('highlight')}
-              className={filter === 'highlight' ? 'bg-purple-600 text-white' : 'border-gray-600 text-gray-300'}
-            >
-              Highlights
             </Button>
           </div>
         </div>
 
-        {/* Announcements List */}
-        <div className="space-y-4">
-          {filteredAnnouncements.length > 0 ? (
-            filteredAnnouncements.map((announcement: any) => (
-              <Card key={announcement.id} className="bg-gray-800 border-gray-700 hover:border-gray-600 transition-colors">
-                <CardHeader className="pb-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-3">
-                        <Badge className={getTypeColor(announcement.type)}>
-                          {announcement.type}
-                        </Badge>
-                        <div className="flex items-center gap-2 text-sm text-gray-400">
-                          <Calendar className="h-4 w-4" />
-                          {new Date(announcement.createdAt).toLocaleDateString('en-US', {
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric'
-                          })}
-                        </div>
-                      </div>
-                      <CardTitle className="text-white text-xl mb-2">{announcement.title}</CardTitle>
-                      <CardDescription className="text-gray-300">
-                        {announcement.content}
-                      </CardDescription>
-                    </div>
-                    {announcement.isDismissible && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-gray-400 hover:text-white"
-                        onClick={() => dismissMutation.mutate(announcement.id)}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {filteredNews.length > 0 ? (
+            filteredNews.map((item: News) => (
+              <Card 
+                key={item.id} 
+                className="bg-gray-800 border-gray-700 hover:border-green-500 transition-all duration-200 flex flex-col"
+                data-testid={`card-news-${item.id}`}
+              >
+                {item.imageUrl && (
+                  <div className="h-48 overflow-hidden rounded-t-lg">
+                    <img 
+                      src={item.imageUrl} 
+                      alt={item.title} 
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                )}
+                <CardHeader className="pb-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Badge className={getCategoryColor(item.category)}>
+                      {item.category.toUpperCase()}
+                    </Badge>
+                    {item.isBreaking && (
+                      <Badge className="bg-red-600 text-white animate-pulse">
+                        BREAKING
+                      </Badge>
                     )}
                   </div>
+                  <CardTitle className="text-white text-lg line-clamp-2" data-testid={`text-news-title-${item.id}`}>
+                    {item.title}
+                  </CardTitle>
                 </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="flex items-center justify-between">
+                <CardContent className="flex-1 flex flex-col">
+                  <CardDescription className="text-gray-300 line-clamp-3 mb-4 flex-1">
+                    {item.description}
+                  </CardDescription>
+                  
+                  <div className="mt-auto space-y-3">
                     <div className="flex items-center gap-4 text-sm text-gray-400">
                       <div className="flex items-center gap-1">
-                        <User className="h-4 w-4" />
-                        <span>Admin</span>
+                        <Calendar className="h-4 w-4" />
+                        <span>{formatDate(item.createdAt!)}</span>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Eye className="h-4 w-4" />
-                        <span>Priority: {announcement.displayOrder}</span>
-                      </div>
+                      {item.views !== null && item.views !== undefined && (
+                        <div className="flex items-center gap-1">
+                          <Eye className="h-4 w-4" />
+                          <span>{item.views} views</span>
+                        </div>
+                      )}
                     </div>
+                    
+                    {item.author && (
+                      <div className="flex items-center gap-1 text-sm text-gray-400">
+                        <User className="h-4 w-4" />
+                        <span>By {item.author}</span>
+                      </div>
+                    )}
+
                     <div className="flex gap-2">
-                      {announcement.ctaText && announcement.ctaUrl && (
+                      {item.sourceUrl && (
                         <Button
                           size="sm"
-                          className="bg-green-600 hover:bg-green-700 text-white"
-                          onClick={() => {
-                            handleAnnouncementClick(announcement.id);
-                            window.open(announcement.ctaUrl, '_blank');
-                          }}
+                          variant="outline"
+                          className="flex-1 border-gray-600 text-gray-300 hover:bg-gray-700"
+                          onClick={() => window.open(item.sourceUrl!, '_blank')}
+                          data-testid={`button-source-${item.id}`}
                         >
-                          {announcement.ctaText}
+                          <ExternalLink className="h-4 w-4 mr-1" />
+                          Source
                         </Button>
                       )}
                       <Button
-                        variant="outline"
                         size="sm"
-                        className="border-gray-600 text-gray-300 hover:bg-gray-700"
-                        onClick={() => handleAnnouncementClick(announcement.id)}
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                        data-testid={`button-read-more-${item.id}`}
                       >
-                        <Eye className="h-4 w-4 mr-1" />
-                        Mark as Read
+                        Read More
                       </Button>
                     </div>
                   </div>
@@ -223,18 +220,20 @@ export default function NewsPage() {
               </Card>
             ))
           ) : (
-            <Card className="bg-gray-800 border-gray-700">
-              <CardContent className="text-center py-12">
-                <Bell className="h-12 w-12 text-gray-600 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-gray-300 mb-2">No announcements found</h3>
-                <p className="text-gray-400">
-                  {filter === 'all' ? 
-                    'There are no announcements available at the moment.' :
-                    `No ${filter} announcements found. Try selecting a different filter.`
-                  }
-                </p>
-              </CardContent>
-            </Card>
+            <div className="col-span-full">
+              <Card className="bg-gray-800 border-gray-700">
+                <CardContent className="text-center py-12">
+                  <Newspaper className="h-12 w-12 text-gray-600 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold text-gray-300 mb-2" data-testid="text-no-news">No news found</h3>
+                  <p className="text-gray-400">
+                    {filter === 'all' ? 
+                      'There are no news items available at the moment.' :
+                      `No ${filter} news found. Try selecting a different category.`
+                    }
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
       </main>

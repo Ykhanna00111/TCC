@@ -48,7 +48,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Generate and store OTP
       const otp = otpStorage.generateOTP();
-      otpStorage.storeOTP(email, otp, {
+      const storeResult = otpStorage.storeOTP(email, otp, {
         email,
         username,
         password,
@@ -56,6 +56,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName,
         role: role || 'user'
       });
+      
+      if (!storeResult.success) {
+        return res.status(409).json({ message: storeResult.error });
+      }
       
       // Send OTP email
       const emailSent = await sendOTPEmail(email, otp);
@@ -127,34 +131,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Resend OTP
+  // Resend OTP - only regenerates OTP for existing pending registration
   app.post('/api/auth/resend-otp', async (req, res) => {
     try {
-      const { email, username, password, firstName, lastName, role } = req.body;
+      const { email } = req.body;
       
       if (!email) {
         return res.status(400).json({ message: "Email is required" });
       }
       
-      // Generate new OTP
-      const otp = otpStorage.generateOTP();
-      otpStorage.storeOTP(email, otp, {
-        email,
-        username,
-        password,
-        firstName,
-        lastName,
-        role: role || 'user'
-      });
+      // Only resend OTP - use the existing stored user data, don't allow modification
+      const newOtp = otpStorage.resendOTP(email);
+      
+      if (!newOtp) {
+        return res.status(400).json({ 
+          message: "No pending registration found for this email. Please start the signup process again." 
+        });
+      }
       
       // Send OTP email
-      const emailSent = await sendOTPEmail(email, otp);
+      const emailSent = await sendOTPEmail(email, newOtp);
       
       if (!emailSent) {
         return res.status(500).json({ message: "Failed to send verification email. Please try again." });
       }
       
-      console.log(`OTP resent to ${email}: ${otp}`); // For debugging
+      console.log(`OTP resent to ${email}: ${newOtp}`); // For debugging
       
       res.json({ 
         success: true, 
@@ -166,42 +168,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Legacy register endpoint (kept for backward compatibility but now uses OTP)
+  // Direct registration endpoint is disabled - OTP verification is required
   app.post('/api/auth/register', async (req, res) => {
-    try {
-      // Validate request body with Zod schema
-      const userData = insertUserSchema.parse(req.body);
-      
-      // Check if email already exists
-      const existingEmailUser = await storage.getUserByEmail(userData.email!);
-      if (existingEmailUser) {
-        return res.status(409).json({ message: "Email already exists" });
-      }
-
-      // Check if username already exists
-      const existingUsernameUser = await storage.getUserByUsername(userData.username!);
-      if (existingUsernameUser) {
-        return res.status(409).json({ message: "Username already exists" });
-      }
-
-      const user = await storage.createAccount(userData);
-      
-      // Auto login after registration
-      (req as any).session.userId = user.id;
-      (req as any).session.userRole = user.role;
-      
-      const redirectTo = userData.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
-      res.status(201).json({ success: true, user, redirectTo });
-    } catch (error: any) {
-      console.error("Registration error:", error);
-      if (error.name === 'ZodError') {
-        return res.status(400).json({ 
-          message: "Validation failed", 
-          errors: error.errors.map((e: any) => e.message) 
-        });
-      }
-      res.status(500).json({ message: "Registration failed" });
-    }
+    return res.status(403).json({ 
+      message: "Direct registration is disabled. Please use email verification to sign up." 
+    });
   });
 
   app.post('/api/auth/login', async (req, res) => {
