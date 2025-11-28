@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import session from "express-session";
 import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
+import { otpStorage } from "./otp";
+import { sendOTPEmail } from "./email";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Simple session management for development
@@ -18,6 +20,153 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }));
 
   // Authentication routes
+  
+  // Step 1: Send OTP to email for verification
+  app.post('/api/auth/send-otp', async (req, res) => {
+    try {
+      const { email, username, password, firstName, lastName, role } = req.body;
+      
+      // Basic validation
+      if (!email || !username || !password || !firstName || !lastName) {
+        return res.status(400).json({ message: "All fields are required" });
+      }
+      
+      // Validate with schema
+      const userData = insertUserSchema.parse(req.body);
+      
+      // Check if email already exists
+      const existingEmailUser = await storage.getUserByEmail(email);
+      if (existingEmailUser) {
+        return res.status(409).json({ message: "Email already exists" });
+      }
+
+      // Check if username already exists
+      const existingUsernameUser = await storage.getUserByUsername(username);
+      if (existingUsernameUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+
+      // Generate and store OTP
+      const otp = otpStorage.generateOTP();
+      otpStorage.storeOTP(email, otp, {
+        email,
+        username,
+        password,
+        firstName,
+        lastName,
+        role: role || 'user'
+      });
+      
+      // Send OTP email
+      const emailSent = await sendOTPEmail(email, otp);
+      
+      if (!emailSent) {
+        return res.status(500).json({ message: "Failed to send verification email. Please try again." });
+      }
+      
+      console.log(`OTP sent to ${email}: ${otp}`); // For debugging, remove in production
+      
+      res.json({ 
+        success: true, 
+        message: "Verification code sent to your email. It will expire in 3 minutes." 
+      });
+    } catch (error: any) {
+      console.error("Send OTP error:", error);
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors.map((e: any) => e.message) 
+        });
+      }
+      res.status(500).json({ message: "Failed to send verification code" });
+    }
+  });
+
+  // Step 2: Verify OTP and complete registration
+  app.post('/api/auth/verify-otp', async (req, res) => {
+    try {
+      const { email, otp } = req.body;
+      
+      if (!email || !otp) {
+        return res.status(400).json({ message: "Email and OTP are required" });
+      }
+      
+      // Verify OTP
+      const verification = otpStorage.verifyOTP(email, otp);
+      
+      if (!verification.valid) {
+        return res.status(400).json({ message: verification.error });
+      }
+      
+      // OTP is valid, create the account
+      const userData = verification.userData!;
+      
+      // Double-check email/username availability (in case of race condition)
+      const existingEmailUser = await storage.getUserByEmail(userData.email);
+      if (existingEmailUser) {
+        return res.status(409).json({ message: "Email already exists" });
+      }
+
+      const existingUsernameUser = await storage.getUserByUsername(userData.username);
+      if (existingUsernameUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+
+      // Create the account
+      const user = await storage.createAccount(userData as any);
+      
+      // Auto login after registration
+      (req as any).session.userId = user.id;
+      (req as any).session.userRole = user.role;
+      
+      const redirectTo = userData.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
+      res.status(201).json({ success: true, user, redirectTo });
+    } catch (error: any) {
+      console.error("Verify OTP error:", error);
+      res.status(500).json({ message: "Verification failed. Please try again." });
+    }
+  });
+
+  // Resend OTP
+  app.post('/api/auth/resend-otp', async (req, res) => {
+    try {
+      const { email, username, password, firstName, lastName, role } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+      
+      // Generate new OTP
+      const otp = otpStorage.generateOTP();
+      otpStorage.storeOTP(email, otp, {
+        email,
+        username,
+        password,
+        firstName,
+        lastName,
+        role: role || 'user'
+      });
+      
+      // Send OTP email
+      const emailSent = await sendOTPEmail(email, otp);
+      
+      if (!emailSent) {
+        return res.status(500).json({ message: "Failed to send verification email. Please try again." });
+      }
+      
+      console.log(`OTP resent to ${email}: ${otp}`); // For debugging
+      
+      res.json({ 
+        success: true, 
+        message: "New verification code sent. It will expire in 3 minutes." 
+      });
+    } catch (error: any) {
+      console.error("Resend OTP error:", error);
+      res.status(500).json({ message: "Failed to resend verification code" });
+    }
+  });
+
+  // Legacy register endpoint (kept for backward compatibility but now uses OTP)
   app.post('/api/auth/register', async (req, res) => {
     try {
       // Validate request body with Zod schema
