@@ -144,9 +144,9 @@ export default function UserDashboard() {
           {/* Popular Courses Preview */}
           <Card className="bg-gray-800 border-gray-700">
             <CardHeader>
-              <CardTitle className="text-white flex items-center whitespace-nowrap">
-                <BookOpen className="w-5 h-5 mr-2 text-blue-400" />
-                Popular Courses
+              <CardTitle className="text-white flex items-center">
+                <BookOpen className="w-5 h-5 mr-2 flex-shrink-0 text-blue-400" />
+                <span className="whitespace-nowrap">Popular Courses</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">

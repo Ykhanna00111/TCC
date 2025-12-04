@@ -2,22 +2,40 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import { pool } from "./db";
 import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Simple session management for development
-  app.use(session({
+  // Configure session store - use PostgreSQL if available, otherwise memory
+  const PgSession = connectPgSimple(session);
+  
+  const sessionConfig: session.SessionOptions = {
     secret: process.env.SESSION_SECRET || 'cybersec-dev-secret-key',
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: false, // Set to true in production with HTTPS
+      secure: process.env.NODE_ENV === 'production',
       httpOnly: true,
-      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days for persistent login
     }
-  }));
+  };
+
+  // Use PostgreSQL session store if database is available
+  if (pool) {
+    sessionConfig.store = new PgSession({
+      pool: pool,
+      tableName: 'session',
+      createTableIfMissing: true
+    });
+    console.log("Using PostgreSQL session store for persistent sessions");
+  } else {
+    console.log("Using in-memory session store (sessions will be lost on restart)");
+  }
+
+  app.use(session(sessionConfig));
 
   // Authentication routes
   
