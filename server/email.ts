@@ -50,36 +50,55 @@ export async function sendOTPEmail(toEmail: string, otp: string): Promise<boolea
       to: toEmail,
       subject: 'Your OTP Code',
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #1a1a2e; padding: 40px; border-radius: 10px;">
-          <div style="text-align: center; margin-bottom: 30px;">
-            <h1 style="color: #00ff41; margin: 0; font-size: 28px;">TheCyberConnect</h1>
-            <p style="color: #888; margin-top: 5px;">Cybersecurity Community Platform</p>
-          </div>
-          
-          <div style="background-color: #16213e; padding: 30px; border-radius: 8px; border: 1px solid #00ff41;">
-            <h2 style="color: #ffffff; margin-top: 0;">Email Verification</h2>
-            <p style="color: #cccccc; line-height: 1.6;">
-              Use the following verification code to complete your registration:
-            </p>
-            
-            <div style="background-color: #0f3460; padding: 20px; border-radius: 8px; text-align: center; margin: 25px 0;">
-              <span style="font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #00ff41;">${otp}</span>
-            </div>
-            
-            <p style="color: #ff6b6b; font-size: 14px; margin-bottom: 0;">
-              ⚠️ This code expires in 3 minutes. Do not share it with anyone.
-            </p>
-          </div>
-          
-          <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #333;">
-            <p style="color: #666; font-size: 12px; margin: 0;">
-              If you didn't request this code, please ignore this email.
-            </p>
-            <p style="color: #666; font-size: 12px; margin-top: 10px;">
-              © ${new Date().getFullYear()} TheCyberConnect. All rights reserved.
-            </p>
-          </div>
-        </div>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="margin: 0; padding: 0; background-color: #0a0a0a;">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="min-width: 320px;">
+            <tr>
+              <td align="center" style="padding: 20px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" width="600" style="max-width: 600px; width: 100%; background-color: #1a1a2e; border-radius: 10px;">
+                  <tr>
+                    <td style="padding: 40px 30px; text-align: center;">
+                      <h1 style="color: #00ff41; margin: 0; font-size: 28px; font-family: Arial, sans-serif; white-space: nowrap; display: inline-block;">TheCyberConnect</h1>
+                      <p style="color: #888888; margin: 5px 0 0 0; font-size: 14px; font-family: Arial, sans-serif; white-space: nowrap;">Cybersecurity Community Platform</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 0 30px 30px 30px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #16213e; border-radius: 8px; border: 1px solid #00ff41;">
+                        <tr>
+                          <td style="padding: 30px;">
+                            <h2 style="color: #ffffff; margin: 0 0 15px 0; font-size: 20px; font-family: Arial, sans-serif; white-space: nowrap;">Email Verification</h2>
+                            <p style="color: #cccccc; margin: 0 0 25px 0; font-size: 14px; line-height: 1.6; font-family: Arial, sans-serif;">Use the following verification code to complete your registration:</p>
+                            <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                              <tr>
+                                <td align="center" style="background-color: #0f3460; border-radius: 8px; padding: 20px;">
+                                  <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #00ff41; font-family: Arial, sans-serif; white-space: nowrap;">${otp}</span>
+                                </td>
+                              </tr>
+                            </table>
+                            <p style="color: #ff6b6b; margin: 25px 0 0 0; font-size: 14px; font-family: Arial, sans-serif;">This code expires in 3 minutes. Do not share it with anyone.</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 0 30px 30px 30px; text-align: center; border-top: 1px solid #333333;">
+                      <p style="color: #666666; margin: 20px 0 0 0; font-size: 12px; font-family: Arial, sans-serif;">If you didn't request this code, please ignore this email.</p>
+                      <p style="color: #666666; margin: 10px 0 0 0; font-size: 12px; font-family: Arial, sans-serif; white-space: nowrap;">&copy; ${new Date().getFullYear()} TheCyberConnect. All rights reserved.</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
       `
     });
     
