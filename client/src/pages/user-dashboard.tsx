@@ -78,7 +78,7 @@ export default function UserDashboard() {
               </p>
 
               {/* Live Platform Statistics */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-green-400">{(stats as any).totalJobs || 0}</div>
                   <div className="text-sm text-gray-400">Active Jobs</div>
@@ -93,11 +93,7 @@ export default function UserDashboard() {
                 </div>
                 <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
                   <div className="text-2xl font-bold text-yellow-400">{(stats as any).totalContent || 0}</div>
-                  <div className="text-sm text-gray-400">Articles</div>
-                </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
-                  <div className="text-2xl font-bold text-red-400">{(stats as any).totalViews || 0}</div>
-                  <div className="text-sm text-gray-400">Total Views</div>
+                  <div className="text-sm text-gray-400">Content</div>
                 </div>
               </div>
 
