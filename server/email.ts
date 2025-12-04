@@ -46,9 +46,9 @@ export async function sendOTPEmail(toEmail: string, otp: string): Promise<boolea
     const { client, fromEmail } = await getUncachableResendClient();
     
     const result = await client.emails.send({
-      from: fromEmail || 'TheCyberConnect <noreply@thecyberconnect.com>',
+      from: 'TheCyberConnect <noreply@thecyberconnect.xyz>',
       to: toEmail,
-      subject: 'Your Verification Code - TheCyberConnect',
+      subject: 'Your OTP Code',
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #1a1a2e; padding: 40px; border-radius: 10px;">
           <div style="text-align: center; margin-bottom: 30px;">
