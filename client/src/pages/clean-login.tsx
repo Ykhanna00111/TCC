@@ -157,14 +157,21 @@ export default function CleanLogin() {
       if (response.ok) {
         toast({
           title: "Account Created Successfully",
-          description: "Welcome to TheCyberConnect!",
+          description: "Please login with your credentials.",
         });
         
-        queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-        
-        setTimeout(() => {
-          window.location.href = '/dashboard';
-        }, 500);
+        // Reset form and switch to login mode
+        setSignupStep('form');
+        setOtpValue('');
+        setFormData({
+          firstName: '',
+          lastName: '',
+          username: '',
+          email: '',
+          password: '',
+          role: 'user'
+        });
+        setIsLogin(true);
       } else {
         toast({
           title: "Verification Failed",

@@ -119,12 +119,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create the account
       const user = await storage.createAccount(userData as any);
       
-      // Auto login after registration
-      (req as any).session.userId = user.id;
-      (req as any).session.userRole = user.role;
-      
-      const redirectTo = userData.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
-      res.status(201).json({ success: true, user, redirectTo });
+      // Don't auto-login - user must login manually after registration
+      res.status(201).json({ success: true, message: "Account created successfully. Please login." });
     } catch (error: any) {
       console.error("Verify OTP error:", error);
       res.status(500).json({ message: "Verification failed. Please try again." });
