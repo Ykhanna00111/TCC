@@ -132,7 +132,7 @@ export default function Dashboard() {
           <Card className="bg-gray-800 border-gray-700">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-white">Popular Courses</CardTitle>
+                <CardTitle className="text-white whitespace-nowrap">Popular Courses</CardTitle>
                 <CardDescription className="text-gray-400">
                   Learn new cybersecurity skills
                 </CardDescription>

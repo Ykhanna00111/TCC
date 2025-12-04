@@ -39,7 +39,7 @@ export default function Footer() {
                 courses, content, and events in one comprehensive platform.
               </p>
               <div className="pt-2 border-t border-gray-700">
-                <p className="text-green-400 text-sm font-semibold mb-1">A Meta Infinium Product</p>
+                <p className="text-green-400 text-sm font-semibold mb-1">Meta Infinium product</p>
                 <p className="text-gray-500 text-xs leading-relaxed mb-2">
                   Empowering the cybersecurity community through innovation
                 </p>
