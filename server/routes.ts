@@ -8,6 +8,7 @@ import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSc
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
 import { platform } from "./platform";
+import { randomBytes } from "node:crypto";
 
 const MAX_PG_INT = 2147483647;
 
@@ -43,8 +44,6 @@ setInterval(() => {
     if (now > record.resetAt) otpRateLimiter.delete(key);
   }
 }, 60000);
-
-import { randomBytes } from "node:crypto";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const PgSession = connectPgSimple(session);
