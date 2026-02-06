@@ -65,7 +65,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       createTableIfMissing: true,
       errorLog: (...args: any[]) => {
         const msg = args.join(' ');
-        if (!msg.includes('already exists')) {
+        if (msg && !msg.includes('already exists')) {
           console.error('PGSession error:', ...args);
         }
       }
