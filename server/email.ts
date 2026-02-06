@@ -1,8 +1,17 @@
 import { Resend } from 'resend';
 
-let connectionSettings: any;
-
+// This function handles getting credentials from both Replit Connectors 
+// and standard environment variables (for platforms like Render)
 async function getCredentials() {
+  // 1. Check for standard environment variables first (ideal for Render/manual setup)
+  if (process.env.RESEND_API_KEY) {
+    return {
+      apiKey: process.env.RESEND_API_KEY,
+      fromEmail: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev'
+    };
+  }
+
+  // 2. Fallback to Replit Connectors
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
     ? 'repl ' + process.env.REPL_IDENTITY 
@@ -10,11 +19,11 @@ async function getCredentials() {
     ? 'depl ' + process.env.WEB_REPL_RENEWAL 
     : null;
 
-  if (!xReplitToken) {
-    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+  if (!xReplitToken || !hostname) {
+    throw new Error('Resend credentials not found. Please set RESEND_API_KEY environment variable.');
   }
 
-  connectionSettings = await fetch(
+  const connectionSettings = await fetch(
     'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=resend',
     {
       headers: {
@@ -24,9 +33,10 @@ async function getCredentials() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!connectionSettings || (!connectionSettings.settings.api_key)) {
-    throw new Error('Resend not connected');
+  if (!connectionSettings || !connectionSettings.settings.api_key) {
+    throw new Error('Resend connector not configured');
   }
+
   return {
     apiKey: connectionSettings.settings.api_key, 
     fromEmail: connectionSettings.settings.from_email
@@ -43,9 +53,9 @@ export async function getUncachableResendClient() {
 
 export async function sendOTPEmail(toEmail: string, otp: string): Promise<boolean> {
   try {
-    const { client, fromEmail } = await getUncachableResendClient();
+    const { client } = await getUncachableResendClient();
     
-    const result = await client.emails.send({
+    await client.emails.send({
       from: 'TheCyberConnect <noreply@thecyberconnect.xyz>',
       to: toEmail,
       subject: 'Your OTP Code',
