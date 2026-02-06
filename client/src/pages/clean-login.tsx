@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
     import { Shield, Eye, EyeOff, Mail, ArrowLeft, Timer } from "lucide-react";
     import { useToast } from "@/hooks/use-toast";
     import { queryClient } from "@/lib/queryClient";
+    import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
     
     type SignupStep = 'form' | 'otp';
 
@@ -433,8 +434,17 @@ export default function CleanLogin() {
         <div className="text-center space-y-1">
           <div className="flex items-center justify-center">
             <div className="logo-container">
-              <div className="logo-flip w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] flex items-center justify-center">
-                <Shield className="w-24 h-24 text-green-400 animate-pulse" />
+              <div className="logo-flip w-[140px] h-[140px] sm:w-[160px] sm:h-[160px]">
+                <img 
+                  src={logoPath} 
+                  alt="TheCyberConnect Logo" 
+                  className="logo-front w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
+                />
+                <img 
+                  src={logoPath} 
+                  alt="TheCyberConnect Logo" 
+                  className="logo-back w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
+                />
               </div>
             </div>
           </div>
