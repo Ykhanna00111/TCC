@@ -44,11 +44,13 @@ setInterval(() => {
   }
 }, 60000);
 
+import { randomBytes } from "node:crypto";
+
 export async function registerRoutes(app: Express): Promise<Server> {
   const PgSession = connectPgSimple(session);
   
   const sessionConfig: session.SessionOptions = {
-    secret: platform.env.sessionSecret || require('crypto').randomBytes(32).toString('hex'),
+    secret: platform.env.sessionSecret || randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     cookie: {
