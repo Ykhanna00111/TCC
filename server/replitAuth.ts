@@ -7,8 +7,9 @@ import type { Express, RequestHandler } from "express";
 import memoize from "memoizee";
 import MemoryStore from "memorystore";
 import { storage } from "./storage";
+import { platform } from "./platform";
 
-if (!process.env.REPLIT_DOMAINS) {
+if (!platform.replit.domains) {
   throw new Error("Environment variable REPLIT_DOMAINS not provided");
 }
 
@@ -29,7 +30,7 @@ export function getSession() {
     checkPeriod: sessionTtl,
   });
   return session({
-    secret: process.env.SESSION_SECRET || "fallback_secret_for_local_dev",
+    secret: platform.env.sessionSecret || "fallback_secret_for_local_dev",
     store: sessionStore,
     resave: true,
     saveUninitialized: true,
@@ -82,8 +83,7 @@ export async function setupAuth(app: Express) {
     verified(null, user);
   };
 
-  for (const domain of process.env
-    .REPLIT_DOMAINS!.split(",")) {
+  for (const domain of platform.replit.domains!.split(",")) {
     const strategy = new Strategy(
       {
         name: `replitauth:${domain}`,

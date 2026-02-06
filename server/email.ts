@@ -1,20 +1,21 @@
 import { Resend } from 'resend';
+import { platform } from "./platform";
 
 // This function handles getting credentials from both Replit Connectors 
 // and standard environment variables (for platforms like Render)
 async function getCredentials() {
   // 1. Check for standard environment variables first (ideal for Render/manual setup)
-  if (process.env.RESEND_API_KEY) {
+  if (platform.env.resendApiKey) {
     return {
-      apiKey: process.env.RESEND_API_KEY,
+      apiKey: platform.env.resendApiKey,
       fromEmail: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev'
     };
   }
 
   // 2. Fallback to Replit Connectors
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY 
-    ? 'repl ' + process.env.REPL_IDENTITY 
+  const hostname = platform.replit.connectorsHostname;
+  const xReplitToken = platform.replit.identity 
+    ? 'repl ' + platform.replit.identity 
     : process.env.WEB_REPL_RENEWAL 
     ? 'depl ' + process.env.WEB_REPL_RENEWAL 
     : null;

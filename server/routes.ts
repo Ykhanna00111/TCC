@@ -7,6 +7,7 @@ import { pool } from "./db";
 import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
+import { platform } from "./platform";
 
 const MAX_PG_INT = 2147483647;
 
@@ -47,7 +48,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const PgSession = connectPgSimple(session);
   
   const sessionConfig: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'),
+    secret: platform.env.sessionSecret || require('crypto').randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     cookie: {
