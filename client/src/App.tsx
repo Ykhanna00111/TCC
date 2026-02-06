@@ -82,7 +82,7 @@ function AuthenticatedRouter() {
 }
 
 const knownRoutes = [
-  '/', '/dashboard', '/user-dashboard', '/creator-dashboard',
+  '/', '/login', '/register', '/dashboard', '/user-dashboard', '/creator-dashboard',
   '/jobs', '/courses', '/events', '/articles', '/news', '/content',
   '/about', '/privacy', '/terms', '/create-job', '/create-course',
   '/create-content', '/my-content', '/create-event', '/content-status',
