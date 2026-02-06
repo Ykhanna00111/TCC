@@ -250,8 +250,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Invalid credentials" });
       }
 
-      (req as any).session.userId = user.id;
-      (req as any).session.userRole = user.role;
+      // Use a custom property if session is not available for some reason, 
+      // but session should be handled by replitAuth or express-session.
+      if (!(req as any).session) {
+        console.warn("Session not available, fall back to request property");
+        (req as any).userSession = { userId: user.id, userRole: user.role };
+      } else {
+        (req as any).session.userId = user.id;
+        (req as any).session.userRole = user.role;
+      }
       
       const { password: _, ...safeUser } = user as any;
       const redirectTo = user.role === 'admin' ? '/dashboard/admin' : user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
