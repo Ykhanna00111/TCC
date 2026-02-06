@@ -75,7 +75,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     console.log("Using in-memory session store (sessions will be lost on restart)");
   }
 
-  app.use(session(sessionConfig));
+  // app.use(session(sessionConfig));
 
   // Global handler for database index errors surfacing through sessions
   app.use((err: any, _req: any, res: any, next: any) => {
@@ -87,6 +87,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Authentication routes
   
+  // Custom user fetcher that works with our session setup
+  app.get('/api/auth/user', async (req, res) => {
+    try {
+      const userId = (req as any).session?.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      const { password: _, ...safeUser } = user as any;
+      res.json(safeUser);
+    } catch (error) {
+      console.error("Get user error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
   // Step 1: Send OTP to email for verification
   app.post('/api/auth/send-otp', async (req, res) => {
     try {

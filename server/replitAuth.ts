@@ -29,14 +29,15 @@ export function getSession() {
     checkPeriod: sessionTtl,
   });
   return session({
-    secret: process.env.SESSION_SECRET!,
+    secret: process.env.SESSION_SECRET || "fallback_secret_for_local_dev",
     store: sessionStore,
-    resave: false,
-    saveUninitialized: false,
+    resave: true,
+    saveUninitialized: true,
     cookie: {
       httpOnly: true,
-      secure: true,
+      secure: false, // Set to false for local development to ensure cookies work without HTTPS
       maxAge: sessionTtl,
+      sameSite: 'lax'
     },
   });
 }
