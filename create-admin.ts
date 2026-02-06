@@ -1,7 +1,7 @@
 
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
-import { crypto } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 // This script will create an admin user in your database
 // Run it with: npx tsx create-admin.ts
@@ -16,7 +16,7 @@ async function createAdmin() {
   try {
     console.log(`Attempting to create admin user: ${username}...`);
     const hashedPassword = await bcrypt.hash(password, 10);
-    const userId = crypto.randomUUID();
+    const userId = randomUUID();
     
     // Check if user exists
     const check = await pool.query("SELECT id FROM users WHERE username = $1", [username]);
