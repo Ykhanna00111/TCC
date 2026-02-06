@@ -127,9 +127,6 @@ function Router() {
   }
 
   if (!isAuthenticated) {
-    if (!isKnownRoute(location)) {
-      return <NotFound />;
-    }
     return <CleanLogin />;
   }
 
