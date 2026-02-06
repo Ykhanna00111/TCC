@@ -8,9 +8,17 @@ import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSc
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
 
+const MAX_PG_INT = 2147483647;
+
 function parseIdParam(idStr: string): number | null {
   const id = parseInt(idStr, 10);
-  return isNaN(id) ? null : id;
+  if (isNaN(id) || id < 1 || id > MAX_PG_INT) return null;
+  return id;
+}
+
+function sanitizeSearchInput(input: string): string | null {
+  if (input.includes('\0') || input.includes('\x00')) return null;
+  return input;
 }
 
 const otpRateLimiter = new Map<string, { count: number; resetAt: number }>();
@@ -68,7 +76,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Step 1: Send OTP to email for verification
   app.post('/api/auth/send-otp', async (req, res) => {
     try {
-      const { email, username, password, firstName, lastName, role } = req.body;
+      const { email, username, password, firstName, lastName } = req.body;
       
       if (!email || !username || !password || !firstName || !lastName) {
         return res.status(400).json({ message: "All fields are required" });
@@ -78,8 +86,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(429).json({ message: "Too many OTP requests. Please wait 10 minutes before trying again." });
       }
       
-      // Validate with schema
-      const userData = insertUserSchema.parse(req.body);
+      const safeRole = req.body.role === 'creator' ? 'creator' : 'user';
+      
+      const userData = insertUserSchema.parse({ ...req.body, role: safeRole });
       
       // Check if email already exists
       const existingEmailUser = await storage.getUserByEmail(email);
@@ -101,7 +110,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         password,
         firstName,
         lastName,
-        role: role || 'user'
+        role: safeRole
       });
       
       if (!storeResult.success) {
@@ -247,6 +256,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/auth/logout', async (req, res) => {
     try {
+      if (!(req as any).session || !(req as any).session.userId) {
+        return res.json({ success: true });
+      }
       (req as any).session.destroy((err: any) => {
         if (err) {
           console.error("Logout error:", err);
@@ -368,7 +380,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { location, type, level, search } = req.query;
       
       if (search) {
-        const jobs = await storage.searchJobs(search as string);
+        const sanitized = sanitizeSearchInput(search as string);
+        if (sanitized === null) {
+          return res.status(400).json({ message: "Invalid search query" });
+        }
+        const jobs = await storage.searchJobs(sanitized);
         res.json(jobs);
         return;
       }
@@ -859,7 +875,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/save-job/:jobId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const jobId = parseInt(req.params.jobId);
+      const jobId = parseIdParam(req.params.jobId);
+      if (jobId === null) return res.status(400).json({ message: "Invalid job ID" });
       
       const savedJob = await storage.saveJob(userId, jobId);
       res.status(201).json(savedJob);
@@ -872,7 +889,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete('/api/user/save-job/:jobId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const jobId = parseInt(req.params.jobId);
+      const jobId = parseIdParam(req.params.jobId);
+      if (jobId === null) return res.status(400).json({ message: "Invalid job ID" });
       
       await storage.unsaveJob(userId, jobId);
       res.json({ success: true });
@@ -885,7 +903,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/user/job-saved/:jobId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const jobId = parseInt(req.params.jobId);
+      const jobId = parseIdParam(req.params.jobId);
+      if (jobId === null) return res.status(400).json({ message: "Invalid job ID" });
       
       const isSaved = await storage.isJobSaved(userId, jobId);
       res.json({ isSaved });
@@ -910,7 +929,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/enroll-course/:courseId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const courseId = parseInt(req.params.courseId);
+      const courseId = parseIdParam(req.params.courseId);
+      if (courseId === null) return res.status(400).json({ message: "Invalid course ID" });
       
       const enrollment = await storage.enrollInCourse(userId, courseId);
       res.status(201).json(enrollment);
@@ -923,7 +943,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/complete-course/:courseId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const courseId = parseInt(req.params.courseId);
+      const courseId = parseIdParam(req.params.courseId);
+      if (courseId === null) return res.status(400).json({ message: "Invalid course ID" });
       const { rating } = req.body;
       
       const enrollment = await storage.completeCourse(userId, courseId, rating);
@@ -937,7 +958,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put('/api/user/course-progress/:courseId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const courseId = parseInt(req.params.courseId);
+      const courseId = parseIdParam(req.params.courseId);
+      if (courseId === null) return res.status(400).json({ message: "Invalid course ID" });
       const { progress } = req.body;
       
       const enrollment = await storage.updateCourseProgress(userId, courseId, progress);
@@ -951,7 +973,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/user/course-enrolled/:courseId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const courseId = parseInt(req.params.courseId);
+      const courseId = parseIdParam(req.params.courseId);
+      if (courseId === null) return res.status(400).json({ message: "Invalid course ID" });
       
       const isEnrolled = await storage.isEnrolledInCourse(userId, courseId);
       res.json({ isEnrolled });
@@ -976,7 +999,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/register-event/:eventId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const eventId = parseInt(req.params.eventId);
+      const eventId = parseIdParam(req.params.eventId);
+      if (eventId === null) return res.status(400).json({ message: "Invalid event ID" });
       
       const registration = await storage.registerForEvent(userId, eventId);
       res.status(201).json(registration);
@@ -989,7 +1013,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/attend-event/:eventId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const eventId = parseInt(req.params.eventId);
+      const eventId = parseIdParam(req.params.eventId);
+      if (eventId === null) return res.status(400).json({ message: "Invalid event ID" });
       const { rating } = req.body;
       
       const registration = await storage.attendEvent(userId, eventId, rating);
@@ -1003,7 +1028,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/user/event-registered/:eventId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const eventId = parseInt(req.params.eventId);
+      const eventId = parseIdParam(req.params.eventId);
+      if (eventId === null) return res.status(400).json({ message: "Invalid event ID" });
       
       const isRegistered = await storage.isRegisteredForEvent(userId, eventId);
       res.json({ isRegistered });
@@ -1030,7 +1056,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/end-session/:sessionId', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const sessionId = parseInt(req.params.sessionId);
+      const sessionId = parseIdParam(req.params.sessionId);
+      if (sessionId === null) return res.status(400).json({ message: "Invalid session ID" });
       
       await storage.endDashboardSession(userId, sessionId);
       res.json({ success: true });
@@ -1042,7 +1069,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put('/api/user/update-session/:sessionId', checkAuth, async (req: any, res) => {
     try {
-      const sessionId = parseInt(req.params.sessionId);
+      const sessionId = parseIdParam(req.params.sessionId);
+      if (sessionId === null) return res.status(400).json({ message: "Invalid session ID" });
       const { timeSpentMinutes } = req.body;
       
       await storage.updateSessionTime(sessionId, timeSpentMinutes);
@@ -1389,7 +1417,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/admin/recent-registrations', checkAdmin, async (req: any, res) => {
     try {
-      const hours = parseInt(req.query.hours as string) || 24;
+      const hoursRaw = parseInt(req.query.hours as string);
+      const hours = (isNaN(hoursRaw) || hoursRaw < 1 || hoursRaw > 720) ? 24 : hoursRaw;
       const registrations = await storage.getRecentRegistrations(hours);
       res.json(registrations);
     } catch (error) {

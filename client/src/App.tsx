@@ -81,15 +81,33 @@ function AuthenticatedRouter() {
   );
 }
 
+const knownRoutes = [
+  '/', '/dashboard', '/user-dashboard', '/creator-dashboard',
+  '/jobs', '/courses', '/events', '/articles', '/news', '/content',
+  '/about', '/privacy', '/terms', '/create-job', '/create-course',
+  '/create-content', '/my-content', '/create-event', '/content-status',
+  '/admin', '/admin/announcements', '/profile', '/creator-profile',
+];
+
+const knownDynamicPatterns = [
+  /^\/jobs\/\d+$/,
+  /^\/courses\/\d+$/,
+  /^\/events\/\d+$/,
+  /^\/content\/\d+$/,
+];
+
+function isKnownRoute(path: string): boolean {
+  if (knownRoutes.includes(path)) return true;
+  return knownDynamicPatterns.some(pattern => pattern.test(path));
+}
+
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const [location] = useLocation();
 
-  // Allow public access to privacy and terms pages
-  const publicRoutes = ['/privacy', '/terms'];
+  const publicRoutes = ['/privacy', '/terms', '/about'];
   const isPublicRoute = publicRoutes.includes(location);
 
-  // Show loading state while checking authentication
   if (isLoading && !isPublicRoute) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
@@ -98,22 +116,23 @@ function Router() {
     );
   }
 
-  // Show public pages without authentication
   if (isPublicRoute) {
     return (
       <Switch>
         <Route path="/privacy" component={Privacy} />
         <Route path="/terms" component={Terms} />
+        <Route path="/about" component={About} />
       </Switch>
     );
   }
 
-  // Show clean login page for unauthenticated users
   if (!isAuthenticated) {
+    if (!isKnownRoute(location)) {
+      return <NotFound />;
+    }
     return <CleanLogin />;
   }
 
-  // Show full app for authenticated users
   return <AuthenticatedRouter />;
 }
 

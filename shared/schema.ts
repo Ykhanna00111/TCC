@@ -666,12 +666,11 @@ export const insertUserSchema = createInsertSchema(users).omit({
     .min(8, "Password must be at least 8 characters")
     .max(128, "Password must not exceed 128 characters")
     .refine((password) => {
-      // OWASP complexity rules: must meet at least 3 of 4 criteria
       const criteria = [
-        /[a-z]/.test(password), // lowercase
-        /[A-Z]/.test(password), // uppercase  
-        /[0-9]/.test(password), // digit
-        /[^a-zA-Z0-9]/.test(password), // special character
+        /[a-z]/.test(password),
+        /[A-Z]/.test(password),
+        /[0-9]/.test(password),
+        /[^a-zA-Z0-9]/.test(password),
       ];
       const metCriteria = criteria.filter(Boolean).length;
       return metCriteria >= 3;
@@ -680,6 +679,16 @@ export const insertUserSchema = createInsertSchema(users).omit({
     .min(3, "Username must be at least 3 characters")
     .max(30, "Username must not exceed 30 characters")
     .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, underscores, and hyphens"),
+  firstName: z.string()
+    .min(1, "First name is required")
+    .max(50, "First name must not exceed 50 characters"),
+  lastName: z.string()
+    .min(1, "Last name is required")
+    .max(50, "Last name must not exceed 50 characters"),
+  email: z.string()
+    .email("Invalid email address")
+    .max(255, "Email must not exceed 255 characters"),
+  role: z.enum(["user", "creator"], { errorMap: () => ({ message: "Role must be 'user' or 'creator'" }) }).default("user"),
 });
 
 // Login schema that accepts either email or username
@@ -713,9 +722,9 @@ export const passwordChangeSchema = z.object({
 
 // Profile update schema
 export const profileUpdateSchema = z.object({
-  firstName: z.string().optional(),
-  lastName: z.string().optional(),
-  email: z.string().email("Invalid email address").optional(),
+  firstName: z.string().min(1, "First name is required").max(50, "First name must not exceed 50 characters").optional(),
+  lastName: z.string().min(1, "Last name is required").max(50, "Last name must not exceed 50 characters").optional(),
+  email: z.string().email("Invalid email address").max(255, "Email must not exceed 255 characters").optional(),
 });
 
 // Types

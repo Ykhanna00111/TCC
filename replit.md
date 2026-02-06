@@ -20,6 +20,11 @@ The platform utilizes a modern web stack:
     -   OTP codes are never logged to console.
     -   OTP endpoints are rate-limited (3 requests per email per 10 minutes) using in-memory tracking.
     -   Role-aware login redirects (admin → /dashboard/admin, creator → /dashboard/creator, user → /dashboard/user).
+    -   **Privilege escalation prevention**: Registration role is server-side enforced to only 'user' or 'creator'. Any other role (including 'admin') is normalized to 'user'. Schema validation also enforces this via z.enum.
+    -   **Integer overflow protection**: All resource ID parameters are validated against PostgreSQL integer max (2,147,483,647) and must be positive integers. Returns 400 for invalid IDs.
+    -   **Input sanitization**: Null bytes in search queries are rejected with 400. All name fields have max length limits (50 chars for names, 255 for emails).
+    -   **Graceful logout**: Logout endpoint handles missing sessions without crashing.
+    -   **Comprehensive parseInt validation**: All 12+ user tracking routes (jobId, courseId, eventId, sessionId) use `parseIdParam()` with NaN and range validation.
 -   **UI/UX Decisions**:
     -   Branding aligned with Meta Infinium, featuring "Powered by Meta Infinium" in the header and "A Meta Infinium Product" in the footer.
     -   Responsive design implemented across all pages, including a mobile-friendly header with a hamburger menu, responsive logo sizing (40px mobile, 48-52px desktop), and optimized layouts for dashboard and login pages.
@@ -36,6 +41,15 @@ The platform utilizes a modern web stack:
 - **Feb 2026**: Fixed all TypeScript errors in storage.ts, routes.ts, and otp.ts (36+ errors resolved)
 - **Feb 2026**: Implemented role-aware login redirects
 - **Feb 2026**: Comprehensive QA testing - fixed NaN validation bug on all detail/delete/admin endpoints (20 endpoints now return 400 for invalid IDs instead of 500)
+- **Feb 2026**: Security hardening round 2:
+  - Fixed privilege escalation vulnerability (role enforcement in registration)
+  - Fixed integer overflow on all resource endpoints (PostgreSQL int max validation)
+  - Fixed null byte injection in search queries
+  - Fixed logout crash for unauthenticated requests
+  - Added input length limits on registration and profile update fields
+  - Validated all 12+ parseInt calls in user tracking routes
+  - Improved 404 page for unauthenticated users (shows proper NotFound instead of login form)
+  - Made About page publicly accessible without authentication
 
 ## External Dependencies
 -   **Supabase PostgreSQL**: Primary database for all application data (migrated from Neon).
