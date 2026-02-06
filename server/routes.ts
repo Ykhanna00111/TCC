@@ -8,6 +8,11 @@ import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSc
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
 
+function parseIdParam(idStr: string): number | null {
+  const id = parseInt(idStr, 10);
+  return isNaN(id) ? null : id;
+}
+
 const otpRateLimiter = new Map<string, { count: number; resetAt: number }>();
 
 function checkOTPRateLimit(key: string, maxAttempts: number = 3, windowMs: number = 600000): boolean {
@@ -390,7 +395,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/jobs/:id', async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const job = await storage.getJobById(id);
       if (!job) {
         return res.status(404).json({ message: "Job not found" });
@@ -418,7 +426,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/jobs/:id', checkCreator, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const job = await storage.getJobById(id);
       
       if (!job) {
@@ -464,7 +475,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/courses/:id', async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const course = await storage.getCourseById(id);
       if (!course) {
         return res.status(404).json({ message: "Course not found" });
@@ -492,7 +506,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/courses/:id', checkCreator, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const course = await storage.getCourseById(id);
       
       if (!course) {
@@ -537,7 +554,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/content/:id', async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const content = await storage.getContentById(id);
       if (!content) {
         return res.status(404).json({ message: "Content not found" });
@@ -569,7 +589,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/content/:id', checkCreator, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const content = await storage.getContentById(id);
       
       if (!content) {
@@ -591,8 +614,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/content/:id/like', checkAuth, async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
-      if (isNaN(id)) {
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
         return res.status(400).json({ message: "Invalid ID" });
       }
       await storage.incrementContentLikes(id);
@@ -627,7 +650,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/events/:id', async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const event = await storage.getEventById(id);
       if (!event) {
         return res.status(404).json({ message: "Event not found" });
@@ -655,7 +681,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/events/:id', checkCreator, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const event = await storage.getEventById(id);
       
       if (!event) {
@@ -692,7 +721,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/news/:id', async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const news = await storage.getNewsById(id);
       if (!news) {
         return res.status(404).json({ message: "News not found" });
@@ -1121,7 +1153,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/announcements/:id/dismiss', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const announcementId = parseInt(req.params.id);
+      const announcementId = parseIdParam(req.params.id);
+      if (announcementId === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       
       await storage.dismissAnnouncement(userId, announcementId);
       res.json({ success: true });
@@ -1134,7 +1169,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/user/announcements/:id/view', checkAuth, async (req: any, res) => {
     try {
       const userId = req.session.userId;
-      const announcementId = parseInt(req.params.id);
+      const announcementId = parseIdParam(req.params.id);
+      if (announcementId === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       
       await storage.markAnnouncementAsViewed(userId, announcementId);
       res.json({ success: true });
@@ -1163,7 +1201,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const announcement = await storage.getAnnouncementById(id);
       if (!announcement) {
         return res.status(404).json({ message: "Announcement not found" });
@@ -1198,7 +1239,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const updateData = req.body;
       
       const announcement = await storage.updateAnnouncement(id, updateData);
@@ -1211,7 +1255,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete('/api/admin/announcements/:id', checkAdmin, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       await storage.deleteAnnouncement(id);
       res.json({ message: "Announcement deleted successfully" });
     } catch (error) {
@@ -1222,7 +1269,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch('/api/admin/announcements/:id/archive', checkAdmin, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const announcement = await storage.archiveAnnouncement(id);
       res.json(announcement);
     } catch (error) {
@@ -1233,7 +1283,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/admin/announcements/:id/analytics', checkAdmin, async (req: any, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const analytics = await storage.getAnnouncementAnalytics(id);
       if (!analytics) {
         return res.status(404).json({ message: "Announcement not found" });
@@ -1260,7 +1313,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // User interaction routes
   app.post('/api/announcements/:id/view', checkAuth, async (req: any, res) => {
     try {
-      const announcementId = parseInt(req.params.id);
+      const announcementId = parseIdParam(req.params.id);
+      if (announcementId === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const userId = req.session.userId;
       
       const interaction = await storage.markAnnouncementAsViewed(userId, announcementId);
@@ -1275,7 +1331,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/announcements/:id/click', checkAuth, async (req: any, res) => {
     try {
-      const announcementId = parseInt(req.params.id);
+      const announcementId = parseIdParam(req.params.id);
+      if (announcementId === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const userId = req.session.userId;
       
       const interaction = await storage.markAnnouncementAsClicked(userId, announcementId);
@@ -1290,7 +1349,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/announcements/:id/dismiss', checkAuth, async (req: any, res) => {
     try {
-      const announcementId = parseInt(req.params.id);
+      const announcementId = parseIdParam(req.params.id);
+      if (announcementId === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       const userId = req.session.userId;
       
       const interaction = await storage.dismissAnnouncement(userId, announcementId);
