@@ -35,6 +35,7 @@ The platform utilizes a modern web stack:
 - **Feb 2026**: Created detail pages for jobs, courses, events (replacing alert() dialogs)
 - **Feb 2026**: Fixed all TypeScript errors in storage.ts, routes.ts, and otp.ts (36+ errors resolved)
 - **Feb 2026**: Implemented role-aware login redirects
+- **Feb 2026**: Comprehensive QA testing - fixed NaN validation bug on all detail/delete/admin endpoints (20 endpoints now return 400 for invalid IDs instead of 500)
 
 ## External Dependencies
 -   **Supabase PostgreSQL**: Primary database for all application data (migrated from Neon).
