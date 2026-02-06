@@ -153,10 +153,12 @@ export default function ArticlesPage() {
 
                 <Button 
                   className="w-full bg-purple-600 hover:bg-purple-700"
-                  onClick={() => alert(`Article: ${article.title}\n\nType: ${article.type}\nCategory: ${article.category}\nPublished: ${new Date(article.createdAt).toLocaleDateString()}\nViews: ${article.views}\nLikes: ${article.likes}\n\nDescription: ${article.description}\n\nContent: ${article.content}`)}
+                  asChild
                 >
-                  <FileText className="w-4 h-4 mr-2" />
-                  Read Article
+                  <Link href={`/content/${article.id}`}>
+                    <FileText className="w-4 h-4 mr-2" />
+                    Read Article
+                  </Link>
                 </Button>
               </CardContent>
             </Card>

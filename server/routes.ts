@@ -563,6 +563,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/content/:id/like', checkAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
       await storage.incrementContentLikes(id);
       res.json({ message: "Content liked successfully" });
     } catch (error) {
