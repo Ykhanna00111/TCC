@@ -1,18 +1,13 @@
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from "ws";
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from "@shared/schema";
 
-neonConfig.webSocketConstructor = ws;
-
-// Only initialize database if DATABASE_URL is present
-// This allows the app to work with in-memory storage when DATABASE_URL is not set
 let pool: Pool | null = null;
 let db: any = null;
 
 if (process.env.DATABASE_URL) {
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  db = drizzle({ client: pool, schema });
+  db = drizzle(pool, { schema });
 } else {
   console.log("DATABASE_URL not set, using in-memory storage");
 }
