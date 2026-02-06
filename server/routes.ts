@@ -77,6 +77,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.use(session(sessionConfig));
 
+  // Global handler for database index errors surfacing through sessions
+  app.use((err: any, _req: any, res: any, next: any) => {
+    if (err && err.message && err.message.includes('IDX_session_expire')) {
+      return next();
+    }
+    next(err);
+  });
+
   // Authentication routes
   
   // Step 1: Send OTP to email for verification

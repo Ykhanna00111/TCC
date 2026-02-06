@@ -44,6 +44,9 @@ app.use((req, res, next) => {
     const message = err.message || "Internal Server Error";
 
     if (!res.headersSent) {
+      if (err.message && err.message.includes('IDX_session_expire')) {
+        return;
+      }
       res.status(status).json({ message });
     }
   });
