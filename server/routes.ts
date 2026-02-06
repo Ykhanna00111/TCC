@@ -62,7 +62,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     sessionConfig.store = new PgSession({
       pool: pool,
       tableName: 'session',
-      createTableIfMissing: true
+      createTableIfMissing: true,
+      errorLog: (...args: any[]) => {
+        const msg = args.join(' ');
+        if (!msg.includes('already exists')) {
+          console.error('PGSession error:', ...args);
+        }
+      }
     });
     console.log("Using PostgreSQL session store for persistent sessions");
   } else {
