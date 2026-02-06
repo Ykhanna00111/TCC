@@ -102,7 +102,6 @@ export async function sendOTPEmail(toEmail: string, otp: string): Promise<boolea
       `
     });
     
-    console.log('OTP email sent successfully:', result);
     return true;
   } catch (error) {
     console.error('Failed to send OTP email:', error);

@@ -20,6 +20,9 @@ import Articles from "@/pages/articles";
 import News from "@/pages/news";
 import Content from "@/pages/content";
 import ContentDetail from "@/pages/content-detail";
+import JobDetail from "@/pages/job-detail";
+import CourseDetail from "@/pages/course-detail";
+import EventDetail from "@/pages/event-detail";
 import About from "@/pages/about";
 import Privacy from "@/pages/privacy";
 import Terms from "@/pages/terms";
@@ -51,8 +54,11 @@ function AuthenticatedRouter() {
       <Route path="/user-dashboard" component={UserDashboard} />
       <Route path="/creator-dashboard" component={CreatorDashboard} />
       <Route path="/jobs" component={Jobs} />
+      <Route path="/jobs/:id" component={JobDetail} />
       <Route path="/courses" component={Courses} />
+      <Route path="/courses/:id" component={CourseDetail} />
       <Route path="/events" component={Events} />
+      <Route path="/events/:id" component={EventDetail} />
       <Route path="/articles" component={Articles} />
       <Route path="/news" component={News} />
       <Route path="/content" component={Content} />

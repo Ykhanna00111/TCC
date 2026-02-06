@@ -8,6 +8,7 @@ import { GraduationCap, Clock, Star, Users } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
+import { Link } from "wouter";
 import { useState } from "react";
 
 export default function CoursesPage() {
@@ -189,16 +190,11 @@ export default function CoursesPage() {
                   )}
                 </div>
 
-                <div className="flex items-center text-gray-400 text-sm">
-                  <span>Students: {course.enrollmentCount}</span>
-                </div>
-
-                <Button 
-                  className="w-full bg-green-600 hover:bg-green-700"
-                  onClick={() => alert(`Course Details for: ${course.title}\n\nCategory: ${course.category}\nLevel: ${course.level}\nDuration: ${course.duration} hours\nPrice: ${course.isFree ? 'Free' : '$' + course.price}\nRating: ${course.rating}/5\nStudents: ${course.enrollmentCount}\n\nDescription: ${course.description}`)}
-                >
-                  <GraduationCap className="w-4 h-4 mr-2" />
-                  {course.isFree ? 'Start Free Course' : 'Enroll Now'}
+                <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
+                  <Link href={`/courses/${course.id}`}>
+                    <GraduationCap className="w-4 h-4 mr-2" />
+                    {course.isFree ? 'Start Free Course' : 'Enroll Now'}
+                  </Link>
                 </Button>
               </CardContent>
             </Card>

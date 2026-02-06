@@ -203,6 +203,7 @@ class MemStorage implements IStorage {
   private nextSessionId = 1;
   private nextModerationId = 1;
   private nextAnnouncementId = 1;
+  private nextProfileStatsId = 1;
 
   constructor() {
     this.initializeAdminAccount();
@@ -241,7 +242,7 @@ class MemStorage implements IStorage {
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
-    const existingUser = this.users.get(userData.id);
+    const existingUser = this.users.get(userData.id!);
     const user: User = {
       ...existingUser,
       ...userData,
@@ -506,6 +507,8 @@ class MemStorage implements IStorage {
   async createEvent(event: InsertEvent): Promise<Event> {
     const newEvent: Event = {
       ...event,
+      startDate: new Date(event.startDate),
+      endDate: new Date(event.endDate),
       id: this.nextEventId++,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -517,7 +520,10 @@ class MemStorage implements IStorage {
   async updateEvent(id: number, eventData: Partial<InsertEvent>): Promise<Event> {
     const existing = this.events.get(id);
     if (!existing) throw new Error('Event not found');
-    const updated = { ...existing, ...eventData, updatedAt: new Date() };
+    const dateOverrides: Partial<Event> = {};
+    if (eventData.startDate) dateOverrides.startDate = new Date(eventData.startDate);
+    if (eventData.endDate) dateOverrides.endDate = new Date(eventData.endDate);
+    const updated: Event = { ...existing, ...eventData, ...dateOverrides, updatedAt: new Date() } as Event;
     this.events.set(id, updated);
     return updated;
   }
@@ -582,7 +588,7 @@ class MemStorage implements IStorage {
   async createProfileStats(stats: InsertProfileStats): Promise<ProfileStats> {
     const newStats: ProfileStats = {
       ...stats,
-      id: stats.userId!,
+      id: this.nextProfileStatsId++,
       createdAt: new Date(),
       updatedAt: new Date(),
     } as ProfileStats;
@@ -642,12 +648,12 @@ class MemStorage implements IStorage {
   async getSavedJobs(userId: string): Promise<SavedJob[]> {
     const savedJobIds = this.savedJobsMap.get(userId) || new Set();
     const savedJobs: SavedJob[] = [];
-    for (const jobId of savedJobIds) {
+    for (const jobId of Array.from(savedJobIds)) {
       savedJobs.push({
         id: Date.now() + jobId,
         userId,
         jobId,
-        savedAt: new Date(),
+        createdAt: new Date(),
       });
     }
     return savedJobs;
@@ -661,7 +667,7 @@ class MemStorage implements IStorage {
       id: Date.now(),
       userId,
       jobId,
-      savedAt: new Date(),
+      createdAt: new Date(),
     };
   }
 
@@ -689,7 +695,6 @@ class MemStorage implements IStorage {
       courseId,
       enrolledAt: new Date(),
       progress: 0,
-      isCompleted: false,
       completedAt: null,
       rating: null,
     };
@@ -705,7 +710,6 @@ class MemStorage implements IStorage {
     const enrollment = userEnrollments?.get(courseId);
     if (!enrollment) throw new Error('Enrollment not found');
     
-    enrollment.isCompleted = true;
     enrollment.completedAt = new Date();
     enrollment.progress = 100;
     if (rating) enrollment.rating = rating;
@@ -740,7 +744,6 @@ class MemStorage implements IStorage {
       userId,
       eventId,
       registeredAt: new Date(),
-      attended: false,
       attendedAt: null,
       rating: null,
     };
@@ -756,7 +759,6 @@ class MemStorage implements IStorage {
     const registration = userRegistrations?.get(eventId);
     if (!registration) throw new Error('Registration not found');
     
-    registration.attended = true;
     registration.attendedAt = new Date();
     if (rating) registration.rating = rating;
     
@@ -774,9 +776,10 @@ class MemStorage implements IStorage {
       id: this.nextSessionId++,
       userId,
       page,
-      startTime: new Date(),
-      endTime: null,
+      sessionStart: new Date(),
+      sessionEnd: null,
       timeSpentMinutes: 0,
+      createdAt: new Date(),
     };
     this.dashboardSessionsMap.set(session.id, session);
     return session;
@@ -785,8 +788,8 @@ class MemStorage implements IStorage {
   async endDashboardSession(userId: string, sessionId: number): Promise<void> {
     const session = this.dashboardSessionsMap.get(sessionId);
     if (session && session.userId === userId) {
-      session.endTime = new Date();
-      const duration = (session.endTime.getTime() - session.startTime.getTime()) / 60000;
+      session.sessionEnd = new Date();
+      const duration = (session.sessionEnd.getTime() - session.sessionStart!.getTime()) / 60000;
       session.timeSpentMinutes = Math.round(duration);
       this.dashboardSessionsMap.set(sessionId, session);
     }
@@ -853,16 +856,18 @@ class MemStorage implements IStorage {
         break;
     }
     
-    const action: ModerationAction = {
+    const moderationAction: ModerationAction = {
       id: this.nextModerationId++,
       contentType,
       contentId,
+      contentTitle: content?.title || 'Unknown',
+      previousStatus: 'pending',
+      newStatus: 'approved',
       moderatorId,
-      action: 'approve',
-      reason: null,
+      rejectionReason: null,
       createdAt: new Date(),
     };
-    this.moderationActionsArr.push(action);
+    this.moderationActionsArr.push(moderationAction);
     
     return content;
   }
@@ -901,16 +906,18 @@ class MemStorage implements IStorage {
         break;
     }
     
-    const action: ModerationAction = {
+    const moderationAction: ModerationAction = {
       id: this.nextModerationId++,
       contentType,
       contentId,
+      contentTitle: content?.title || 'Unknown',
+      previousStatus: 'pending',
+      newStatus: 'rejected',
       moderatorId,
-      action: 'reject',
-      reason: rejectionReason,
+      rejectionReason,
       createdAt: new Date(),
     };
-    this.moderationActionsArr.push(action);
+    this.moderationActionsArr.push(moderationAction);
     
     return content;
   }
@@ -929,8 +936,8 @@ class MemStorage implements IStorage {
   }
 
   async getModerationStats(): Promise<any> {
-    const approved = this.moderationActionsArr.filter(a => a.action === 'approve').length;
-    const rejected = this.moderationActionsArr.filter(a => a.action === 'reject').length;
+    const approved = this.moderationActionsArr.filter(a => a.newStatus === 'approved').length;
+    const rejected = this.moderationActionsArr.filter(a => a.newStatus === 'rejected').length;
     const pending = await this.getPendingContent();
     
     return {
@@ -944,7 +951,7 @@ class MemStorage implements IStorage {
     const content: any[] = [];
     
     if (!type || type === 'job') {
-      let jobs = Array.from(this.jobs.values()).filter(j => j.creatorId === creatorId);
+      let jobs = Array.from(this.jobs.values()).filter(j => j.posterId === creatorId);
       if (status) jobs = jobs.filter(j => j.status === status);
       content.push(...jobs);
     }
@@ -959,7 +966,7 @@ class MemStorage implements IStorage {
       content.push(...items);
     }
     if (!type || type === 'event') {
-      let events = Array.from(this.events.values()).filter(e => e.creatorId === creatorId);
+      let events = Array.from(this.events.values()).filter(e => e.organizerId === creatorId);
       if (status) events = events.filter(e => e.status === status);
       content.push(...events);
     }
@@ -1042,7 +1049,7 @@ class MemStorage implements IStorage {
         !dismissedIds.has(a.id)
       )
       .sort((a, b) => {
-        if (a.priority !== b.priority) return (b.priority || 0) - (a.priority || 0);
+        if (a.priority !== b.priority) return (a.priority === 'critical' ? -1 : b.priority === 'critical' ? 1 : 0);
         return b.createdAt!.getTime() - a.createdAt!.getTime();
       });
   }
@@ -1171,7 +1178,7 @@ class MemStorage implements IStorage {
     let totalViews = 0, totalClicks = 0, totalDismissals = 0;
     const uniqueUsers = new Set<string>();
     
-    for (const [userId, interactions] of this.announcementInteractionsMap) {
+    for (const [userId, interactions] of Array.from(this.announcementInteractionsMap)) {
       const interaction = interactions.get(announcementId);
       if (interaction) {
         uniqueUsers.add(userId);
@@ -2018,7 +2025,7 @@ export class DatabaseStorage implements IStorage {
         .from(jobs)
         .where(eq(jobs.status, 'pending'))
         .orderBy(desc(jobs.createdAt));
-      allPending.push(...pendingJobs.map(item => ({ ...item, contentType: 'job' })));
+      allPending.push(...pendingJobs.map((item: Job) => ({ ...item, contentType: 'job' })));
     }
     
     if (!type || type === 'course') {
@@ -2027,7 +2034,7 @@ export class DatabaseStorage implements IStorage {
         .from(courses)
         .where(eq(courses.status, 'pending'))
         .orderBy(desc(courses.createdAt));
-      allPending.push(...pendingCourses.map(item => ({ ...item, contentType: 'course' })));
+      allPending.push(...pendingCourses.map((item: Course) => ({ ...item, contentType: 'course' })));
     }
     
     if (!type || type === 'content') {
@@ -2036,7 +2043,7 @@ export class DatabaseStorage implements IStorage {
         .from(content)
         .where(eq(content.status, 'pending'))
         .orderBy(desc(content.createdAt));
-      allPending.push(...pendingContent.map(item => ({ ...item, contentType: 'content' })));
+      allPending.push(...pendingContent.map((item: Content) => ({ ...item, contentType: 'content' })));
     }
     
     if (!type || type === 'event') {
@@ -2045,7 +2052,7 @@ export class DatabaseStorage implements IStorage {
         .from(events)
         .where(eq(events.status, 'pending'))
         .orderBy(desc(events.createdAt));
-      allPending.push(...pendingEvents.map(item => ({ ...item, contentType: 'event' })));
+      allPending.push(...pendingEvents.map((item: Event) => ({ ...item, contentType: 'event' })));
     }
     
     return allPending.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -2269,7 +2276,7 @@ export class DatabaseStorage implements IStorage {
         .from(jobs)
         .where(and(...conditions))
         .orderBy(desc(jobs.createdAt));
-      allContent.push(...creatorJobs.map(item => ({ ...item, contentType: 'job' })));
+      allContent.push(...creatorJobs.map((item: Job) => ({ ...item, contentType: 'job' })));
     }
     
     if (!type || type === 'course') {
@@ -2281,7 +2288,7 @@ export class DatabaseStorage implements IStorage {
         .from(courses)
         .where(and(...conditions))
         .orderBy(desc(courses.createdAt));
-      allContent.push(...creatorCourses.map(item => ({ ...item, contentType: 'course' })));
+      allContent.push(...creatorCourses.map((item: Course) => ({ ...item, contentType: 'course' })));
     }
     
     if (!type || type === 'content') {
@@ -2293,7 +2300,7 @@ export class DatabaseStorage implements IStorage {
         .from(content)
         .where(and(...conditions))
         .orderBy(desc(content.createdAt));
-      allContent.push(...creatorContent.map(item => ({ ...item, contentType: 'content' })));
+      allContent.push(...creatorContent.map((item: Content) => ({ ...item, contentType: 'content' })));
     }
     
     if (!type || type === 'event') {
@@ -2305,7 +2312,7 @@ export class DatabaseStorage implements IStorage {
         .from(events)
         .where(and(...conditions))
         .orderBy(desc(events.createdAt));
-      allContent.push(...creatorEvents.map(item => ({ ...item, contentType: 'event' })));
+      allContent.push(...creatorEvents.map((item: Event) => ({ ...item, contentType: 'event' })));
     }
     
     return allContent.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -2394,7 +2401,7 @@ export class DatabaseStorage implements IStorage {
       audienceConditions.push(sql`${announcements.targetRoles} @> ARRAY[${user.role}]::text[]`);
     }
 
-    conditions.push(or(...audienceConditions));
+    conditions.push(or(...audienceConditions)!);
 
     return await db
       .select()
@@ -2581,8 +2588,8 @@ export class DatabaseStorage implements IStorage {
       gte(users.createdAt, today)
     );
     
-    const userRegistrations = todayRegistrations.filter(u => u.role === 'user').length;
-    const creatorRegistrations = todayRegistrations.filter(u => u.role === 'creator').length;
+    const userRegistrations = todayRegistrations.filter((u: User) => u.role === 'user').length;
+    const creatorRegistrations = todayRegistrations.filter((u: User) => u.role === 'creator').length;
     
     // Get total counts
     const totalUsers = await db.select({ count: sql<number>`count(*)` }).from(users).where(eq(users.role, 'user'));

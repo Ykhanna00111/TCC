@@ -1,0 +1,153 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Calendar, MapPin, Clock, Users, Trophy, ExternalLink } from "lucide-react";
+import Header from "@/components/Header";
+import Footer from "@/components/footer";
+import { Link, useParams } from "wouter";
+
+export default function EventDetail() {
+  const { id } = useParams<{ id: string }>();
+
+  const { data: event, isLoading } = useQuery({
+    queryKey: ['/api/events', id],
+    enabled: !!id,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+          <div className="text-center py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
+            <p className="text-gray-400 mt-2">Loading event details...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!event) {
+    return (
+      <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+          <div className="text-center py-8">
+            <h1 className="text-2xl font-bold text-white mb-4">Event Not Found</h1>
+            <p className="text-gray-400 mb-6">The event you're looking for doesn't exist.</p>
+            <Button asChild>
+              <Link href="/events">Back to Events</Link>
+            </Button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const e = event as any;
+  const isUpcoming = new Date(e.startDate) > new Date();
+  const isOngoing = new Date(e.startDate) <= new Date() && new Date(e.endDate) >= new Date();
+  const durationDays = Math.ceil((new Date(e.endDate).getTime() - new Date(e.startDate).getTime()) / (1000 * 60 * 60 * 24));
+
+  return (
+    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+      <Header />
+
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+        <Button variant="ghost" className="text-gray-400 hover:text-white mb-6" asChild>
+          <Link href="/events">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Events
+          </Link>
+        </Button>
+
+        <Card className="bg-gray-800 border-gray-700">
+          <CardHeader>
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <CardTitle className="text-white text-2xl mb-2">{e.title}</CardTitle>
+                <p className="text-gray-400">{e.type} - {e.location}</p>
+              </div>
+              <Trophy className="w-8 h-8 text-yellow-400" />
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex items-center text-gray-300">
+                <Calendar className="w-5 h-5 mr-3 text-green-400" />
+                <span>{new Date(e.startDate).toLocaleDateString()} - {new Date(e.endDate).toLocaleDateString()}</span>
+              </div>
+              <div className="flex items-center text-gray-300">
+                <Clock className="w-5 h-5 mr-3 text-green-400" />
+                <span>{durationDays} day{durationDays !== 1 ? 's' : ''}</span>
+              </div>
+              <div className="flex items-center text-gray-300">
+                <MapPin className="w-5 h-5 mr-3 text-green-400" />
+                <span>{e.location}</span>
+              </div>
+              <div className="flex items-center text-gray-300">
+                <Users className="w-5 h-5 mr-3 text-green-400" />
+                <span>{e.participantCount} participants</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline" className="text-purple-400 border-purple-400">{e.type}</Badge>
+              {e.prizePool && (
+                <Badge variant="outline" className="text-yellow-400 border-yellow-400">{e.prizePool} prize</Badge>
+              )}
+              {isUpcoming ? (
+                <Badge className="bg-blue-500 text-white">Upcoming</Badge>
+              ) : isOngoing ? (
+                <Badge className="bg-red-500 text-white">Ongoing</Badge>
+              ) : (
+                <Badge variant="outline" className="text-gray-400 border-gray-400">Completed</Badge>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-white font-semibold text-lg mb-3">Description</h3>
+              <p className="text-gray-300 whitespace-pre-wrap leading-relaxed">{e.description}</p>
+            </div>
+
+            {e.createdAt && (
+              <div className="text-sm text-gray-500 pt-4 border-t border-gray-700">
+                Published on {new Date(e.createdAt).toLocaleDateString()}
+              </div>
+            )}
+
+            <div className="pt-4 flex gap-3">
+              {isUpcoming ? (
+                <>
+                  <Button className="bg-green-600 hover:bg-green-700">
+                    <Calendar className="w-4 h-4 mr-2" />
+                    Register Now
+                  </Button>
+                  {e.registrationUrl && (
+                    <Button variant="outline" className="border-gray-600 text-gray-300" asChild>
+                      <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        Registration Link
+                      </a>
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button variant="outline" className="border-gray-600 text-gray-300">
+                  <Trophy className="w-4 h-4 mr-2" />
+                  {isOngoing ? 'Event In Progress' : 'View Results'}
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

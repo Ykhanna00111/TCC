@@ -8,6 +8,7 @@ import { Briefcase, MapPin, Building, DollarSign } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
+import { Link } from "wouter";
 import { useState } from "react";
 
 export default function JobsPage() {
@@ -167,12 +168,11 @@ export default function JobsPage() {
                   {job.description}
                 </p>
 
-                <Button 
-                  className="w-full bg-green-600 hover:bg-green-700"
-                  onClick={() => alert(`Job Details for: ${job.title}\n\nCompany: ${job.company}\nLocation: ${job.location}\nSalary: ${job.salary}\nType: ${job.type}\nLevel: ${job.level}\n\nDescription: ${job.description}\n\nRequirements: ${job.requirements}`)}
-                >
-                  <Briefcase className="w-4 h-4 mr-2" />
-                  View Details
+                <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
+                  <Link href={`/jobs/${job.id}`}>
+                    <Briefcase className="w-4 h-4 mr-2" />
+                    View Details
+                  </Link>
                 </Button>
               </CardContent>
             </Card>

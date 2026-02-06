@@ -8,12 +8,33 @@ import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSc
 import { otpStorage } from "./otp";
 import { sendOTPEmail } from "./email";
 
+const otpRateLimiter = new Map<string, { count: number; resetAt: number }>();
+
+function checkOTPRateLimit(key: string, maxAttempts: number = 3, windowMs: number = 600000): boolean {
+  const now = Date.now();
+  const record = otpRateLimiter.get(key);
+  if (!record || now > record.resetAt) {
+    otpRateLimiter.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (record.count >= maxAttempts) return false;
+  record.count++;
+  return true;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  const entries = Array.from(otpRateLimiter.entries());
+  for (const [key, record] of entries) {
+    if (now > record.resetAt) otpRateLimiter.delete(key);
+  }
+}, 60000);
+
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Configure session store - use PostgreSQL if available, otherwise memory
   const PgSession = connectPgSimple(session);
   
   const sessionConfig: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET || 'cybersec-dev-secret-key',
+    secret: process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -44,9 +65,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { email, username, password, firstName, lastName, role } = req.body;
       
-      // Basic validation
       if (!email || !username || !password || !firstName || !lastName) {
         return res.status(400).json({ message: "All fields are required" });
+      }
+
+      if (!checkOTPRateLimit(email.toLowerCase())) {
+        return res.status(429).json({ message: "Too many OTP requests. Please wait 10 minutes before trying again." });
       }
       
       // Validate with schema
@@ -85,8 +109,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!emailSent) {
         return res.status(500).json({ message: "Failed to send verification email. Please try again." });
       }
-      
-      console.log(`OTP sent to ${email}: ${otp}`); // For debugging, remove in production
       
       res.json({ 
         success: true, 
@@ -153,8 +175,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!email) {
         return res.status(400).json({ message: "Email is required" });
       }
+
+      if (!checkOTPRateLimit(email.toLowerCase())) {
+        return res.status(429).json({ message: "Too many OTP requests. Please wait 10 minutes before trying again." });
+      }
       
-      // Only resend OTP - use the existing stored user data, don't allow modification
       const newOtp = otpStorage.resendOTP(email);
       
       if (!newOtp) {
@@ -169,8 +194,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!emailSent) {
         return res.status(500).json({ message: "Failed to send verification email. Please try again." });
       }
-      
-      console.log(`OTP resent to ${email}: ${newOtp}`); // For debugging
       
       res.json({ 
         success: true, 
@@ -202,8 +225,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       (req as any).session.userId = user.id;
       (req as any).session.userRole = user.role;
       
-      const redirectTo = user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
-      res.json({ success: true, user, redirectTo });
+      const { password: _, ...safeUser } = user as any;
+      const redirectTo = user.role === 'admin' ? '/dashboard/admin' : user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
+      res.json({ success: true, user: safeUser, redirectTo });
     } catch (error: any) {
       console.error("Login error:", error);
       if (error.name === 'ZodError') {
@@ -272,6 +296,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.session.userId;
       const user = await storage.getUser(userId);
+      if (user) {
+        const { password: _, ...safeUser } = user as any;
+        return res.json(safeUser);
+      }
       res.json(user);
     } catch (error) {
       console.error("Error fetching user:", error);
@@ -315,7 +343,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const profileData = profileUpdateSchema.parse(req.body);
       
       const updatedUser = await storage.updateUserProfile(userId, profileData);
-      res.json({ success: true, user: updatedUser });
+      const { password: _, ...safeUser } = updatedUser as any;
+      res.json({ success: true, user: safeUser });
     } catch (error: any) {
       console.error("Profile update error:", error);
       if (error.name === 'ZodError') {

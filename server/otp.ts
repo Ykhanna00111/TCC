@@ -44,7 +44,6 @@ class OTPStorage {
       userData
     });
     
-    console.log(`OTP stored for ${email}, expires at ${expiresAt.toISOString()}`);
     return { success: true };
   }
   
@@ -90,14 +89,13 @@ class OTPStorage {
       expiresAt
     });
     
-    console.log(`OTP regenerated for ${email}, expires at ${expiresAt.toISOString()}`);
-    
     return newOtp;
   }
   
   cleanupExpired(): void {
     const now = new Date();
-    for (const [email, record] of this.otpRecords.entries()) {
+    const entries = Array.from(this.otpRecords.entries());
+    for (const [email, record] of entries) {
       if (now > record.expiresAt) {
         this.otpRecords.delete(email);
       }

@@ -8,6 +8,7 @@ import { Calendar, MapPin, Clock, Users, Trophy } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import BackButton from "@/components/back-button";
+import { Link } from "wouter";
 import { useState } from "react";
 
 export default function EventsPage() {
@@ -166,24 +167,21 @@ export default function EventsPage() {
                 </div>
 
                 <div className="pt-2">
-                  {new Date(event.startDate) > new Date() ? (
-                    <Button 
-                      className="w-full bg-green-600 hover:bg-green-700"
-                      onClick={() => alert(`Event Details for: ${event.title}\n\nType: ${event.type}\nLocation: ${event.location}\nStart: ${new Date(event.startDate).toLocaleDateString()}\nEnd: ${new Date(event.endDate).toLocaleDateString()}\nParticipants: ${event.participantCount}\nPrize Pool: ${event.prizePool || 'N/A'}\n\nDescription: ${event.description}\n\nRegistration: ${event.registrationUrl}`)}
-                    >
-                      <Calendar className="w-4 h-4 mr-2" />
-                      Register Now
-                    </Button>
-                  ) : (
-                    <Button 
-                      variant="outline" 
-                      className="w-full border-gray-600 text-gray-400"
-                      onClick={() => alert(`Event Details for: ${event.title}\n\nType: ${event.type}\nLocation: ${event.location}\nStart: ${new Date(event.startDate).toLocaleDateString()}\nEnd: ${new Date(event.endDate).toLocaleDateString()}\nParticipants: ${event.participantCount}\nPrize Pool: ${event.prizePool || 'N/A'}\n\nDescription: ${event.description}\n\nThis event has ended. Results may be available at: ${event.registrationUrl}`)}
-                    >
-                      <Trophy className="w-4 h-4 mr-2" />
-                      View Results
-                    </Button>
-                  )}
+                  <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
+                    <Link href={`/events/${event.id}`}>
+                      {new Date(event.startDate) > new Date() ? (
+                        <>
+                          <Calendar className="w-4 h-4 mr-2" />
+                          View Details
+                        </>
+                      ) : (
+                        <>
+                          <Trophy className="w-4 h-4 mr-2" />
+                          View Details
+                        </>
+                      )}
+                    </Link>
+                  </Button>
                 </div>
               </CardContent>
             </Card>
