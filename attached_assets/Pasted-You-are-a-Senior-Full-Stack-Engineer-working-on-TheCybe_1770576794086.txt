@@ -1,0 +1,50 @@
+You are a Senior Full-Stack Engineer working on TheCyberConnect, a cybersecurity unified platform (not a community platform).
+
+Your task is to integrate and fix the following missing or incomplete features across the platform. Implement changes consistently across user, creator, and admin roles.
+
+1. View Details – User Dashboard
+- When a user clicks “View Details” for any content (Job, Course, Article, News, etc.), the full content description must be displayed.
+- Currently, the View Details page loads but does not show the actual content data.
+- Ensure the correct content is fetched and rendered based on content type and ID.
+
+2. News Management – Admin Panel
+- There is a News section visible to users and creators, but admins currently cannot create or publish news.
+- Add an Admin-only feature to create, edit, publish, and delete news items.
+- Published news must be visible to users and creators in the News section.
+- Ensure proper role-based access control.
+
+3. Admin Content Moderation – Deletion Rights
+- Once a post is approved, it can currently only be deleted by the content owner.
+- Add the ability for Admins to delete any content (Jobs, Courses, Articles, News).
+- Clearly distinguish admin-initiated deletion from user deletion in backend logic.
+- Do not change existing approval workflows.
+
+4. External Links for Content
+- Add an optional external link field for all publishable content types (Jobs, Courses, Articles, News).
+- When a user clicks “View” or “Apply”, redirect them to the external link if provided.
+- Ensure links open safely (new tab, proper validation).
+
+5. Job Apply Button Behavior
+- When a user clicks the “Apply” button on a Job post, redirect them to the job’s external application link.
+- This behavior should be consistent with how other content types redirect users via “View Details”.
+
+6. Platform Positioning Update
+- Update all relevant UI text, labels, and descriptions to reflect that TheCyberConnect is a cybersecurity unified platform, not a community platform.
+- Remove or reword references that imply social/community-first behavior.
+- Emphasize professional cybersecurity content, opportunities, and resources.
+
+7. Accurate Content Analytics for Creators
+- Display accurate counters for views and likes for each piece of content (Jobs, Courses, Articles, News).
+- These metrics must be visible to the content creator in their dashboard.
+- Ensure counters increment correctly and reflect real user interactions.
+
+Constraints:
+- Do NOT redesign the entire UI.
+- Do NOT remove existing features.
+- Follow existing role-based permissions.
+- Make clean, minimal, production-safe changes.
+
+Deliverables:
+- Implement missing integrations
+- Ensure consistent behavior across all content types
+- Explain briefly what was added or changed for each item
