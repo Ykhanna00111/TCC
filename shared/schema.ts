@@ -482,7 +482,7 @@ export const insertJobSchema = createInsertSchema(jobs).omit({
   salary: z.string().min(1, "Salary/compensation is required (use 'Unpaid' if no compensation)").max(100, "Salary info too long"),
   description: z.string().min(50, "Job description must be at least 50 characters").max(5000, "Description too long"),
   requirements: z.string().min(20, "Requirements must be at least 20 characters").max(3000, "Requirements too long"),
-  type: z.enum(["full-time", "part-time", "contract"], { required_error: "Employment type is required" }),
+  type: z.enum(["full-time", "part-time", "contract", "internship"], { required_error: "Employment type is required" }),
   workType: z.enum(["remote", "onsite", "hybrid"], { required_error: "Work type is required" }),
   level: z.enum(["entry", "mid", "senior"], { required_error: "Experience level is required" })
 });
