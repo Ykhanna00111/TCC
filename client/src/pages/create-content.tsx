@@ -32,6 +32,7 @@ export default function CreateContentPage() {
     imageUrl: '',
     videoUrl: '',
     tags: '',
+    externalLink: '',
   });
 
   const [preview, setPreview] = useState(false);
@@ -266,6 +267,22 @@ export default function CreateContentPage() {
                         />
                       </div>
                     )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="externalLink" className="text-white flex items-center gap-2">
+                      <LinkIcon className="w-4 h-4" />
+                      External Link (Optional)
+                    </Label>
+                    <Input
+                      id="externalLink"
+                      value={formData.externalLink}
+                      onChange={(e) => setFormData({ ...formData, externalLink: e.target.value })}
+                      placeholder="https://example.com/full-article"
+                      className="bg-gray-700 border-gray-600 text-white"
+                      data-testid="input-external-link"
+                    />
+                    <p className="text-xs text-gray-500">Add a link where readers can view the full content or resource</p>
                   </div>
 
                   <div className="space-y-2">

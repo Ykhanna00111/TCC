@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertCourseSchema } from "@shared/schema";
 import { useLocation } from "wouter";
-import { ArrowLeft, BookOpen } from "lucide-react";
+import { ArrowLeft, BookOpen, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 
 export default function CreateCourse() {
@@ -55,6 +55,7 @@ export default function CreateCourse() {
       level: "beginner",
       category: categoryParam ? getCategoryValue(categoryParam) : "network-security",
       imageUrl: "",
+      externalLink: "",
       isPublished: false,
     },
   });
@@ -283,6 +284,29 @@ export default function CreateCourse() {
                     )}
                   </div>
                 </div>
+
+                <FormField
+                  control={form.control}
+                  name="externalLink"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text flex items-center gap-2">
+                        <ExternalLink className="w-4 h-4" />
+                        External Link (Optional)
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="https://example.com/enroll"
+                          className="cyber-dark cyber-border cyber-text"
+                          data-testid="input-external-link"
+                          {...field}
+                        />
+                      </FormControl>
+                      <p className="text-xs text-gray-500">Add a link where students can enroll or access the course</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                 {/* Pricing Section */}
                 <div className="space-y-4">

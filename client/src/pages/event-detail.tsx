@@ -129,13 +129,22 @@ export default function EventDetail() {
             <div className="pt-4 flex gap-3">
               {isUpcoming ? (
                 <>
-                  <Button className="bg-green-600 hover:bg-green-700">
-                    <Calendar className="w-4 h-4 mr-2" />
-                    Register Now
-                  </Button>
+                  {e.externalLink ? (
+                    <Button className="bg-green-600 hover:bg-green-700" asChild>
+                      <a href={e.externalLink} target="_blank" rel="noopener noreferrer" data-testid="link-register-external">
+                        <Calendar className="w-4 h-4 mr-2" />
+                        Register Now
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button className="bg-green-600 hover:bg-green-700" data-testid="button-register">
+                      <Calendar className="w-4 h-4 mr-2" />
+                      Register Now
+                    </Button>
+                  )}
                   {e.registrationUrl && (
                     <Button variant="outline" className="border-gray-600 text-gray-300" asChild>
-                      <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer">
+                      <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer" data-testid="link-registration-url">
                         <ExternalLink className="w-4 h-4 mr-2" />
                         Registration Link
                       </a>
@@ -143,10 +152,20 @@ export default function EventDetail() {
                   )}
                 </>
               ) : (
-                <Button variant="outline" className="border-gray-600 text-gray-300">
-                  <Trophy className="w-4 h-4 mr-2" />
-                  {isOngoing ? 'Event In Progress' : 'View Results'}
-                </Button>
+                <>
+                  <Button variant="outline" className="border-gray-600 text-gray-300">
+                    <Trophy className="w-4 h-4 mr-2" />
+                    {isOngoing ? 'Event In Progress' : 'View Results'}
+                  </Button>
+                  {e.externalLink && (
+                    <Button variant="outline" className="border-gray-600 text-gray-300" asChild>
+                      <a href={e.externalLink} target="_blank" rel="noopener noreferrer" data-testid="link-event-external">
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        View External Link
+                      </a>
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           </CardContent>

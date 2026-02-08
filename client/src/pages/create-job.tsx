@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertJobSchema } from "@shared/schema";
 import { useLocation } from "wouter";
-import { ArrowLeft, Briefcase } from "lucide-react";
+import { ArrowLeft, Briefcase, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import Header from "@/components/Header";
 
@@ -38,6 +38,7 @@ export default function CreateJob() {
       description: "",
       requirements: "",
       companyLogo: "",
+      externalLink: "",
       isActive: true,
     },
   });
@@ -299,6 +300,29 @@ export default function CreateJob() {
                     </div>
                   )}
                 </div>
+
+                <FormField
+                  control={form.control}
+                  name="externalLink"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text flex items-center gap-2">
+                        <ExternalLink className="w-4 h-4" />
+                        External Link (Optional)
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="https://company.com/careers/apply"
+                          className="cyber-dark cyber-border cyber-text"
+                          data-testid="input-external-link"
+                          {...field}
+                        />
+                      </FormControl>
+                      <p className="text-xs text-gray-500">Add a link where applicants can apply directly</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                 <FormField
                   control={form.control}

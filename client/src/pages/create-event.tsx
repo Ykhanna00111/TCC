@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { insertEventSchema } from "@shared/schema";
 import { useLocation } from "wouter";
-import { ArrowLeft, Calendar } from "lucide-react";
+import { ArrowLeft, Calendar, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 
 export default function CreateEvent() {
@@ -37,6 +37,7 @@ export default function CreateEvent() {
       prizePool: "",
       registrationUrl: "",
       imageUrl: "",
+      externalLink: "",
       participantCount: 0,
       isActive: true,
     },
@@ -273,6 +274,29 @@ export default function CreateEvent() {
                     )}
                   />
                 </div>
+
+                <FormField
+                  control={form.control}
+                  name="externalLink"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="cyber-text flex items-center gap-2">
+                        <ExternalLink className="w-4 h-4" />
+                        External Link (Optional)
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="https://example.com/event-page"
+                          className="cyber-dark cyber-border cyber-text"
+                          data-testid="input-external-link"
+                          {...field}
+                        />
+                      </FormControl>
+                      <p className="text-xs text-gray-500">Add a link to the event's official page or registration</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                 <div className="space-y-4">
                   <FormLabel className="cyber-text">Event Banner Image</FormLabel>
