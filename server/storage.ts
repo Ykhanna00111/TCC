@@ -2406,6 +2406,20 @@ export class DatabaseStorage implements IStorage {
 
     conditions.push(or(...audienceConditions)!);
 
+    // Filter out announcements that the user has already dismissed
+    const dismissedInteractions = await db
+      .select({ announcementId: announcementInteractions.announcementId })
+      .from(announcementInteractions)
+      .where(and(
+        eq(announcementInteractions.userId, userId),
+        eq(announcementInteractions.isDismissed, true)
+      ));
+
+    if (dismissedInteractions.length > 0) {
+      const dismissedIds = dismissedInteractions.map(i => i.announcementId);
+      conditions.push(notInArray(announcements.id, dismissedIds));
+    }
+
     return await db
       .select()
       .from(announcements)
