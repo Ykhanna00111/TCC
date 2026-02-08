@@ -7,6 +7,7 @@ import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users,
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
+import GlobalAnnouncements from "@/components/GlobalAnnouncements";
 import BackButton from "@/components/back-button";
 import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
 import { useState } from "react";
@@ -65,7 +66,7 @@ export default function CreatorDashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-
+        <GlobalAnnouncements />
         
         {/* Welcome Section */}
         <div className="mb-8">

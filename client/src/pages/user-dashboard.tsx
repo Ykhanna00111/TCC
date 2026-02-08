@@ -6,6 +6,7 @@ import { Briefcase, BookOpen, Calendar, FileText, Newspaper, TrendingUp, Users, 
 import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
+import GlobalAnnouncements from "@/components/GlobalAnnouncements";
 import BackButton from "@/components/back-button";
 import { Link } from "wouter";
 
@@ -55,6 +56,7 @@ export default function UserDashboard() {
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+        <GlobalAnnouncements />
         {/* Welcome & Platform Overview */}
         <div className="mb-8">
           <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
