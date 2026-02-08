@@ -1,18 +1,33 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Calendar, User, Eye, ThumbsUp } from "lucide-react";
+import { ArrowLeft, Calendar, User, Eye, ThumbsUp, ExternalLink } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export default function ContentDetail() {
   const { id } = useParams<{ id: string }>();
   
   const { data: content, isLoading } = useQuery({
     queryKey: ['/api/content', id],
+    queryFn: async () => {
+      const res = await fetch(`/api/content/${id}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch content");
+      return res.json();
+    },
     enabled: !!id,
+  });
+
+  const likeMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", `/api/content/${id}/like`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/content', id] });
+    },
   });
 
   if (isLoading) {
@@ -36,9 +51,9 @@ export default function ContentDetail() {
         <Header />
         <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
           <div className="text-center py-8">
-            <h1 className="text-2xl font-bold text-white mb-4">Content Not Found</h1>
+            <h1 className="text-2xl font-bold text-white mb-4" data-testid="text-content-not-found">Content Not Found</h1>
             <p className="text-gray-400 mb-6">The content you're looking for doesn't exist.</p>
-            <Button asChild>
+            <Button asChild data-testid="link-back-content">
               <Link href="/content">Back to Content</Link>
             </Button>
           </div>
@@ -48,12 +63,14 @@ export default function ContentDetail() {
     );
   }
 
+  const c = content as any;
+
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
       <Header />
       
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <Button variant="ghost" className="text-gray-400 hover:text-white mb-6" asChild>
+        <Button variant="ghost" className="text-gray-400 mb-6" asChild data-testid="link-back-content">
           <Link href="/content">
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Content
@@ -62,35 +79,35 @@ export default function ContentDetail() {
         
         <Card className="bg-gray-800 border-gray-700">
           <CardHeader>
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
               <div className="flex-1">
-                <div className="flex items-center gap-3 mb-3">
+                <div className="flex items-center gap-3 mb-3 flex-wrap">
                   <Badge className="bg-green-100 text-green-800">
-                    {(content as any).category || 'Tutorial'}
+                    {c.category || 'Tutorial'}
                   </Badge>
                   <Badge variant="secondary" className="text-xs">
-                    {(content as any).type || 'Article'}
+                    {c.type || 'Article'}
                   </Badge>
                 </div>
-                <CardTitle className="text-white text-2xl mb-3">
-                  {(content as any).title}
+                <CardTitle className="text-white text-2xl mb-3" data-testid="text-content-title">
+                  {c.title}
                 </CardTitle>
-                <div className="flex items-center gap-4 text-sm text-gray-400 mb-4">
+                <div className="flex items-center gap-4 text-sm text-gray-400 mb-4 flex-wrap">
                   <div className="flex items-center gap-1">
                     <User className="h-4 w-4" />
-                    <span>{(content as any).instructor || 'Anonymous'}</span>
+                    <span data-testid="text-content-author">{c.instructor || 'Anonymous'}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Calendar className="h-4 w-4" />
-                    <span>{new Date((content as any).createdAt || Date.now()).toLocaleDateString()}</span>
+                    <span>{new Date(c.createdAt || Date.now()).toLocaleDateString()}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Eye className="h-4 w-4" />
-                    <span>{(content as any).views || 0} views</span>
+                    <span data-testid="text-content-views">{c.views || 0} views</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <ThumbsUp className="h-4 w-4" />
-                    <span>{(content as any).likes || 0} likes</span>
+                    <span data-testid="text-content-likes">{c.likes || 0} likes</span>
                   </div>
                 </div>
               </div>
@@ -98,45 +115,46 @@ export default function ContentDetail() {
           </CardHeader>
           <CardContent>
             <div className="prose prose-invert max-w-none">
-              {(content as any).imageUrl && (
+              {c.imageUrl && (
                 <div className="mb-6">
                   <img 
-                    src={(content as any).imageUrl} 
-                    alt={(content as any).title} 
-                    className="rounded-lg w-full max-h-96 object-cover border border-gray-700" 
+                    src={c.imageUrl} 
+                    alt={c.title} 
+                    className="rounded-md w-full max-h-96 object-cover border border-gray-700"
+                    data-testid="img-content"
                   />
                 </div>
               )}
 
-              <p className="text-gray-300 text-lg mb-6">
-                {(content as any).description || 'No description available.'}
+              <p className="text-gray-300 text-lg mb-6" data-testid="text-content-description">
+                {c.description || 'No description available.'}
               </p>
               
-              {(content as any).content && (
-                <div className="mt-6 p-4 bg-gray-900 rounded-lg border border-gray-700">
+              {c.content && (
+                <div className="mt-6 p-4 bg-gray-900 rounded-md border border-gray-700">
                   <h3 className="text-white font-semibold mb-3">Content</h3>
                   <div className="text-gray-300 whitespace-pre-wrap">
-                    {(content as any).content}
+                    {c.content}
                   </div>
                 </div>
               )}
               
-              {(content as any).requirements && (content as any).requirements.length > 0 && (
+              {c.requirements && c.requirements.length > 0 && (
                 <div className="mt-6">
                   <h3 className="text-white font-semibold mb-3">Requirements</h3>
                   <ul className="list-disc list-inside text-gray-300 space-y-1">
-                    {(content as any).requirements.map((req: string, index: number) => (
+                    {c.requirements.map((req: string, index: number) => (
                       <li key={index}>{req}</li>
                     ))}
                   </ul>
                 </div>
               )}
               
-              {(content as any).objectives && (content as any).objectives.length > 0 && (
+              {c.objectives && c.objectives.length > 0 && (
                 <div className="mt-6">
                   <h3 className="text-white font-semibold mb-3">Learning Objectives</h3>
                   <ul className="list-disc list-inside text-gray-300 space-y-1">
-                    {(content as any).objectives.map((obj: string, index: number) => (
+                    {c.objectives.map((obj: string, index: number) => (
                       <li key={index}>{obj}</li>
                     ))}
                   </ul>
@@ -144,14 +162,24 @@ export default function ContentDetail() {
               )}
             </div>
             
-            <div className="flex gap-3 mt-8 pt-6 border-t border-gray-700">
-              <Button className="bg-green-600 hover:bg-green-700">
+            <div className="flex gap-3 mt-8 pt-6 border-t border-gray-700 flex-wrap">
+              <Button 
+                className="bg-green-600"
+                onClick={() => likeMutation.mutate()}
+                disabled={likeMutation.isPending}
+                data-testid="button-like-content"
+              >
                 <ThumbsUp className="w-4 h-4 mr-2" />
-                Like Content
+                {likeMutation.isPending ? 'Liking...' : 'Like Content'}
               </Button>
-              <Button variant="outline" className="border-gray-600 text-gray-300">
-                Share
-              </Button>
+              {c.externalLink && (
+                <Button variant="outline" className="border-gray-600 text-gray-300" asChild data-testid="button-view-external">
+                  <a href={c.externalLink} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    View External Link
+                  </a>
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

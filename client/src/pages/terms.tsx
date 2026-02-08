@@ -52,7 +52,7 @@ export default function Terms() {
             <section>
               <h2 className="text-2xl font-bold text-white mb-4">Platform Description</h2>
               <p className="text-gray-300 leading-relaxed">
-                TheCyberConnect is a cybersecurity community platform operated by Meta Infinium that provides access to job opportunities, 
+                TheCyberConnect is a Cybersecurity Unified Platform operated by Meta Infinium that provides access to job opportunities, 
                 educational courses, content resources, and industry events. The platform connects cybersecurity professionals, 
                 educators, employers, and learners in a unified ecosystem.
               </p>

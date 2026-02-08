@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Briefcase, MapPin, Building, DollarSign, Clock } from "lucide-react";
+import { ArrowLeft, Briefcase, MapPin, Building, DollarSign, Clock, ExternalLink } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
@@ -12,6 +12,11 @@ export default function JobDetail() {
 
   const { data: job, isLoading } = useQuery({
     queryKey: ['/api/jobs', id],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${id}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch job");
+      return res.json();
+    },
     enabled: !!id,
   });
 
@@ -36,9 +41,9 @@ export default function JobDetail() {
         <Header />
         <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
           <div className="text-center py-8">
-            <h1 className="text-2xl font-bold text-white mb-4">Job Not Found</h1>
+            <h1 className="text-2xl font-bold text-white mb-4" data-testid="text-job-not-found">Job Not Found</h1>
             <p className="text-gray-400 mb-6">The job listing you're looking for doesn't exist.</p>
-            <Button asChild>
+            <Button asChild data-testid="link-back-jobs">
               <Link href="/jobs">Back to Jobs</Link>
             </Button>
           </div>
@@ -55,7 +60,7 @@ export default function JobDetail() {
       <Header />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <Button variant="ghost" className="text-gray-400 hover:text-white mb-6" asChild>
+        <Button variant="ghost" className="text-gray-400 mb-6" asChild data-testid="link-back-jobs">
           <Link href="/jobs">
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Jobs
@@ -64,16 +69,16 @@ export default function JobDetail() {
 
         <Card className="bg-gray-800 border-gray-700">
           <CardHeader>
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
               <div className="flex-1">
-                <CardTitle className="text-white text-2xl mb-2">{j.title}</CardTitle>
+                <CardTitle className="text-white text-2xl mb-2" data-testid="text-job-title">{j.title}</CardTitle>
                 <div className="flex items-center text-gray-400 mb-1">
                   <Building className="w-5 h-5 mr-2" />
-                  <span className="text-lg">{j.company}</span>
+                  <span className="text-lg" data-testid="text-job-company">{j.company}</span>
                 </div>
               </div>
               {j.companyLogo && (
-                <img src={j.companyLogo} alt={`${j.company} logo`} className="w-16 h-16 rounded-lg object-cover" />
+                <img src={j.companyLogo} alt={`${j.company} logo`} className="w-16 h-16 rounded-md object-cover" data-testid="img-company-logo" />
               )}
             </div>
           </CardHeader>
@@ -81,21 +86,21 @@ export default function JobDetail() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex items-center text-gray-300">
                 <MapPin className="w-5 h-5 mr-3 text-green-400" />
-                <span>{j.location}</span>
+                <span data-testid="text-job-location">{j.location}</span>
               </div>
               {j.salary && (
                 <div className="flex items-center text-gray-300">
                   <DollarSign className="w-5 h-5 mr-3 text-green-400" />
-                  <span className="font-semibold">{j.salary}</span>
+                  <span className="font-semibold" data-testid="text-job-salary">{j.salary}</span>
                 </div>
               )}
               <div className="flex items-center text-gray-300">
                 <Briefcase className="w-5 h-5 mr-3 text-green-400" />
-                <span className="capitalize">{j.type}</span>
+                <span className="capitalize" data-testid="text-job-type">{j.type}</span>
               </div>
               <div className="flex items-center text-gray-300">
                 <Clock className="w-5 h-5 mr-3 text-green-400" />
-                <span className="capitalize">{j.workType || j.work_type}</span>
+                <span className="capitalize" data-testid="text-job-work-type">{j.workType || j.work_type}</span>
               </div>
             </div>
 
@@ -108,7 +113,7 @@ export default function JobDetail() {
 
             <div>
               <h3 className="text-white font-semibold text-lg mb-3">Description</h3>
-              <p className="text-gray-300 whitespace-pre-wrap leading-relaxed">{j.description}</p>
+              <p className="text-gray-300 whitespace-pre-wrap leading-relaxed" data-testid="text-job-description">{j.description}</p>
             </div>
 
             {j.requirements && (
@@ -121,6 +126,17 @@ export default function JobDetail() {
             {j.createdAt && (
               <div className="text-sm text-gray-500 pt-4 border-t border-gray-700">
                 Posted on {new Date(j.createdAt).toLocaleDateString()}
+              </div>
+            )}
+
+            {j.externalLink && (
+              <div className="pt-4">
+                <Button className="w-full sm:w-auto bg-green-600" asChild data-testid="button-apply-job">
+                  <a href={j.externalLink} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    Apply Now
+                  </a>
+                </Button>
               </div>
             )}
           </CardContent>

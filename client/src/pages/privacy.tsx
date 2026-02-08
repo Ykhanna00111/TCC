@@ -43,7 +43,7 @@ export default function Privacy() {
               <h2 className="text-2xl font-bold text-white mb-4">Introduction</h2>
               <p className="text-gray-300 leading-relaxed">
                 Meta Infinium ("we", "our", or "us") operates TheCyberConnect platform. This Privacy Policy explains how we collect, 
-                use, disclose, and safeguard your information when you use our cybersecurity community platform. 
+                use, disclose, and safeguard your information when you use our Cybersecurity Unified Platform. 
                 Please read this privacy policy carefully. If you do not agree with the terms of this privacy policy, 
                 please do not access the platform.
               </p>

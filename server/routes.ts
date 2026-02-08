@@ -481,7 +481,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/jobs/:id', checkCreator, async (req: any, res) => {
+  app.delete('/api/jobs/:id', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const id = parseIdParam(req.params.id);
       if (id === null) {
@@ -493,8 +493,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Job not found" });
       }
       
-      // Check if user owns this job
-      if (job.posterId !== req.session.userId) {
+      // Check if user owns this job or is admin
+      if (job.posterId !== req.session.userId && req.session.userRole !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this job" });
       }
       
@@ -561,7 +561,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/courses/:id', checkCreator, async (req: any, res) => {
+  app.delete('/api/courses/:id', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const id = parseIdParam(req.params.id);
       if (id === null) {
@@ -573,8 +573,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Course not found" });
       }
       
-      // Check if user owns this course
-      if (course.instructorId !== req.session.userId) {
+      // Check if user owns this course or is admin
+      if (course.instructorId !== req.session.userId && req.session.userRole !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this course" });
       }
       
@@ -644,7 +644,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/content/:id', checkCreator, async (req: any, res) => {
+  app.delete('/api/content/:id', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const id = parseIdParam(req.params.id);
       if (id === null) {
@@ -656,8 +656,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Content not found" });
       }
       
-      // Check if user owns this content
-      if (content.authorId !== req.session.userId) {
+      // Check if user owns this content or is admin
+      if (content.authorId !== req.session.userId && req.session.userRole !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this content" });
       }
       
@@ -736,7 +736,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/events/:id', checkCreator, async (req: any, res) => {
+  app.delete('/api/events/:id', checkCreatorOrAdmin, async (req: any, res) => {
     try {
       const id = parseIdParam(req.params.id);
       if (id === null) {
@@ -748,8 +748,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Event not found" });
       }
       
-      // Check if user owns this event
-      if (event.organizerId !== req.session.userId) {
+      // Check if user owns this event or is admin
+      if (event.organizerId !== req.session.userId && req.session.userRole !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this event" });
       }
       
@@ -797,7 +797,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/news', checkCreator, async (req, res) => {
+  app.post('/api/news', checkCreatorOrAdmin, async (req, res) => {
     try {
       const newsData = insertNewsSchema.parse(req.body);
       const news = await storage.createNews(newsData);
@@ -805,6 +805,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error creating news:", error);
       res.status(500).json({ message: "Failed to create news" });
+    }
+  });
+
+  app.put('/api/news/:id', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
+      const existing = await storage.getNewsById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "News not found" });
+      }
+      const updatedNews = await storage.updateNews(id, req.body);
+      res.json(updatedNews);
+    } catch (error) {
+      console.error("Error updating news:", error);
+      res.status(500).json({ message: "Failed to update news" });
+    }
+  });
+
+  app.delete('/api/news/:id', checkAdmin, async (req: any, res) => {
+    try {
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
+      const existing = await storage.getNewsById(id);
+      if (!existing) {
+        return res.status(404).json({ message: "News not found" });
+      }
+      await storage.deleteNews(id);
+      res.json({ message: "News deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting news:", error);
+      res.status(500).json({ message: "Failed to delete news" });
+    }
+  });
+
+  app.post('/api/news/:id/like', checkAuth, async (req: any, res) => {
+    try {
+      const id = parseIdParam(req.params.id);
+      if (id === null) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
+      await storage.incrementNewsLikes(id);
+      const updatedNews = await storage.getNewsById(id);
+      res.json(updatedNews);
+    } catch (error) {
+      console.error("Error liking news:", error);
+      res.status(500).json({ message: "Failed to like news" });
     }
   });
 

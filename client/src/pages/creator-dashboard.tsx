@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users, Clock } from "lucide-react";
+import { BookOpen, Briefcase, Calendar, FileText, Plus, MapPin, Building, Users, Clock, Eye, ThumbsUp, TrendingUp } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
@@ -114,6 +114,60 @@ export default function CreatorDashboard() {
                     {(user as any)?.id ? (content as any[]).filter((item: any) => item.authorId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Content</div>
+                </div>
+              </div>
+
+              {/* Views & Likes Analytics */}
+              <div className="mt-6 pt-6 border-t border-gray-700">
+                <h3 className="text-sm font-semibold text-gray-400 mb-4 flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-green-400" />
+                  Your Content Analytics
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-content-views">
+                    <Eye className="h-5 w-5 text-cyan-400 mx-auto mb-1" />
+                    <div className="text-2xl font-bold text-cyan-400">
+                      {(user as any)?.id
+                        ? (content as any[])
+                            .filter((item: any) => item.authorId === (user as any).id)
+                            .reduce((sum: number, item: any) => sum + (item.views || 0), 0)
+                        : 0}
+                    </div>
+                    <div className="text-sm text-gray-400">Content Views</div>
+                  </div>
+                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-content-likes">
+                    <ThumbsUp className="h-5 w-5 text-pink-400 mx-auto mb-1" />
+                    <div className="text-2xl font-bold text-pink-400">
+                      {(user as any)?.id
+                        ? (content as any[])
+                            .filter((item: any) => item.authorId === (user as any).id)
+                            .reduce((sum: number, item: any) => sum + (item.likes || 0), 0)
+                        : 0}
+                    </div>
+                    <div className="text-sm text-gray-400">Content Likes</div>
+                  </div>
+                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-course-enrollments">
+                    <Users className="h-5 w-5 text-yellow-400 mx-auto mb-1" />
+                    <div className="text-2xl font-bold text-yellow-400">
+                      {(user as any)?.id
+                        ? (courses as any[])
+                            .filter((course: any) => course.instructorId === (user as any).id)
+                            .reduce((sum: number, course: any) => sum + (course.enrollmentCount || 0), 0)
+                        : 0}
+                    </div>
+                    <div className="text-sm text-gray-400">Total Enrollments</div>
+                  </div>
+                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-event-participants">
+                    <Calendar className="h-5 w-5 text-green-400 mx-auto mb-1" />
+                    <div className="text-2xl font-bold text-green-400">
+                      {(user as any)?.id
+                        ? (events as any[])
+                            .filter((event: any) => event.organizerId === (user as any).id)
+                            .reduce((sum: number, event: any) => sum + (event.participantCount || 0), 0)
+                        : 0}
+                    </div>
+                    <div className="text-sm text-gray-400">Event Participants</div>
+                  </div>
                 </div>
               </div>
             </CardContent>

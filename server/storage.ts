@@ -104,6 +104,7 @@ export interface IStorage {
   updateNews(id: number, news: Partial<InsertNews>): Promise<News>;
   deleteNews(id: number): Promise<void>;
   incrementNewsViews(id: number): Promise<void>;
+  incrementNewsLikes(id: number): Promise<void>;
 
   // Profile statistics operations
   getProfileStats(userId: string): Promise<ProfileStats | undefined>;
@@ -577,6 +578,14 @@ class MemStorage implements IStorage {
     const news = this.newsItems.get(id);
     if (news) {
       news.views = (news.views || 0) + 1;
+      this.newsItems.set(id, news);
+    }
+  }
+
+  async incrementNewsLikes(id: number): Promise<void> {
+    const news = this.newsItems.get(id);
+    if (news) {
+      news.likes = (news.likes || 0) + 1;
       this.newsItems.set(id, news);
     }
   }
@@ -1634,6 +1643,13 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(news)
       .set({ views: sql`${news.views} + 1` })
+      .where(eq(news.id, id));
+  }
+
+  async incrementNewsLikes(id: number): Promise<void> {
+    await db
+      .update(news)
+      .set({ likes: sql`${news.likes} + 1` })
       .where(eq(news.id, id));
   }
 

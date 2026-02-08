@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOut, UserPlus, TrendingUp, Users, Plus, Briefcase, BookOpen, FileText, Calendar } from 'lucide-react';
+import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOut, UserPlus, TrendingUp, Users, Plus, Briefcase, BookOpen, FileText, Calendar, Newspaper, Trash2, Edit } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { Link, useLocation } from "wouter";
 import { useAuth } from '@/hooks/useAuth';
@@ -25,6 +25,12 @@ export default function AdminDashboard() {
   const [courseCategory, setCourseCategory] = useState("");
   const [contentType, setContentType] = useState("");
   const [eventType, setEventType] = useState("");
+  const [newsFormOpen, setNewsFormOpen] = useState(false);
+  const [editingNews, setEditingNews] = useState<any>(null);
+  const [newsForm, setNewsForm] = useState({
+    title: '', description: '', content: '', category: 'tech',
+    imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false
+  });
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -74,6 +80,89 @@ export default function AdminDashboard() {
     queryKey: ['/api/admin/moderation-history'],
     enabled: activeTab === 'history',
   });
+
+  const { data: allNews, isLoading: newsLoading } = useQuery({
+    queryKey: ['/api/news'],
+    enabled: activeTab === 'news',
+  });
+
+  const createNewsMutation = useMutation({
+    mutationFn: async (data: any) => {
+      await apiRequest('POST', '/api/news', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/news'] });
+      toast({ title: 'News Created', description: 'News article published successfully.' });
+      resetNewsForm();
+    },
+    onError: () => {
+      toast({ title: 'Error', description: 'Failed to create news.', variant: 'destructive' });
+    },
+  });
+
+  const updateNewsMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      await apiRequest('PUT', `/api/news/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/news'] });
+      toast({ title: 'News Updated', description: 'News article updated successfully.' });
+      resetNewsForm();
+    },
+    onError: () => {
+      toast({ title: 'Error', description: 'Failed to update news.', variant: 'destructive' });
+    },
+  });
+
+  const deleteNewsMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest('DELETE', `/api/news/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/news'] });
+      toast({ title: 'News Deleted', description: 'News article removed successfully.' });
+    },
+    onError: () => {
+      toast({ title: 'Error', description: 'Failed to delete news.', variant: 'destructive' });
+    },
+  });
+
+  const resetNewsForm = () => {
+    setNewsFormOpen(false);
+    setEditingNews(null);
+    setNewsForm({
+      title: '', description: '', content: '', category: 'tech',
+      imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false
+    });
+  };
+
+  const openEditNews = (item: any) => {
+    setEditingNews(item);
+    setNewsForm({
+      title: item.title || '',
+      description: item.description || '',
+      content: item.content || '',
+      category: item.category || 'tech',
+      imageUrl: item.imageUrl || '',
+      author: item.author || '',
+      sourceUrl: item.sourceUrl || '',
+      externalLink: item.externalLink || '',
+      isBreaking: item.isBreaking || false,
+    });
+    setNewsFormOpen(true);
+  };
+
+  const handleNewsSubmit = () => {
+    if (!newsForm.title || !newsForm.description || !newsForm.content) {
+      toast({ title: 'Validation Error', description: 'Title, description and content are required.', variant: 'destructive' });
+      return;
+    }
+    if (editingNews) {
+      updateNewsMutation.mutate({ id: editingNews.id, data: newsForm });
+    } else {
+      createNewsMutation.mutate(newsForm);
+    }
+  };
 
   // Approve content mutation
   const approveMutation = useMutation({
@@ -205,20 +294,24 @@ export default function AdminDashboard() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4 bg-gray-800 border-gray-700">
-            <TabsTrigger value="pending" className="flex items-center gap-2">
+          <TabsList className="grid w-full grid-cols-5 bg-gray-800 border-gray-700">
+            <TabsTrigger value="pending" className="flex items-center gap-2" data-testid="tab-pending">
               <Clock className="h-4 w-4" />
-              Pending Review
+              Pending
             </TabsTrigger>
-            <TabsTrigger value="create" className="flex items-center gap-2">
+            <TabsTrigger value="create" className="flex items-center gap-2" data-testid="tab-create">
               <Plus className="h-4 w-4" />
-              Create Content
+              Create
             </TabsTrigger>
-            <TabsTrigger value="stats" className="flex items-center gap-2">
+            <TabsTrigger value="news" className="flex items-center gap-2" data-testid="tab-news">
+              <Newspaper className="h-4 w-4" />
+              News
+            </TabsTrigger>
+            <TabsTrigger value="stats" className="flex items-center gap-2" data-testid="tab-stats">
               <BarChart3 className="h-4 w-4" />
-              Statistics
+              Stats
             </TabsTrigger>
-            <TabsTrigger value="history" className="flex items-center gap-2">
+            <TabsTrigger value="history" className="flex items-center gap-2" data-testid="tab-history">
               <History className="h-4 w-4" />
               History
             </TabsTrigger>
@@ -506,6 +599,210 @@ export default function AdminDashboard() {
                 </CardContent>
               </Card>
             </div>
+          </TabsContent>
+
+          {/* News Management Tab */}
+          <TabsContent value="news" className="space-y-6">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <h2 className="text-2xl font-bold text-white">News Management</h2>
+              <Button
+                className="bg-green-600"
+                onClick={() => { resetNewsForm(); setNewsFormOpen(true); }}
+                data-testid="button-create-news"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add News Article
+              </Button>
+            </div>
+
+            {newsFormOpen && (
+              <Card className="bg-gray-800 border-gray-700">
+                <CardHeader>
+                  <CardTitle className="text-white">
+                    {editingNews ? 'Edit News Article' : 'Create News Article'}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-white">Title *</Label>
+                      <Input
+                        value={newsForm.title}
+                        onChange={(e) => setNewsForm({ ...newsForm, title: e.target.value })}
+                        className="bg-gray-700 border-gray-600 text-white mt-1"
+                        placeholder="Article title"
+                        data-testid="input-news-title"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-white">Category *</Label>
+                      <Select value={newsForm.category} onValueChange={(v) => setNewsForm({ ...newsForm, category: v })}>
+                        <SelectTrigger className="bg-gray-700 border-gray-600 text-white mt-1" data-testid="select-news-category">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="breaking">Breaking</SelectItem>
+                          <SelectItem value="tech">Technology</SelectItem>
+                          <SelectItem value="policy">Policy</SelectItem>
+                          <SelectItem value="research">Research</SelectItem>
+                          <SelectItem value="alert">Alert</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div>
+                    <Label className="text-white">Description *</Label>
+                    <Textarea
+                      value={newsForm.description}
+                      onChange={(e) => setNewsForm({ ...newsForm, description: e.target.value })}
+                      className="bg-gray-700 border-gray-600 text-white mt-1"
+                      placeholder="Brief description"
+                      rows={2}
+                      data-testid="input-news-description"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-white">Content *</Label>
+                    <Textarea
+                      value={newsForm.content}
+                      onChange={(e) => setNewsForm({ ...newsForm, content: e.target.value })}
+                      className="bg-gray-700 border-gray-600 text-white mt-1"
+                      placeholder="Full article content"
+                      rows={6}
+                      data-testid="input-news-content"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-white">Author</Label>
+                      <Input
+                        value={newsForm.author}
+                        onChange={(e) => setNewsForm({ ...newsForm, author: e.target.value })}
+                        className="bg-gray-700 border-gray-600 text-white mt-1"
+                        placeholder="Author name"
+                        data-testid="input-news-author"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-white">Image URL</Label>
+                      <Input
+                        value={newsForm.imageUrl}
+                        onChange={(e) => setNewsForm({ ...newsForm, imageUrl: e.target.value })}
+                        className="bg-gray-700 border-gray-600 text-white mt-1"
+                        placeholder="https://example.com/image.jpg"
+                        data-testid="input-news-image"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-white">Source URL</Label>
+                      <Input
+                        value={newsForm.sourceUrl}
+                        onChange={(e) => setNewsForm({ ...newsForm, sourceUrl: e.target.value })}
+                        className="bg-gray-700 border-gray-600 text-white mt-1"
+                        placeholder="https://source.com/article"
+                        data-testid="input-news-source"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-white">External Link</Label>
+                      <Input
+                        value={newsForm.externalLink}
+                        onChange={(e) => setNewsForm({ ...newsForm, externalLink: e.target.value })}
+                        className="bg-gray-700 border-gray-600 text-white mt-1"
+                        placeholder="https://external.com/full-article"
+                        data-testid="input-news-external-link"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={newsForm.isBreaking}
+                      onChange={(e) => setNewsForm({ ...newsForm, isBreaking: e.target.checked })}
+                      className="rounded"
+                      data-testid="checkbox-news-breaking"
+                    />
+                    <Label className="text-white">Mark as Breaking News</Label>
+                  </div>
+                  <div className="flex gap-3 flex-wrap">
+                    <Button
+                      className="bg-green-600"
+                      onClick={handleNewsSubmit}
+                      disabled={createNewsMutation.isPending || updateNewsMutation.isPending}
+                      data-testid="button-submit-news"
+                    >
+                      {createNewsMutation.isPending || updateNewsMutation.isPending
+                        ? 'Saving...'
+                        : editingNews ? 'Update Article' : 'Publish Article'}
+                    </Button>
+                    <Button variant="outline" className="border-gray-600 text-gray-300" onClick={resetNewsForm} data-testid="button-cancel-news">
+                      Cancel
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {newsLoading ? (
+              <div className="text-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
+                <p className="text-gray-400 mt-2">Loading news...</p>
+              </div>
+            ) : allNews && Array.isArray(allNews) && allNews.length > 0 ? (
+              <div className="grid gap-4">
+                {(allNews as any[]).map((item: any) => (
+                  <Card key={item.id} className="bg-gray-900 border-gray-700" data-testid={`card-news-${item.id}`}>
+                    <CardContent className="pt-6">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2 flex-wrap">
+                            <h3 className="text-lg font-semibold text-white">{item.title}</h3>
+                            {item.isBreaking && <Badge className="bg-red-500 text-white">BREAKING</Badge>}
+                            <Badge variant="outline" className="text-gray-400 border-gray-600">{item.category}</Badge>
+                          </div>
+                          <p className="text-gray-400 text-sm line-clamp-2 mb-2">{item.description}</p>
+                          <div className="flex items-center gap-4 text-xs text-gray-500 flex-wrap">
+                            {item.author && <span>By {item.author}</span>}
+                            <span>{item.views || 0} views</span>
+                            <span>{item.likes || 0} likes</span>
+                            {item.createdAt && <span>{new Date(item.createdAt).toLocaleDateString()}</span>}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => openEditNews(item)}
+                            data-testid={`button-edit-news-${item.id}`}
+                          >
+                            <Edit className="h-4 w-4 text-blue-400" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => deleteNewsMutation.mutate(item.id)}
+                            disabled={deleteNewsMutation.isPending}
+                            data-testid={`button-delete-news-${item.id}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-400" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <Card className="bg-gray-800 border-gray-700">
+                <CardContent className="text-center py-8">
+                  <Newspaper className="h-12 w-12 text-gray-600 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold text-white mb-2">No News Articles</h3>
+                  <p className="text-gray-400">Click "Add News Article" to create your first news post.</p>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* Statistics Tab */}

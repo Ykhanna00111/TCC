@@ -104,7 +104,7 @@ export default function CreateCourse() {
               <BookOpen className="cyber-green mr-3" />
               Create New Course
             </h1>
-            <p className="cyber-muted">Share your cybersecurity knowledge with the community</p>
+            <p className="cyber-muted">Share your cybersecurity knowledge with the platform</p>
           </div>
         </div>
 
