@@ -67,7 +67,7 @@ export default function UserDashboard() {
                     Welcome to <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
-                    Your comprehensive Cybersecurity Unified Platform
+                    Your comprehensive Unified Cybersecurity Platform
                   </CardDescription>
                 </div>
                 <img src={logoPath} alt="TheCyberConnect Logo" className="w-16 h-16 object-contain" />

@@ -1,7 +1,7 @@
 # TheCyberConnect Platform
 
 ## Overview
-TheCyberConnect is a comprehensive Cybersecurity Unified Platform designed to empower professionals to create, share, and discover cutting-edge security content. It aims to be an innovative digital learning ecosystem, providing resources such as jobs, courses, content, and events. The platform is a product of Meta Infinium, an AI & Cybersecurity-driven tech company, ensuring brand alignment, SEO optimization, and legal compliance while maintaining its distinct product identity.
+TheCyberConnect is a comprehensive Unified Cybersecurity Platform designed to empower professionals to create, share, and discover cutting-edge security content. It aims to be an innovative digital learning ecosystem, providing resources such as jobs, courses, content, and events. The platform is a product of Meta Infinium, an AI & Cybersecurity-driven tech company, ensuring brand alignment, SEO optimization, and legal compliance while maintaining its distinct product identity.
 
 ## User Preferences
 - User prefers clear, non-technical explanations.
@@ -43,7 +43,7 @@ The platform utilizes a modern web stack:
   - News likes endpoint (POST /api/news/:id/like)
   - Fixed detail page data fetching bug (queryKey format was fetching list instead of single item)
   - Added Apply/Enroll/View External Link buttons on detail pages
-  - Rebranded from "Cybersecurity Community Platform" to "Cybersecurity Unified Platform"
+  - Rebranded from "Cybersecurity Community Platform" to "Unified Cybersecurity Platform"
   - Added content analytics (views, likes, enrollments, participants) to creator dashboard
 - **Feb 2026**: Migrated database from Neon to Supabase PostgreSQL
 - **Feb 2026**: Security audit fixes - password hash exposure, OTP logging, rate limiting, session secret hardening

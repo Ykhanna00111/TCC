@@ -88,7 +88,7 @@ export default function Header() {
               <h1 className="text-base sm:text-xl font-bold">
                 <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
               </h1>
-              <p className="text-[10px] sm:text-xs text-gray-400">Cybersecurity Unified Platform</p>
+              <p className="text-[10px] sm:text-xs text-gray-400">Unified Cybersecurity Platform</p>
               <a 
                 href="https://www.metainfinium.com" 
                 target="_blank" 

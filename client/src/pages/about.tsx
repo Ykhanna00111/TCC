@@ -63,7 +63,7 @@ export default function About() {
               <h1 className="text-5xl font-bold">
                 <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
               </h1>
-              <p className="text-xl text-gray-400 mt-2">Cybersecurity Unified Platform</p>
+              <p className="text-xl text-gray-400 mt-2">Unified Cybersecurity Platform</p>
             </div>
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function About() {
                   <p className="text-gray-300 leading-relaxed text-center">
                     With deep expertise in both AI and cybersecurity, Meta Infinium combines technical excellence with user-centric design. 
                     <span className="text-white"> The</span><span className="text-green-400">CyberConnect</span> represents our commitment to building 
-                    the most comprehensive Cybersecurity Unified Platform, where professionals can grow their skills, find opportunities, and stay connected.
+                    the most comprehensive Unified Cybersecurity Platform, where professionals can grow their skills, find opportunities, and stay connected.
                   </p>
                 </CardContent>
               </Card>
