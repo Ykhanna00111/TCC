@@ -25,14 +25,14 @@ export default function GlobalAnnouncements() {
   });
 
   const dismissMutation = useMutation({
-    mutationFn: (id: number) => apiRequest('POST', `/api/announcements/${id}/dismiss`),
+    mutationFn: (id: number) => apiRequest('POST', `/api/user/announcements/${id}/dismiss`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/announcements'] });
     },
   });
 
   const viewMutation = useMutation({
-    mutationFn: (id: number) => apiRequest('POST', `/api/announcements/${id}/view`),
+    mutationFn: (id: number) => apiRequest('POST', `/api/user/announcements/${id}/view`),
   });
 
   // Track viewed announcements to avoid duplicate API calls

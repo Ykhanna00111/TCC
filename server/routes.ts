@@ -1227,8 +1227,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       
-      await storage.dismissAnnouncement(userId, announcementId);
-      res.json({ success: true });
+      const interaction = await storage.dismissAnnouncement(userId, announcementId);
+      // Ensure we increment dismissals here as well if not already done in storage
+      // storage.dismissAnnouncement already calls incrementAnnouncementDismissals
+      res.json(interaction);
     } catch (error) {
       console.error("Error dismissing announcement:", error);
       res.status(500).json({ message: "Failed to dismiss announcement" });
