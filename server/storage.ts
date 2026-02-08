@@ -2363,6 +2363,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteAnnouncement(id: number): Promise<void> {
+    // Delete all interactions first due to foreign key constraints
+    await db.delete(announcementInteractions).where(eq(announcementInteractions.announcementId, id));
+    // Then delete the announcement
     await db.delete(announcements).where(eq(announcements.id, id));
   }
 
