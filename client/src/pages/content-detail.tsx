@@ -98,6 +98,16 @@ export default function ContentDetail() {
           </CardHeader>
           <CardContent>
             <div className="prose prose-invert max-w-none">
+              {(content as any).imageUrl && (
+                <div className="mb-6">
+                  <img 
+                    src={(content as any).imageUrl} 
+                    alt={(content as any).title} 
+                    className="rounded-lg w-full max-h-96 object-cover border border-gray-700" 
+                  />
+                </div>
+              )}
+
               <p className="text-gray-300 text-lg mb-6">
                 {(content as any).description || 'No description available.'}
               </p>

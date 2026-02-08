@@ -109,6 +109,12 @@ export default function EventDetail() {
               )}
             </div>
 
+            {e.imageUrl && (
+              <div className="mb-6">
+                <img src={e.imageUrl} alt={e.title} className="rounded-lg w-full max-h-96 object-cover border border-gray-700" />
+              </div>
+            )}
+
             <div>
               <h3 className="text-white font-semibold text-lg mb-3">Description</h3>
               <p className="text-gray-300 whitespace-pre-wrap leading-relaxed">{e.description}</p>

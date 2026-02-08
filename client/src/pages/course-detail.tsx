@@ -101,16 +101,16 @@ export default function CourseDetail() {
               )}
             </div>
 
+            {c.imageUrl && (
+              <div className="mb-6">
+                <img src={c.imageUrl} alt={c.title} className="rounded-lg w-full max-h-96 object-cover border border-gray-700" />
+              </div>
+            )}
+
             <div>
               <h3 className="text-white font-semibold text-lg mb-3">Description</h3>
               <p className="text-gray-300 whitespace-pre-wrap leading-relaxed">{c.description}</p>
             </div>
-
-            {c.imageUrl && (
-              <div>
-                <img src={c.imageUrl} alt={c.title} className="rounded-lg w-full max-h-96 object-cover" />
-              </div>
-            )}
 
             {c.createdAt && (
               <div className="text-sm text-gray-500 pt-4 border-t border-gray-700">
