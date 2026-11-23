@@ -7,6 +7,14 @@ import { Link } from "wouter";
 export default function Navigation() {
   const { isAuthenticated, user } = useAuth();
 
+  const signOut = async () => {
+    const response = await fetch("/api/auth/logout", { method: "POST" });
+    if (!response.ok) {
+      throw new Error("Sign out failed");
+    }
+    window.location.href = "/";
+  };
+
   const scrollToSection = (sectionId: string) => {
     const element = document.getElementById(sectionId);
     if (element) {
@@ -124,7 +132,13 @@ export default function Navigation() {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem 
-                      onClick={() => window.location.href = "/api/logout"}
+                      onClick={() => {
+                        void signOut().catch((error: unknown) => {
+                          console.error("Sign out failed", {
+                            errorName: error instanceof Error ? error.name : "UnknownError",
+                          });
+                        });
+                      }}
                       className="cyber-text hover:text-green-400 cursor-pointer"
                     >
                       Sign Out
@@ -134,7 +148,7 @@ export default function Navigation() {
               </div>
             ) : (
               <Button
-                onClick={() => window.location.href = "/api/login"}
+                onClick={() => window.location.href = "/login"}
                 className="cyber-green-bg text-black px-4 py-2 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200"
               >
                 Sign In

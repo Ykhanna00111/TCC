@@ -3,8 +3,10 @@ import {
   text,
   varchar,
   timestamp,
+  json,
   jsonb,
   index,
+  uniqueIndex,
   serial,
   integer,
   boolean,
@@ -15,18 +17,49 @@ import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Session storage table (mandatory for Replit Auth)
-export const sessions = pgTable(
-  "sessions",
+// connect-pg-simple uses this singular table and JSON payload shape.
+export const session = pgTable(
+  "session",
   {
-    sid: varchar("sid").primaryKey(),
-    sess: jsonb("sess").notNull(),
-    expire: timestamp("expire").notNull(),
+    sid: varchar("sid").primaryKey().notNull(),
+    sess: json("sess").notNull(),
+    expire: timestamp("expire", { precision: 6 }).notNull(),
   },
   (table) => [index("IDX_session_expire").on(table.expire)],
 );
 
-// User storage table (mandatory for Replit Auth)
+export const pendingRegistrations = pgTable(
+  "pending_registrations",
+  {
+    email: varchar("email", { length: 255 }).primaryKey(),
+    username: varchar("username", { length: 30 }).notNull(),
+    passwordHash: varchar("password_hash", { length: 60 }).notNull(),
+    firstName: varchar("first_name", { length: 50 }).notNull(),
+    lastName: varchar("last_name", { length: 50 }).notNull(),
+    role: varchar("role", { length: 16 }).notNull(),
+    otpHash: varchar("otp_hash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    resendAvailableAt: timestamp("resend_available_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("pending_registrations_username_uq").on(table.username),
+    index("pending_registrations_expires_idx").on(table.expiresAt),
+  ],
+);
+
+export const authRateLimits = pgTable(
+  "auth_rate_limits",
+  {
+    keyHash: varchar("key_hash", { length: 64 }).primaryKey(),
+    windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+    attemptCount: integer("attempt_count").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("auth_rate_limits_expires_idx").on(table.expiresAt)],
+);
+
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
   email: varchar("email").unique(),
@@ -136,6 +169,8 @@ export const events = pgTable("events", {
 });
 
 // News table
+export const DEFAULT_NEWS_IS_PUBLISHED = false;
+
 export const news = pgTable("news", {
   id: serial("id").primaryKey(),
   title: varchar("title").notNull(),
@@ -149,7 +184,7 @@ export const news = pgTable("news", {
   isBreaking: boolean("is_breaking").default(false),
   views: integer("views").default(0),
   likes: integer("likes").default(0),
-  isPublished: boolean("is_published").default(true),
+  isPublished: boolean("is_published").default(DEFAULT_NEWS_IS_PUBLISHED),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -210,8 +245,7 @@ export const savedJobs = pgTable("saved_jobs", {
   jobId: integer("job_id").references(() => jobs.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  // Ensure unique user-job combinations
-  index("saved_jobs_user_job_idx").on(table.userId, table.jobId)
+  uniqueIndex("saved_jobs_user_job_uq").on(table.userId, table.jobId)
 ]);
 
 // Course enrollments table
@@ -224,8 +258,7 @@ export const courseEnrollments = pgTable("course_enrollments", {
   progress: integer("progress").default(0), // percentage 0-100
   rating: integer("rating"), // 1-5 stars
 }, (table) => [
-  // Ensure unique user-course combinations
-  index("enrollments_user_course_idx").on(table.userId, table.courseId)
+  uniqueIndex("enrollments_user_course_uq").on(table.userId, table.courseId)
 ]);
 
 // Event registrations table
@@ -237,8 +270,7 @@ export const eventRegistrations = pgTable("event_registrations", {
   attendedAt: timestamp("attended_at"),
   rating: integer("rating"), // 1-5 stars
 }, (table) => [
-  // Ensure unique user-event combinations
-  index("registrations_user_event_idx").on(table.userId, table.eventId)
+  uniqueIndex("registrations_user_event_uq").on(table.userId, table.eventId)
 ]);
 
 // Dashboard sessions for time tracking
@@ -322,8 +354,7 @@ export const announcementInteractions = pgTable("announcement_interactions", {
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
-  // Ensure unique user-announcement combinations
-  index("announcement_interactions_user_announcement_idx").on(table.userId, table.announcementId)
+  uniqueIndex("announcement_interactions_user_announcement_uq").on(table.userId, table.announcementId)
 ]);
 
 // Relations

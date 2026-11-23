@@ -1,20 +1,30 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import session from "express-session";
-import connectPgSimple from "connect-pg-simple";
-import { pool } from "./db";
 import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
-import { otpStorage } from "./otp";
+import {
+  checkAuthRateLimits,
+  generateOTP,
+  getOTPHashSecret,
+  hashOTP,
+  hashRegistrationPassword,
+  normalizeEmail,
+  resendPendingRegistration,
+  storePendingRegistration,
+  verifyAndCreateAccount,
+} from "./otp";
 import { sendOTPEmail } from "./email";
-import { platform } from "./platform";
-import { randomBytes } from "node:crypto";
+import { clearSessionCookie } from "./session";
+import { enforceSameOrigin } from "./csrf";
+import { canViewResource, loadCurrentUser, requireAuth, requireRole } from "./auth-middleware";
+import { decideNewsPublication } from "./news-publishing";
 
 const MAX_PG_INT = 2147483647;
 
 function parseIdParam(idStr: string): number | null {
-  const id = parseInt(idStr, 10);
-  if (isNaN(id) || id < 1 || id > MAX_PG_INT) return null;
+  if (!/^\d+$/.test(idStr)) return null;
+  const id = Number(idStr);
+  if (!Number.isSafeInteger(id) || id < 1 || id > MAX_PG_INT) return null;
   return id;
 }
 
@@ -23,147 +33,82 @@ function sanitizeSearchInput(input: string): string | null {
   return input;
 }
 
-const otpRateLimiter = new Map<string, { count: number; resetAt: number }>();
-
-function checkOTPRateLimit(key: string, maxAttempts: number = 3, windowMs: number = 600000): boolean {
-  const now = Date.now();
-  const record = otpRateLimiter.get(key);
-  if (!record || now > record.resetAt) {
-    otpRateLimiter.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (record.count >= maxAttempts) return false;
-  record.count++;
-  return true;
-}
-
-setInterval(() => {
-  const now = Date.now();
-  const entries = Array.from(otpRateLimiter.entries());
-  for (const [key, record] of entries) {
-    if (now > record.resetAt) otpRateLimiter.delete(key);
-  }
-}, 60000);
-
 export async function registerRoutes(app: Express): Promise<Server> {
-  const PgSession = connectPgSimple(session);
-  
-  const sessionConfig: session.SessionOptions = {
-    secret: platform.env.sessionSecret || randomBytes(32).toString('hex'),
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      secure: process.env.NODE_ENV === 'production',
-      httpOnly: true,
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days for persistent login
-    }
-  };
+  app.use("/api", enforceSameOrigin);
+  app.use("/api", loadCurrentUser((userId) => storage.getUser(userId)));
+  const checkAuth = requireAuth();
+  const checkCreator = requireRole(["creator"], "Creator access required");
+  const checkAdmin = requireRole(["admin"], "Admin access required");
+  const checkCreatorOrAdmin = requireRole(
+    ["creator", "admin"],
+    "Creator or Admin access required",
+  );
 
-  // Use PostgreSQL session store if database is available
-  if (pool) {
-    sessionConfig.store = new PgSession({
-      pool: pool,
-      tableName: 'session',
-      createTableIfMissing: true,
-      errorLog: (msg: any) => {
-        const errorMsg = typeof msg === 'string' ? msg : (msg?.message || String(msg));
-        if (!errorMsg.includes('already exists')) {
-          console.error('PGSession error:', msg);
-        }
-      }
-    });
-    console.log("Using PostgreSQL session store for persistent sessions");
-  } else {
-    console.log("Using in-memory session store (sessions will be lost on restart)");
-  }
+  const genericOtpMessage =
+    "If the registration can be processed, a verification code will be sent.";
 
-  // app.use(session(sessionConfig));
-
-  // Global handler for database index errors surfacing through sessions
-  app.use((err: any, _req: any, res: any, next: any) => {
-    if (err && err.message && err.message.includes('IDX_session_expire')) {
-      return next();
-    }
-    next(err);
-  });
-
-  // Authentication routes
-  
-  // Custom user fetcher that works with our session setup
-  app.get('/api/auth/user', async (req, res) => {
-    try {
-      const userId = (req as any).session?.userId;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-      const { password: _, ...safeUser } = user as any;
-      res.json(safeUser);
-    } catch (error) {
-      console.error("Get user error:", error);
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
   // Step 1: Send OTP to email for verification
   app.post('/api/auth/send-otp', async (req, res) => {
     try {
       const { email, username, password, firstName, lastName } = req.body;
-      
-      if (!email || !username || !password || !firstName || !lastName) {
+
+      if (
+        typeof email !== "string" ||
+        typeof username !== "string" ||
+        typeof password !== "string" ||
+        typeof firstName !== "string" ||
+        typeof lastName !== "string"
+      ) {
         return res.status(400).json({ message: "All fields are required" });
       }
 
-      if (!checkOTPRateLimit(email.toLowerCase())) {
-        return res.status(429).json({ message: "Too many OTP requests. Please wait 10 minutes before trying again." });
-      }
-      
+      const normalizedEmail = normalizeEmail(email);
       const safeRole = req.body.role === 'creator' ? 'creator' : 'user';
-      
-      const userData = insertUserSchema.parse({ ...req.body, role: safeRole });
-      
-      // Check if email already exists
-      const existingEmailUser = await storage.getUserByEmail(email);
-      if (existingEmailUser) {
-        return res.status(409).json({ message: "Email already exists" });
+      const userData = insertUserSchema.parse({
+        ...req.body,
+        email: normalizedEmail,
+        username: username.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        role: safeRole,
+      });
+
+      const rateAllowed = await checkAuthRateLimits(
+        "registration",
+        normalizedEmail,
+        req.ip || "unknown",
+      );
+      if (!rateAllowed) {
+        return res.status(429).json({ message: genericOtpMessage });
       }
 
-      // Check if username already exists
-      const existingUsernameUser = await storage.getUserByUsername(username);
-      if (existingUsernameUser) {
-        return res.status(409).json({ message: "Username already exists" });
+      const otp = generateOTP();
+      const hashSecret = getOTPHashSecret();
+      const passwordHash = await hashRegistrationPassword(userData.password);
+      const stored = await storePendingRegistration(
+        {
+          email: normalizedEmail,
+          username: userData.username,
+          passwordHash,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          role: safeRole,
+        },
+        hashOTP(normalizedEmail, otp, hashSecret),
+      );
+
+      if (stored) {
+        const emailSent = await sendOTPEmail(normalizedEmail, otp);
+        if (!emailSent) {
+          return res.status(503).json({ message: "Verification email could not be sent. Please retry." });
+        }
       }
 
-      // Generate and store OTP
-      const otp = otpStorage.generateOTP();
-      const storeResult = otpStorage.storeOTP(email, otp, {
-        email,
-        username,
-        password,
-        firstName,
-        lastName,
-        role: safeRole
-      });
-      
-      if (!storeResult.success) {
-        return res.status(409).json({ message: storeResult.error });
-      }
-      
-      // Send OTP email
-      const emailSent = await sendOTPEmail(email, otp);
-      
-      if (!emailSent) {
-        return res.status(500).json({ message: "Failed to send verification email. Please try again." });
-      }
-      
-      res.json({ 
-        success: true, 
-        message: "Verification code sent to your email. It will expire in 3 minutes." 
-      });
+      res.json({ success: true, message: genericOtpMessage });
     } catch (error: any) {
-      console.error("Send OTP error:", error);
+      console.error("Send OTP request failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       if (error.name === 'ZodError') {
         return res.status(400).json({ 
           message: "Validation failed", 
@@ -179,38 +124,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { email, otp } = req.body;
       
-      if (!email || !otp) {
+      if (typeof email !== "string" || typeof otp !== "string" || !email || !otp) {
         return res.status(400).json({ message: "Email and OTP are required" });
       }
-      
-      // Verify OTP
-      const verification = otpStorage.verifyOTP(email, otp);
-      
-      if (!verification.valid) {
-        return res.status(400).json({ message: verification.error });
-      }
-      
-      // OTP is valid, create the account
-      const userData = verification.userData!;
-      
-      // Double-check email/username availability (in case of race condition)
-      const existingEmailUser = await storage.getUserByEmail(userData.email);
-      if (existingEmailUser) {
-        return res.status(409).json({ message: "Email already exists" });
+
+      if (typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+        return res.status(400).json({ message: "Verification could not be completed. Request a new code." });
       }
 
-      const existingUsernameUser = await storage.getUserByUsername(userData.username);
-      if (existingUsernameUser) {
-        return res.status(409).json({ message: "Username already exists" });
+      const normalizedEmail = normalizeEmail(email);
+      const rateAllowed = await checkAuthRateLimits(
+        "verification",
+        normalizedEmail,
+        req.ip || "unknown",
+      );
+      if (!rateAllowed) {
+        return res.status(429).json({ message: "Verification could not be completed. Request a new code." });
       }
 
-      // Create the account
-      const user = await storage.createAccount(userData as any);
-      
-      // Don't auto-login - user must login manually after registration
+      const verified = await verifyAndCreateAccount(
+        normalizedEmail,
+        otp,
+        getOTPHashSecret(),
+      );
+      if (!verified) {
+        return res.status(400).json({ message: "Verification could not be completed. Request a new code." });
+      }
       res.status(201).json({ success: true, message: "Account created successfully. Please login." });
     } catch (error: any) {
-      console.error("Verify OTP error:", error);
+      console.error("OTP verification failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       res.status(500).json({ message: "Verification failed. Please try again." });
     }
   });
@@ -220,36 +164,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { email } = req.body;
       
-      if (!email) {
+      if (typeof email !== "string" || !email) {
         return res.status(400).json({ message: "Email is required" });
       }
 
-      if (!checkOTPRateLimit(email.toLowerCase())) {
-        return res.status(429).json({ message: "Too many OTP requests. Please wait 10 minutes before trying again." });
+      const normalizedEmail = normalizeEmail(email);
+      const rateAllowed = await checkAuthRateLimits(
+        "registration",
+        normalizedEmail,
+        req.ip || "unknown",
+      );
+      if (!rateAllowed) {
+        return res.status(429).json({ message: genericOtpMessage });
       }
-      
-      const newOtp = otpStorage.resendOTP(email);
-      
-      if (!newOtp) {
-        return res.status(400).json({ 
-          message: "No pending registration found for this email. Please start the signup process again." 
-        });
+
+      const newOtp = generateOTP();
+      const updated = await resendPendingRegistration(
+        normalizedEmail,
+        hashOTP(normalizedEmail, newOtp, getOTPHashSecret()),
+      );
+      if (updated && !(await sendOTPEmail(normalizedEmail, newOtp))) {
+        return res.status(503).json({ message: "Verification email could not be sent. Please retry." });
       }
-      
-      // Send OTP email
-      const emailSent = await sendOTPEmail(email, newOtp);
-      
-      if (!emailSent) {
-        return res.status(500).json({ message: "Failed to send verification email. Please try again." });
-      }
-      
-      res.json({ 
-        success: true, 
-        message: "New verification code sent. It will expire in 3 minutes." 
-      });
+
+      res.json({ success: true, message: genericOtpMessage });
     } catch (error: any) {
-      console.error("Resend OTP error:", error);
-      res.status(500).json({ message: "Failed to resend verification code" });
+      console.error("Resend OTP request failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      res.status(500).json({ message: "Unable to process verification request." });
     }
   });
 
@@ -265,26 +208,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Validate request body with Zod schema
       const loginData = loginSchema.parse(req.body);
 
+      const rateAllowed = await checkAuthRateLimits(
+        "login",
+        loginData.emailOrUsername.trim().toLowerCase(),
+        req.ip || "unknown",
+      );
+      if (!rateAllowed) {
+        return res.status(429).json({ message: "Too many login attempts. Please try again later." });
+      }
+
       const user = await storage.authenticateUser(loginData.emailOrUsername, loginData.password);
       if (!user) {
         return res.status(401).json({ message: "Invalid credentials" });
       }
 
-      // Use a custom property if session is not available for some reason, 
-      // but session should be handled by replitAuth or express-session.
-      if (!(req as any).session) {
-        console.warn("Session not available, fall back to request property");
-        (req as any).userSession = { userId: user.id, userRole: user.role };
-      } else {
-        (req as any).session.userId = user.id;
-        (req as any).session.userRole = user.role;
-      }
-      
-      const { password: _, ...safeUser } = user as any;
-      const redirectTo = user.role === 'admin' ? '/dashboard/admin' : user.role === 'creator' ? '/dashboard/creator' : '/dashboard/user';
-      res.json({ success: true, user: safeUser, redirectTo });
+      req.session.regenerate((regenerateError) => {
+        if (regenerateError) {
+          console.error("Session regeneration failed", {
+            errorName: regenerateError.name,
+          });
+          return res.status(500).json({ message: "Login failed" });
+        }
+
+        req.session.userId = user.id;
+        req.session.save((saveError) => {
+          if (saveError) {
+            console.error("Session persistence failed", { errorName: saveError.name });
+            return res.status(500).json({ message: "Login failed" });
+          }
+
+          const { password: _password, ...safeUser } = user;
+          const redirectTo = user.role === 'admin'
+            ? '/dashboard/admin'
+            : user.role === 'creator'
+              ? '/dashboard/creator'
+              : '/dashboard/user';
+          res.json({ success: true, user: safeUser, redirectTo });
+        });
+      });
     } catch (error: any) {
-      console.error("Login error:", error);
+      console.error("Login request failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       if (error.name === 'ZodError') {
         return res.status(400).json({ 
           message: "Validation failed", 
@@ -297,70 +262,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/auth/logout', async (req, res) => {
     try {
-      if (!(req as any).session || !(req as any).session.userId) {
+      if (!req.session?.userId) {
+        clearSessionCookie(res);
         return res.json({ success: true });
       }
-      (req as any).session.destroy((err: any) => {
+      req.session.destroy((err) => {
         if (err) {
-          console.error("Logout error:", err);
+          console.error("Logout session destruction failed", { errorName: err.name });
           res.status(500).json({ message: "Logout failed" });
         } else {
+          clearSessionCookie(res);
           res.json({ success: true });
         }
       });
     } catch (error) {
-      console.error("Logout error:", error);
+      console.error("Logout failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       res.status(500).json({ message: "Logout failed" });
     }
   });
 
-  // Middleware to check if user is authenticated
-  const checkAuth = (req: any, res: any, next: any) => {
-    if (req.session && req.session.userId) {
-      next();
-    } else {
-      res.status(401).json({ message: "Unauthorized" });
-    }
-  };
-
-  // Middleware to check if user is a creator
-  const checkCreator = (req: any, res: any, next: any) => {
-    if (req.session && req.session.userId && req.session.userRole === 'creator') {
-      next();
-    } else {
-      res.status(403).json({ message: "Creator access required" });
-    }
-  };
-
-  // Middleware to check if user is an admin
-  const checkAdmin = (req: any, res: any, next: any) => {
-    if (req.session && req.session.userId && req.session.userRole === 'admin') {
-      next();
-    } else {
-      res.status(403).json({ message: "Admin access required" });
-    }
-  };
-
-  // Middleware to check if user is a creator or admin (can create content)
-  const checkCreatorOrAdmin = (req: any, res: any, next: any) => {
-    if (req.session && req.session.userId && (req.session.userRole === 'creator' || req.session.userRole === 'admin')) {
-      next();
-    } else {
-      res.status(403).json({ message: "Creator or Admin access required" });
-    }
-  };
-
   app.get('/api/auth/user', checkAuth, async (req: any, res) => {
     try {
-      const userId = req.session.userId;
-      const user = await storage.getUser(userId);
-      if (user) {
-        const { password: _, ...safeUser } = user as any;
-        return res.json(safeUser);
+      const user = req.authUser;
+      if (!user) {
+        return res.status(401).json({ message: "Unauthorized" });
       }
-      res.json(user);
+      const { password: _password, ...safeUser } = user;
+      return res.json(safeUser);
     } catch (error) {
-      console.error("Error fetching user:", error);
+      console.error("Error fetching user", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       res.status(500).json({ message: "Failed to fetch user" });
     }
   });
@@ -383,7 +317,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ success: true, message: "Password changed successfully" });
     } catch (error: any) {
-      console.error("Password change error:", error);
+      console.error("Password change failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       if (error.name === 'ZodError') {
         return res.status(400).json({ 
           message: "Validation failed", 
@@ -404,7 +340,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { password: _, ...safeUser } = updatedUser as any;
       res.json({ success: true, user: safeUser });
     } catch (error: any) {
-      console.error("Profile update error:", error);
+      console.error("Profile update failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
       if (error.name === 'ZodError') {
         return res.status(400).json({ 
           message: "Validation failed", 
@@ -421,11 +359,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { location, type, level, search } = req.query;
       
       if (search) {
-        const sanitized = sanitizeSearchInput(search as string);
+        if (typeof search !== "string" || search.length > 200) {
+          return res.status(400).json({ message: "Invalid search query" });
+        }
+        const sanitized = sanitizeSearchInput(search);
         if (sanitized === null) {
           return res.status(400).json({ message: "Invalid search query" });
         }
-        const jobs = await storage.searchJobs(sanitized);
+        const jobs = await storage.searchJobs(
+          sanitized,
+          req.authUser?.role === "admin",
+        );
         res.json(jobs);
         return;
       }
@@ -436,7 +380,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (level) filters.level = level;
 
       // Only show approved content to regular users, all content to admins
-      if (req.session && req.session.userRole === 'admin') {
+      if (req.authUser?.role === 'admin') {
         filters.showAll = true;
       } else {
         filters.status = 'approved';
@@ -457,7 +401,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       const job = await storage.getJobById(id);
-      if (!job) {
+      if (
+        !job ||
+        !canViewResource(
+          req.authUser,
+          job.posterId,
+          job.status === "approved" && job.isActive === true,
+        )
+      ) {
         return res.status(404).json({ message: "Job not found" });
       }
       res.json(job);
@@ -494,7 +445,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if user owns this job or is admin
-      if (job.posterId !== req.session.userId && req.session.userRole !== 'admin') {
+      if (job.posterId !== req.session.userId && req.authUser?.role !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this job" });
       }
       
@@ -516,7 +467,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isFree !== undefined) filters.isFree = isFree === 'true';
 
       // Only show approved content to regular users, all content to admins
-      if (req.session && req.session.userRole === 'admin') {
+      if (req.authUser?.role === 'admin') {
         filters.showAll = true;
       } else {
         filters.status = 'approved';
@@ -537,7 +488,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       const course = await storage.getCourseById(id);
-      if (!course) {
+      if (
+        !course ||
+        !canViewResource(
+          req.authUser,
+          course.instructorId,
+          course.status === "approved" && course.isPublished === true,
+        )
+      ) {
         return res.status(404).json({ message: "Course not found" });
       }
       res.json(course);
@@ -574,7 +532,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if user owns this course or is admin
-      if (course.instructorId !== req.session.userId && req.session.userRole !== 'admin') {
+      if (course.instructorId !== req.session.userId && req.authUser?.role !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this course" });
       }
       
@@ -595,7 +553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (category) filters.category = category;
 
       // Only show approved content to regular users, all content to admins
-      if (req.session && req.session.userRole === 'admin') {
+      if (req.authUser?.role === 'admin') {
         filters.showAll = true;
       } else {
         filters.status = 'approved';
@@ -616,7 +574,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       const content = await storage.getContentById(id);
-      if (!content) {
+      if (
+        !content ||
+        !canViewResource(
+          req.authUser,
+          content.authorId,
+          content.status === "approved" && content.isPublished === true,
+        )
+      ) {
         return res.status(404).json({ message: "Content not found" });
       }
       
@@ -657,7 +622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if user owns this content or is admin
-      if (content.authorId !== req.session.userId && req.session.userRole !== 'admin') {
+      if (content.authorId !== req.session.userId && req.authUser?.role !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this content" });
       }
       
@@ -691,7 +656,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (type) filters.type = type;
 
       // Only show approved content to regular users, all content to admins
-      if (req.session && req.session.userRole === 'admin') {
+      if (req.authUser?.role === 'admin') {
         filters.showAll = true;
       } else {
         filters.status = 'approved';
@@ -712,7 +677,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       const event = await storage.getEventById(id);
-      if (!event) {
+      if (
+        !event ||
+        !canViewResource(
+          req.authUser,
+          event.organizerId,
+          event.status === "approved" && event.isActive === true,
+        )
+      ) {
         return res.status(404).json({ message: "Event not found" });
       }
       res.json(event);
@@ -749,7 +721,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Check if user owns this event or is admin
-      if (event.organizerId !== req.session.userId && req.session.userRole !== 'admin') {
+      if (event.organizerId !== req.session.userId && req.authUser?.role !== 'admin') {
         return res.status(403).json({ message: "Not authorized to delete this event" });
       }
       
@@ -768,7 +740,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const filters: any = {};
       if (category) filters.category = category;
 
-      const news = await storage.getNews(filters);
+      const news = await storage.getNews({
+        ...filters,
+        showAll: req.authUser?.role === "admin",
+      });
       res.json(news);
     } catch (error) {
       console.error("Error fetching news:", error);
@@ -783,7 +758,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid ID" });
       }
       const news = await storage.getNewsById(id);
-      if (!news) {
+      if (
+        !news ||
+        !canViewResource(
+          req.authUser,
+          undefined,
+          news.isPublished === true,
+        )
+      ) {
         return res.status(404).json({ message: "News not found" });
       }
       
@@ -799,7 +781,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/news', checkCreatorOrAdmin, async (req, res) => {
     try {
-      const newsData = insertNewsSchema.parse(req.body);
+      const submittedNews = insertNewsSchema.parse(req.body);
+      const publication = decideNewsPublication(
+        req.authUser?.role,
+        submittedNews.isPublished,
+      );
+      if (!publication.authorized) {
+        return res.status(403).json({ message: "Only administrators can publish news" });
+      }
+
+      const newsData = {
+        ...submittedNews,
+        isPublished: publication.isPublished,
+      };
       const news = await storage.createNews(newsData);
       res.status(201).json(news);
     } catch (error) {
@@ -818,7 +812,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!existing) {
         return res.status(404).json({ message: "News not found" });
       }
-      const updatedNews = await storage.updateNews(id, req.body);
+      const submittedNews = insertNewsSchema.partial().parse(req.body);
+      const publication = decideNewsPublication(
+        req.authUser?.role,
+        submittedNews.isPublished,
+      );
+      if (!publication.authorized) {
+        return res.status(403).json({ message: "Only administrators can publish news" });
+      }
+      const newsData = {
+        ...submittedNews,
+        ...(submittedNews.isPublished !== undefined
+          ? { isPublished: publication.isPublished }
+          : {}),
+      };
+      const updatedNews = await storage.updateNews(id, newsData);
       res.json(updatedNews);
     } catch (error) {
       console.error("Error updating news:", error);
@@ -849,6 +857,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseIdParam(req.params.id);
       if (id === null) {
         return res.status(400).json({ message: "Invalid ID" });
+      }
+      const currentNews = await storage.getNewsById(id);
+      if (
+        !currentNews ||
+        !canViewResource(
+          req.authUser,
+          undefined,
+          currentNews.isPublished === true,
+        )
+      ) {
+        return res.status(404).json({ message: "News not found" });
       }
       await storage.incrementNewsLikes(id);
       const updatedNews = await storage.getNewsById(id);
@@ -1164,8 +1183,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sessionId = parseIdParam(req.params.sessionId);
       if (sessionId === null) return res.status(400).json({ message: "Invalid session ID" });
       const { timeSpentMinutes } = req.body;
-      
-      await storage.updateSessionTime(sessionId, timeSpentMinutes);
+      if (
+        !Number.isInteger(timeSpentMinutes) ||
+        timeSpentMinutes < 0 ||
+        timeSpentMinutes > 24 * 60
+      ) {
+        return res.status(400).json({ message: "Invalid session duration" });
+      }
+
+      await storage.updateSessionTime(req.session.userId, sessionId, timeSpentMinutes);
       res.json({ success: true });
     } catch (error) {
       console.error("Error updating session time:", error);

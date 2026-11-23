@@ -1,39 +1,26 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
-import { setupVite, serveStatic, log } from "./vite";
-import { getSession } from "./replitAuth";
+import { serveStatic } from "./static";
+import { log } from "./log";
 import { platform } from "./platform";
+import { createSessionMiddleware } from "./session";
+import { cleanupExpiredAuthState } from "./otp";
+import { pool } from "./db";
 
 const app = express();
 app.set("trust proxy", 1);
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
-app.use(getSession());
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: false, limit: "1mb" }));
+app.use(createSessionMiddleware());
 
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
 
   res.on("finish", () => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
-
-      if (logLine.length > 80) {
-        logLine = logLine.slice(0, 79) + "…";
-      }
-
-      log(logLine);
+      log(`${req.method} ${path} ${res.statusCode} in ${duration}ms`);
     }
   });
 
@@ -45,28 +32,39 @@ app.use((req, res, next) => {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    const message = status < 500 ? err.message : "Internal Server Error";
 
+    console.error("Unhandled request error", {
+      status,
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
     if (!res.headersSent) {
-      if (err.message && err.message.includes('IDX_session_expire')) {
-        return;
-      }
       res.status(status).json({ message });
     }
   });
+
+  if (pool) {
+    const cleanupTimer = setInterval(() => {
+      void cleanupExpiredAuthState().catch((error: unknown) => {
+        console.error("Expired authentication state cleanup failed", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+      });
+    }, 60 * 1000);
+    cleanupTimer.unref();
+  }
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
   if (app.get("env") === "development") {
+    const viteModulePath = "./vite";
+    const { setupVite } = await import(viteModulePath);
     await setupVite(app, server);
   } else {
     serveStatic(app);
   }
 
-  // ALWAYS serve the app on port 5000
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
   const port = platform.env.port;
   server.listen({
     port,

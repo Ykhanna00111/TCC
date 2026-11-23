@@ -72,7 +72,7 @@ export interface IStorage {
   createJob(job: InsertJob): Promise<Job>;
   updateJob(id: number, job: Partial<InsertJob>): Promise<Job>;
   deleteJob(id: number): Promise<void>;
-  searchJobs(query: string): Promise<Job[]>;
+  searchJobs(query: string, showAll?: boolean): Promise<Job[]>;
 
   // Course operations
   getCourses(filters?: { category?: string; level?: string; isFree?: boolean; status?: string; showAll?: boolean }): Promise<Course[]>;
@@ -98,7 +98,7 @@ export interface IStorage {
   deleteEvent(id: number): Promise<void>;
 
   // News operations
-  getNews(filters?: { category?: string }): Promise<News[]>;
+  getNews(filters?: { category?: string; showAll?: boolean }): Promise<News[]>;
   getNewsById(id: number): Promise<News | undefined>;
   createNews(news: InsertNews): Promise<News>;
   updateNews(id: number, news: Partial<InsertNews>): Promise<News>;
@@ -139,7 +139,7 @@ export interface IStorage {
   // Dashboard session tracking
   startDashboardSession(userId: string, page: string): Promise<DashboardSession>;
   endDashboardSession(userId: string, sessionId: number): Promise<void>;
-  updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void>;
+  updateSessionTime(userId: string, sessionId: number, timeSpentMinutes: number): Promise<void>;
 
   // Moderation operations
   getPendingContent(type?: string): Promise<any[]>;
@@ -205,38 +205,6 @@ class MemStorage implements IStorage {
   private nextModerationId = 1;
   private nextAnnouncementId = 1;
   private nextProfileStatsId = 1;
-
-  constructor() {
-    this.initializeAdminAccount();
-  }
-
-  private async initializeAdminAccount() {
-    const adminPassword = await bcrypt.hash('Admin@123', 12);
-    const adminUser: User = {
-      id: 'admin-' + Date.now(),
-      email: 'admin@thecyberconnect.com',
-      username: 'admin',
-      password: adminPassword,
-      firstName: 'Admin',
-      lastName: 'User',
-      profileImageUrl: null,
-      role: 'admin',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    
-    this.users.set(adminUser.id, adminUser);
-    this.usersByEmail.set(adminUser.email!, adminUser);
-    this.usersByUsername.set(adminUser.username!, adminUser);
-    
-    console.log('\n===========================================');
-    console.log('DEFAULT ADMIN ACCOUNT CREATED');
-    console.log('===========================================');
-    console.log('Username: admin');
-    console.log('Email: admin@thecyberconnect.com');
-    console.log('Password: Admin@123');
-    console.log('===========================================\n');
-  }
 
   async getUser(id: string): Promise<User | undefined> {
     return this.users.get(id);
@@ -372,9 +340,13 @@ class MemStorage implements IStorage {
     }
   }
 
-  async searchJobs(query: string): Promise<Job[]> {
+  async searchJobs(query: string, showAll = false): Promise<Job[]> {
     return Array.from(this.jobs.values())
-      .filter(j => j.isActive && j.title?.toLowerCase().includes(query.toLowerCase()))
+      .filter(j =>
+        j.isActive &&
+        (showAll || j.status === "approved") &&
+        j.title?.toLowerCase().includes(query.toLowerCase()),
+      )
       .sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
   }
 
@@ -537,8 +509,10 @@ class MemStorage implements IStorage {
     }
   }
 
-  async getNews(filters?: { category?: string }): Promise<News[]> {
-    let news = Array.from(this.newsItems.values()).filter(n => n.isPublished);
+  async getNews(filters?: { category?: string; showAll?: boolean }): Promise<News[]> {
+    let news = Array.from(this.newsItems.values()).filter(
+      (item) => filters?.showAll || item.isPublished,
+    );
     if (filters?.category) news = news.filter(n => n.category === filters.category);
     return news.sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
   }
@@ -804,9 +778,13 @@ class MemStorage implements IStorage {
     }
   }
 
-  async updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void> {
+  async updateSessionTime(
+    userId: string,
+    sessionId: number,
+    timeSpentMinutes: number,
+  ): Promise<void> {
     const session = this.dashboardSessionsMap.get(sessionId);
-    if (session) {
+    if (session && session.userId === userId) {
       session.timeSpentMinutes = timeSpentMinutes;
       this.dashboardSessionsMap.set(sessionId, session);
     }
@@ -1443,16 +1421,18 @@ export class DatabaseStorage implements IStorage {
     await db.update(jobs).set({ isActive: false }).where(eq(jobs.id, id));
   }
 
-  async searchJobs(query: string): Promise<Job[]> {
+  async searchJobs(query: string, showAll = false): Promise<Job[]> {
+    const conditions = [
+      eq(jobs.isActive, true),
+      ilike(jobs.title, `%${query}%`),
+    ];
+    if (!showAll) {
+      conditions.push(eq(jobs.status, "approved"));
+    }
     return await db
       .select()
       .from(jobs)
-      .where(
-        and(
-          eq(jobs.isActive, true),
-          ilike(jobs.title, `%${query}%`)
-        )
-      )
+      .where(and(...conditions))
       .orderBy(desc(jobs.createdAt));
   }
 
@@ -1606,14 +1586,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   // News operations
-  async getNews(filters?: { category?: string }): Promise<News[]> {
-    const conditions = [eq(news.isPublished, true)];
+  async getNews(filters?: { category?: string; showAll?: boolean }): Promise<News[]> {
+    const conditions = [];
 
+    if (!filters?.showAll) {
+      conditions.push(eq(news.isPublished, true));
+    }
     if (filters?.category) {
       conditions.push(eq(news.category, filters.category));
     }
 
-    return await db.select().from(news).where(and(...conditions)).orderBy(desc(news.createdAt));
+    return await db
+      .select()
+      .from(news)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(news.createdAt));
   }
 
   async getNewsById(id: number): Promise<News | undefined> {
@@ -2000,33 +1987,36 @@ export class DatabaseStorage implements IStorage {
       );
   }
 
-  async updateSessionTime(sessionId: number, timeSpentMinutes: number): Promise<void> {
-    await db
+  async updateSessionTime(
+    userId: string,
+    sessionId: number,
+    timeSpentMinutes: number,
+  ): Promise<void> {
+    const [updatedSession] = await db
       .update(dashboardSessions)
       .set({
         timeSpentMinutes,
         sessionEnd: new Date()
       })
-      .where(eq(dashboardSessions.id, sessionId));
+      .where(
+        and(
+          eq(dashboardSessions.id, sessionId),
+          eq(dashboardSessions.userId, userId),
+        ),
+      )
+      .returning({ userId: dashboardSessions.userId });
 
-    // Update total time in profile stats
-    const session = await db
-      .select()
-      .from(dashboardSessions)
-      .where(eq(dashboardSessions.id, sessionId))
-      .limit(1);
-
-    if (session[0]) {
-      const currentStats = await this.getProfileStats(session[0].userId);
+    if (updatedSession) {
+      const currentStats = await this.getProfileStats(updatedSession.userId);
       const newTotalTime = (currentStats?.totalTimeSpent || 0) + timeSpentMinutes;
       
       if (!currentStats) {
         await this.createProfileStats({ 
-          userId: session[0].userId, 
+          userId: updatedSession.userId,
           totalTimeSpent: newTotalTime 
         } as InsertProfileStats);
       } else {
-        await this.updateProfileStats(session[0].userId, { totalTimeSpent: newTotalTime });
+        await this.updateProfileStats(updatedSession.userId, { totalTimeSpent: newTotalTime });
       }
     }
   }
@@ -2661,6 +2651,10 @@ export class DatabaseStorage implements IStorage {
     
     return recentRegistrations;
   }
+}
+
+if (!db && process.env.NODE_ENV === "production") {
+  throw new Error("Database-backed storage is required in production");
 }
 
 export const storage = db ? new DatabaseStorage() : new MemStorage();

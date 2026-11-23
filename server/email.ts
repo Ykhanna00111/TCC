@@ -1,56 +1,18 @@
 import { Resend } from "resend";
 import { platform } from "./platform";
 
-// Handles credentials for both Render (env vars)
-// and Replit (Connectors)
-async function getCredentials() {
-  // Preferred path: Render / manual env vars
-  if (platform.env.resendApiKey) {
-    return {
-      apiKey: platform.env.resendApiKey,
-      fromEmail:
-        process.env.RESEND_FROM_EMAIL || "noreply@thecyberconnect.xyz",
-    };
+function getCredentials() {
+  if (!platform.env.resendApiKey) {
+    throw new Error("RESEND_API_KEY is required to send verification email");
   }
-
-  // Replit Connectors fallback
-  const hostname = platform.replit.connectorsHostname;
-  const xReplitToken = platform.replit.identity
-    ? "repl " + platform.replit.identity
-    : process.env.WEB_REPL_RENEWAL
-    ? "depl " + process.env.WEB_REPL_RENEWAL
-    : null;
-
-  if (!xReplitToken || !hostname) {
-    throw new Error(
-      "Resend credentials not found. Please set RESEND_API_KEY."
-    );
-  }
-
-  const connectionSettings = await fetch(
-    `https://${hostname}/api/v2/connection?include_secrets=true&connector_names=resend`,
-    {
-      headers: {
-        Accept: "application/json",
-        "X_REPLIT_TOKEN": xReplitToken,
-      },
-    }
-  )
-    .then((res) => res.json())
-    .then((data) => data.items?.[0]);
-
-  if (!connectionSettings?.settings?.api_key) {
-    throw new Error("Resend connector not configured");
-  }
-
   return {
-    apiKey: connectionSettings.settings.api_key,
-    fromEmail: connectionSettings.settings.from_email,
+    apiKey: platform.env.resendApiKey,
+    fromEmail: process.env.RESEND_FROM_EMAIL || "noreply@thecyberconnect.xyz",
   };
 }
 
-export async function getUncachableResendClient() {
-  const { apiKey, fromEmail } = await getCredentials();
+export function getUncachableResendClient() {
+  const { apiKey, fromEmail } = getCredentials();
   return {
     client: new Resend(apiKey),
     fromEmail,
@@ -62,12 +24,9 @@ export async function sendOTPEmail(
   otp: string
 ): Promise<boolean> {
   try {
-    const { client, fromEmail } = await getUncachableResendClient();
+    const { client, fromEmail } = getUncachableResendClient();
 
-    // 🔍 TEMPORARY LOG — remove after verification
-    console.log("OTP sender being used:", fromEmail);
-
-    await client.emails.send({
+    const result = await client.emails.send({
       from: `TheCyberConnect <${fromEmail}>`,
       to: toEmail,
       subject: "Your OTP Code",
@@ -83,9 +42,17 @@ export async function sendOTPEmail(
       `,
     });
 
+    if (result.error) {
+      console.error("Resend rejected verification email", {
+        errorName: result.error.name,
+      });
+      return false;
+    }
+
     return true;
   } catch (error) {
-    console.error("Failed to send OTP email:", error);
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    console.error("Failed to send OTP email", { errorName });
     return false;
   }
 }

@@ -252,7 +252,7 @@ export default function CleanLogin() {
         queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
         
         setTimeout(() => {
-          window.location.href = '/dashboard';
+          window.location.href = data.redirectTo || '/dashboard';
         }, 500);
       } else {
         toast({

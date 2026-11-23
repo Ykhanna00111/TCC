@@ -12,15 +12,18 @@ TheCyberConnect is a comprehensive Unified Cybersecurity Platform designed to em
 The platform utilizes a modern web stack:
 -   **Frontend**: React.js with TypeScript using Vite, styled with Tailwind CSS and Radix UI components.
 -   **Backend**: Express.js server managing sessions and API routes.
--   **Database**: Supabase PostgreSQL with Drizzle ORM for type-safe database interactions. Migrated from Neon to Supabase using the `pg` driver with standard PostgreSQL Pool.
--   **Authentication**: Local authentication system with bcrypt for password hashing and session management. It includes role-based access control (user, creator, admin) and auto-login after registration. OTP-based email verification for registration.
+-   **Database**: PostgreSQL with Drizzle ORM and the `pg` driver. Neon is the intended development provider; production configuration is supplied independently by the hosting environment.
+-   **Authentication**: Local email/password authentication with bcrypt, PostgreSQL-backed sessions, database-refreshed roles, and OTP email verification. Registration requires a separate login.
 -   **Security**:
     -   Password hashes are stripped from all API responses using object destructuring.
-    -   Session secret uses `crypto.randomBytes()` fallback if `SESSION_SECRET` env var is not set.
-    -   OTP codes are never logged to console.
-    -   OTP endpoints are rate-limited (3 requests per email per 10 minutes) using in-memory tracking.
+    -   Production requires an externally configured `SESSION_SECRET` (at least 32 bytes) and PostgreSQL.
+    -   Sessions use the singular `session` table expected by `connect-pg-simple`; expired rows are pruned.
+    -   Cookie-authenticated API mutations require a same-origin `Origin` or `Referer`.
+    -   OTP state and hashed rate-limit keys are stored in PostgreSQL; passwords are bcrypt-hashed before persistence.
     -   Role-aware login redirects (admin → /dashboard/admin, creator → /dashboard/creator, user → /dashboard/user).
     -   **Privilege escalation prevention**: Registration role is server-side enforced to only 'user' or 'creator'. Any other role (including 'admin') is normalized to 'user'. Schema validation also enforces this via z.enum.
+    -   Initial administrator provisioning is explicit, guarded, and never overwrites an existing administrator.
+    -   Database connections require `DATABASE_TARGET` and an exact `DATABASE_EXPECTED_HOST` match; keep development and production credentials separate.
     -   **Integer overflow protection**: All resource ID parameters are validated against PostgreSQL integer max (2,147,483,647) and must be positive integers. Returns 400 for invalid IDs.
     -   **Input sanitization**: Null bytes in search queries are rejected with 400. All name fields have max length limits (50 chars for names, 255 for emails).
     -   **Graceful logout**: Logout endpoint handles missing sessions without crashing.

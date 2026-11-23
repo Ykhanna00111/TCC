@@ -29,7 +29,8 @@ export default function AdminDashboard() {
   const [editingNews, setEditingNews] = useState<any>(null);
   const [newsForm, setNewsForm] = useState({
     title: '', description: '', content: '', category: 'tech',
-    imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false
+    imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false,
+    isPublished: false,
   });
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -90,9 +91,14 @@ export default function AdminDashboard() {
     mutationFn: async (data: any) => {
       await apiRequest('POST', '/api/news', data);
     },
-    onSuccess: () => {
+    onSuccess: (_result, submittedNews) => {
       queryClient.invalidateQueries({ queryKey: ['/api/news'] });
-      toast({ title: 'News Created', description: 'News article published successfully.' });
+      toast({
+        title: 'News Created',
+        description: submittedNews.isPublished
+          ? 'News article published successfully.'
+          : 'News article saved as an unpublished draft.',
+      });
       resetNewsForm();
     },
     onError: () => {
@@ -104,9 +110,14 @@ export default function AdminDashboard() {
     mutationFn: async ({ id, data }: { id: number; data: any }) => {
       await apiRequest('PUT', `/api/news/${id}`, data);
     },
-    onSuccess: () => {
+    onSuccess: (_result, { data }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/news'] });
-      toast({ title: 'News Updated', description: 'News article updated successfully.' });
+      toast({
+        title: 'News Updated',
+        description: data.isPublished
+          ? 'News article published successfully.'
+          : 'News article saved as an unpublished draft.',
+      });
       resetNewsForm();
     },
     onError: () => {
@@ -132,7 +143,8 @@ export default function AdminDashboard() {
     setEditingNews(null);
     setNewsForm({
       title: '', description: '', content: '', category: 'tech',
-      imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false
+      imageUrl: '', author: '', sourceUrl: '', externalLink: '', isBreaking: false,
+      isPublished: false,
     });
   };
 
@@ -148,6 +160,7 @@ export default function AdminDashboard() {
       sourceUrl: item.sourceUrl || '',
       externalLink: item.externalLink || '',
       isBreaking: item.isBreaking || false,
+      isPublished: item.isPublished === true,
     });
     setNewsFormOpen(true);
   };
@@ -726,6 +739,16 @@ export default function AdminDashboard() {
                     />
                     <Label className="text-white">Mark as Breaking News</Label>
                   </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={newsForm.isPublished}
+                      onChange={(e) => setNewsForm({ ...newsForm, isPublished: e.target.checked })}
+                      className="rounded"
+                      data-testid="checkbox-news-published"
+                    />
+                    <Label className="text-white">Publish this article</Label>
+                  </div>
                   <div className="flex gap-3 flex-wrap">
                     <Button
                       className="bg-green-600"
@@ -735,7 +758,7 @@ export default function AdminDashboard() {
                     >
                       {createNewsMutation.isPending || updateNewsMutation.isPending
                         ? 'Saving...'
-                        : editingNews ? 'Update Article' : 'Publish Article'}
+                        : editingNews ? 'Save Changes' : newsForm.isPublished ? 'Publish Article' : 'Save Draft'}
                     </Button>
                     <Button variant="outline" className="border-gray-600 text-gray-300" onClick={resetNewsForm} data-testid="button-cancel-news">
                       Cancel
