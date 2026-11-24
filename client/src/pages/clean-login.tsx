@@ -3,15 +3,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-    import { Shield, Eye, EyeOff, Mail, ArrowLeft, Timer } from "lucide-react";
+    import { Eye, EyeOff, Mail, ArrowLeft, Timer } from "lucide-react";
     import { useToast } from "@/hooks/use-toast";
     import { queryClient } from "@/lib/queryClient";
     import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
+    import { useLocation } from "wouter";
+    import { getRoleHomePath } from "@shared/auth-routing";
     
     type SignupStep = 'form' | 'otp';
 
-export default function CleanLogin() {
-  const [isLogin, setIsLogin] = useState(true);
+export default function CleanLogin({ initialMode = "login" }: { initialMode?: "login" | "register" }) {
+  const [isLogin, setIsLogin] = useState(initialMode === "login");
+  const [, setLocation] = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [signupStep, setSignupStep] = useState<SignupStep>('form');
@@ -172,6 +175,7 @@ export default function CleanLogin() {
           role: 'user'
         });
         setIsLogin(true);
+        setLocation("/login");
       } else {
         toast({
           title: "Verification Failed",
@@ -252,7 +256,7 @@ export default function CleanLogin() {
         queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
         
         setTimeout(() => {
-          window.location.href = data.redirectTo || '/dashboard';
+          window.location.assign(getRoleHomePath(data.user?.role));
         }, 500);
       } else {
         toast({
@@ -290,7 +294,9 @@ export default function CleanLogin() {
   };
 
   const handleSwitchMode = () => {
-    setIsLogin(!isLogin);
+    const nextIsLogin = !isLogin;
+    setIsLogin(nextIsLogin);
+    setLocation(nextIsLogin ? "/login" : "/register");
     setSignupStep('form');
     setOtpValue('');
     setFormData({
@@ -304,160 +310,23 @@ export default function CleanLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-gray-100 flex items-center justify-center px-4 py-8 relative overflow-y-auto">
-      <style>{`
-        body {
-          overflow-x: hidden;
-        }
-        
-        .cyber-bg {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          background: #000000 url('https://images.unsplash.com/photo-1550751827-4bd374c3f58b?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&h=1080') center/cover no-repeat;
-        }
-        
-        .cyber-bg::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          background: rgba(0, 0, 0, 0.7);
-          z-index: 1;
-        }
-        
-        .scanner-line {
-          position: absolute;
-          width: 100%;
-          height: 3px;
-          background: linear-gradient(90deg, transparent 0%, #00ff41 50%, transparent 100%);
-          box-shadow: 0 0 30px #00ff41, 0 0 50px #00ff41;
-          animation: scanner-sweep 6s ease-in-out infinite;
-          z-index: 4;
-        }
-        
-        @keyframes scanner-sweep {
-          0% { top: -2px; opacity: 0; }
-          10% { opacity: 1; }
-          90% { opacity: 1; }
-          100% { top: 100%; opacity: 0; }
-        }
-        
-        .cyber-tagline {
-          text-align: center;
-          margin-top: 0.25rem;
-        }
-        
-        .cyber-tagline h2 {
-          text-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
-          animation: glow-pulse 3s ease-in-out infinite;
-        }
-        
-        @keyframes glow-pulse {
-          0%, 100% { text-shadow: 0 0 20px rgba(34, 197, 94, 0.5); }
-          50% { text-shadow: 0 0 30px rgba(34, 197, 94, 0.8), 0 0 40px rgba(0, 255, 255, 0.3); }
-        }
-        
-        .cyber-form {
-          background: rgba(0, 0, 0, 0.85);
-          backdrop-filter: blur(20px);
-          border: 2px solid;
-          border-image: linear-gradient(45deg, #00ff41, #00ffff, #00ff41) 1;
-          box-shadow: 0 0 50px rgba(0, 255, 65, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 100px rgba(0, 255, 255, 0.1);
-          position: relative;
-          overflow: hidden;
-          z-index: 10;
-        }
-        
-        .cyber-form::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: -100%;
-          width: 100%;
-          height: 100%;
-          background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.1), transparent);
-          animation: form-scan 3s linear infinite;
-        }
-        
-        @keyframes form-scan {
-          0% { left: -100%; }
-          100% { left: 100%; }
-        }
-        
-        .logo-container {
-          perspective: none;
-          display: inline-block;
-        }
-        
-        .logo-flip {
-          animation: logoFlip 4s linear infinite;
-          transform-style: preserve-3d;
-          position: relative;
-          display: block;
-        }
-        
-        .logo-front, .logo-back {
-          position: absolute;
-          top: 0;
-          left: 0;
-          backface-visibility: hidden;
-          width: 100%;
-          height: 100%;
-        }
-        
-        .logo-back {
-          transform: rotateY(180deg);
-        }
-        
-        @keyframes logoFlip {
-          0% { transform: rotateY(0deg); }
-          100% { transform: rotateY(360deg); }
-        }
-
-        .otp-input {
-          font-family: monospace;
-          letter-spacing: 0.5em;
-          text-align: center;
-          font-size: 1.5rem;
-        }
-      `}</style>
-      
-      <div className="cyber-bg"></div>
-      <div className="scanner-line"></div>
-      
-      <div className="w-full max-w-md space-y-2 relative z-20 mx-4 sm:mx-8 my-2">
-        <div className="text-center space-y-1">
-          <div className="flex items-center justify-center">
-            <div className="logo-container">
-              <div className="logo-flip w-[140px] h-[140px] sm:w-[160px] sm:h-[160px]">
-                <img 
-                  src={logoPath} 
-                  alt="TheCyberConnect Logo" 
-                  className="logo-front w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
-                />
-                <img 
-                  src={logoPath} 
-                  alt="TheCyberConnect Logo" 
-                  className="logo-back w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] object-contain"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="cyber-tagline">
-            <h2 className="text-xs sm:text-sm font-bold bg-gradient-to-r from-green-400 via-cyan-400 to-green-300 bg-clip-text text-transparent whitespace-nowrap">
-              UNIFIED CYBERSECURITY PLATFORM
-            </h2>
-          </div>
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8 text-foreground">
+      <div className="w-full max-w-md space-y-6">
+        <div className="text-center">
+          <img
+            src={logoPath}
+            alt="CyberConnect"
+            className="mx-auto h-16 w-16 object-contain"
+          />
+          <h1 className="mt-2 text-xl font-semibold tracking-tight">CyberConnect</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The trusted operating network for the cybersecurity industry
+          </p>
         </div>
 
-        <Card className="cyber-form">
-          <CardHeader className="text-center py-3">
-            <CardTitle className="text-lg text-white">
+        <Card className="border-border bg-card shadow-card">
+          <CardHeader className="text-center">
+            <CardTitle className="text-lg">
               {isLogin ? "Sign In" : (signupStep === 'otp' ? "Verify Email" : "Create Account")}
             </CardTitle>
           </CardHeader>
@@ -469,7 +338,7 @@ export default function CleanLogin() {
                   variant="ghost"
                   size="sm"
                   onClick={handleBackToForm}
-                  className="text-gray-400 hover:text-white -ml-2"
+                  className="-ml-2 text-muted-foreground hover:text-foreground"
                   data-testid="button-back-to-form"
                 >
                   <ArrowLeft className="h-4 w-4 mr-1" />
@@ -478,8 +347,8 @@ export default function CleanLogin() {
 
                 <div className="text-center space-y-2">
                   <div className="flex justify-center">
-                    <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center">
-                      <Mail className="h-8 w-8 text-green-400" />
+                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                        <Mail className="h-8 w-8" />
                     </div>
                   </div>
                   <p className="text-gray-300 text-sm">
@@ -519,7 +388,7 @@ export default function CleanLogin() {
                   type="button"
                   onClick={handleVerifyOTP}
                   disabled={loading || otpValue.length !== 6}
-                  className="w-full bg-green-500 hover:bg-green-600 text-black font-medium"
+                  className="w-full"
                   data-testid="button-verify-otp"
                 >
                   {loading ? "Verifying..." : "Verify & Create Account"}
@@ -542,7 +411,7 @@ export default function CleanLogin() {
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3">
                 {!isLogin && (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label htmlFor="firstName" className="text-gray-300 text-sm">First Name</Label>
                       <Input
@@ -613,6 +482,7 @@ export default function CleanLogin() {
                       required
                       minLength={8}
                       maxLength={128}
+                      autoComplete={isLogin ? "current-password" : "new-password"}
                       className="bg-gray-700 border-gray-600 text-white pr-10"
                       data-testid="input-password"
                     />
@@ -636,24 +506,34 @@ export default function CleanLogin() {
                       <div className="text-gray-300 font-medium">Password Requirements:</div>
                       <div className={`flex items-center gap-2 ${passwordValidation.length ? 'text-green-400' : 'text-gray-500'}`}>
                         <span className="w-2 h-2 rounded-full bg-current"></span>
+                        <span className="sr-only">{passwordValidation.length ? "Requirement met:" : "Requirement not met:"}</span>
                         At least 8 characters
                       </div>
                       <div className={`flex items-center gap-2 ${passwordValidation.complexity ? 'text-green-400' : 'text-gray-500'}`}>
                         <span className="w-2 h-2 rounded-full bg-current"></span>
+                        <span className="sr-only">{passwordValidation.complexity ? "Requirement met:" : "Requirement not met:"}</span>
                         At least 3 of: uppercase, lowercase, number, special character
                       </div>
-                      <div className="grid grid-cols-2 gap-2 mt-2">
+                      <div className="mt-2 grid grid-cols-2 gap-2">
                         <div className={`flex items-center gap-1 text-xs ${passwordValidation.lowercase ? 'text-green-400' : 'text-gray-500'}`}>
-                          ✓ Lowercase
+                          <span aria-hidden="true">{passwordValidation.lowercase ? "✓" : "○"}</span>
+                          <span className="sr-only">{passwordValidation.lowercase ? "Requirement met:" : "Requirement not met:"}</span>
+                          Lowercase
                         </div>
                         <div className={`flex items-center gap-1 text-xs ${passwordValidation.uppercase ? 'text-green-400' : 'text-gray-500'}`}>
-                          ✓ Uppercase
+                          <span aria-hidden="true">{passwordValidation.uppercase ? "✓" : "○"}</span>
+                          <span className="sr-only">{passwordValidation.uppercase ? "Requirement met:" : "Requirement not met:"}</span>
+                          Uppercase
                         </div>
                         <div className={`flex items-center gap-1 text-xs ${passwordValidation.number ? 'text-green-400' : 'text-gray-500'}`}>
-                          ✓ Number
+                          <span aria-hidden="true">{passwordValidation.number ? "✓" : "○"}</span>
+                          <span className="sr-only">{passwordValidation.number ? "Requirement met:" : "Requirement not met:"}</span>
+                          Number
                         </div>
                         <div className={`flex items-center gap-1 text-xs ${passwordValidation.special ? 'text-green-400' : 'text-gray-500'}`}>
-                          ✓ Special
+                          <span aria-hidden="true">{passwordValidation.special ? "✓" : "○"}</span>
+                          <span className="sr-only">{passwordValidation.special ? "Requirement met:" : "Requirement not met:"}</span>
+                          Special
                         </div>
                       </div>
                     </div>
@@ -661,8 +541,8 @@ export default function CleanLogin() {
                 </div>
 
                 {!isLogin && (
-                  <div className="space-y-1">
-                    <Label className="text-gray-300 text-sm">Account Type</Label>
+                  <fieldset className="space-y-1">
+                    <legend className="text-sm text-muted-foreground">Account Type</legend>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <input
@@ -672,14 +552,14 @@ export default function CleanLogin() {
                           value="user"
                           checked={formData.role === 'user'}
                           onChange={(e) => setFormData({...formData, role: e.target.value as 'user' | 'creator'})}
-                          className="sr-only"
+                          className="peer sr-only"
                         />
                         <Label
                           htmlFor="user"
-                          className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 cursor-pointer transition-colors ${
-                            formData.role === 'user' 
-                              ? 'border-green-400 bg-green-400/10' 
-                              : 'border-gray-600 hover:border-gray-500'
+                          className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border p-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${
+                            formData.role === 'user'
+                              ? 'border-primary bg-accent'
+                              : 'border-border hover:border-ring'
                           }`}
                         >
                           <span className="text-sm font-medium text-white">User</span>
@@ -694,14 +574,14 @@ export default function CleanLogin() {
                           value="creator"
                           checked={formData.role === 'creator'}
                           onChange={(e) => setFormData({...formData, role: e.target.value as 'user' | 'creator'})}
-                          className="sr-only"
+                          className="peer sr-only"
                         />
                         <Label
                           htmlFor="creator"
-                          className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-2 cursor-pointer transition-colors ${
-                            formData.role === 'creator' 
-                              ? 'border-green-400 bg-green-400/10' 
-                              : 'border-gray-600 hover:border-gray-500'
+                          className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border p-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${
+                            formData.role === 'creator'
+                              ? 'border-primary bg-accent'
+                              : 'border-border hover:border-ring'
                           }`}
                         >
                           <span className="text-sm font-medium text-white">Creator</span>
@@ -709,13 +589,13 @@ export default function CleanLogin() {
                         </Label>
                       </div>
                     </div>
-                  </div>
+                  </fieldset>
                 )}
 
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-green-500 hover:bg-green-600 text-black font-medium"
+                  className="w-full"
                   data-testid="button-submit"
                 >
                   {loading 
@@ -744,6 +624,6 @@ export default function CleanLogin() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

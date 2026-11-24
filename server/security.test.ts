@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hasSameOrigin } from "./csrf";
-import { canViewResource, hasRole } from "./auth-middleware";
+import { canViewResource, hasRole, requireRole } from "./auth-middleware";
 import { decideNewsPublication } from "./news-publishing";
 import { generateOTP, hashOTP, normalizeEmail } from "./otp";
 import { resolveSessionSecret } from "./session";
+import { canAccessRoute, getRouteAccess } from "../client/src/lib/route-access";
+import { getRoleHomePath } from "../shared/auth-routing";
 
 function request(
   method: string,
@@ -62,6 +64,81 @@ test("authorization roles are evaluated from the current user record", () => {
   assert.equal(hasRole({ role: "admin" }, ["admin"]), true);
   assert.equal(hasRole({ role: "user" }, ["admin"]), false);
   assert.equal(hasRole(undefined, ["admin"]), false);
+});
+
+test("route access keeps public destinations open and restricts workspaces by role", () => {
+  assert.equal(getRouteAccess("/"), "public");
+  assert.equal(getRouteAccess("/jobs/24"), "public");
+  assert.equal(getRouteAccess("/professionals"), "public");
+  assert.equal(getRouteAccess("/professionals/owner-1"), "public");
+  assert.equal(getRouteAccess("/jobs/24/apply"), "authenticated");
+  assert.equal(getRouteAccess("/my-applications"), "authenticated");
+  assert.equal(getRouteAccess("/employer/dashboard"), "authenticated");
+  assert.equal(getRouteAccess("/employer/opportunities/24/applications"), "authenticated");
+  assert.equal(canAccessRoute(getRouteAccess("/jobs"), undefined), true);
+  assert.equal(canAccessRoute(getRouteAccess("/jobs/24/apply"), undefined), false);
+  assert.equal(canAccessRoute(getRouteAccess("/jobs/24/apply"), "user"), true);
+  assert.equal(canAccessRoute(getRouteAccess("/profile"), undefined), false);
+  assert.equal(canAccessRoute(getRouteAccess("/professional-profile"), undefined), false);
+  assert.equal(canAccessRoute(getRouteAccess("/professional-profile"), "creator"), true);
+  assert.equal(canAccessRoute(getRouteAccess("/user-dashboard"), "creator"), false);
+  assert.equal(canAccessRoute(getRouteAccess("/user-dashboard"), "user"), true);
+  assert.equal(canAccessRoute(getRouteAccess("/creator-dashboard"), "user"), false);
+  assert.equal(canAccessRoute(getRouteAccess("/creator-dashboard"), "creator"), true);
+  assert.equal(canAccessRoute(getRouteAccess("/content-status"), "admin"), false);
+  assert.equal(canAccessRoute(getRouteAccess("/admin"), "creator"), false);
+  assert.equal(canAccessRoute(getRouteAccess("/admin"), "admin"), true);
+  assert.equal(getRouteAccess("/not-a-route"), "not-found");
+});
+
+test("role home paths always resolve to existing role workspaces", () => {
+  assert.equal(getRoleHomePath("admin"), "/admin");
+  assert.equal(getRoleHomePath("creator"), "/creator-dashboard");
+  assert.equal(getRoleHomePath("user"), "/user-dashboard");
+  assert.equal(getRoleHomePath(undefined), "/user-dashboard");
+});
+
+test("server role middleware rejects unauthenticated and unauthorized requests", () => {
+  const createResponse = () => {
+    let statusCode = 200;
+    let body: unknown;
+    const response = {
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(value: unknown) {
+        body = value;
+        return this;
+      },
+      getStatus: () => statusCode,
+      getBody: () => body,
+    };
+    return response;
+  };
+
+  for (const [authUser, expectedStatus] of [
+    [undefined, 401],
+    [{ role: "user" }, 403],
+  ] as const) {
+    const response = createResponse();
+    let nextCalled = false;
+    requireRole(["admin"], "Admin access required")(
+      { authUser } as Parameters<ReturnType<typeof requireRole>>[0],
+      response as unknown as Parameters<ReturnType<typeof requireRole>>[1],
+      () => { nextCalled = true; },
+    );
+    assert.equal(response.getStatus(), expectedStatus);
+    assert.equal(nextCalled, false);
+  }
+
+  let adminNextCalled = false;
+  requireRole(["admin"], "Admin access required")(
+    { authUser: { role: "admin" } } as Parameters<ReturnType<typeof requireRole>>[0],
+    createResponse() as unknown as Parameters<ReturnType<typeof requireRole>>[1],
+    () => { adminNextCalled = true; },
+  );
+  assert.equal(adminNextCalled, true);
 });
 
 test("resource visibility permits public, owning creator, and admin access only", () => {

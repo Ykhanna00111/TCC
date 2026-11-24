@@ -2,16 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Calendar, MapPin, Clock, Users, Trophy, ExternalLink } from "lucide-react";
+import { ArrowLeft, Calendar, MapPin, Clock, Trophy } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
+import type { Event as CyberEvent } from "@shared/schema";
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: event, isLoading } = useQuery({
+  const { data: event, isLoading, isError, refetch } = useQuery<CyberEvent>({
     queryKey: ['/api/events', id],
+    queryFn: async () => {
+      const response = await fetch(`/api/events/${id}`, { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to fetch event");
+      return response.json();
+    },
     enabled: !!id,
   });
 
@@ -24,6 +30,26 @@ export default function EventDetail() {
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto"></div>
             <p className="text-gray-400 mt-2">Loading event details...</p>
           </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-gutter py-section flex-1">
+          <Card className="bg-card border-border">
+            <CardContent className="flex flex-col items-start gap-4 py-8">
+              <p role="alert" className="text-muted-foreground">Event details could not be loaded.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+                <Button variant="link" asChild><Link href="/events">Back to events</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
         </main>
         <Footer />
       </div>
@@ -48,7 +74,7 @@ export default function EventDetail() {
     );
   }
 
-  const e = event as any;
+  const e = event;
   const isUpcoming = new Date(e.startDate) > new Date();
   const isOngoing = new Date(e.startDate) <= new Date() && new Date(e.endDate) >= new Date();
   const durationDays = Math.ceil((new Date(e.endDate).getTime() - new Date(e.startDate).getTime()) / (1000 * 60 * 60 * 24));
@@ -89,10 +115,6 @@ export default function EventDetail() {
                 <MapPin className="w-5 h-5 mr-3 text-green-400" />
                 <span>{e.location}</span>
               </div>
-              <div className="flex items-center text-gray-300">
-                <Users className="w-5 h-5 mr-3 text-green-400" />
-                <span>{e.participantCount} participants</span>
-              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -126,46 +148,22 @@ export default function EventDetail() {
               </div>
             )}
 
-            <div className="pt-4 flex gap-3">
-              {isUpcoming ? (
-                <>
-                  {e.externalLink ? (
-                    <Button className="bg-green-600 hover:bg-green-700" asChild>
-                      <a href={e.externalLink} target="_blank" rel="noopener noreferrer" data-testid="link-register-external">
-                        <Calendar className="w-4 h-4 mr-2" />
-                        Register Now
-                      </a>
-                    </Button>
-                  ) : (
-                    <Button className="bg-green-600 hover:bg-green-700" data-testid="button-register">
-                      <Calendar className="w-4 h-4 mr-2" />
-                      Register Now
-                    </Button>
-                  )}
-                  {e.registrationUrl && (
-                    <Button variant="outline" className="border-gray-600 text-gray-300" asChild>
-                      <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer" data-testid="link-registration-url">
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        Registration Link
-                      </a>
-                    </Button>
-                  )}
-                </>
+            <div className="pt-4 flex flex-wrap gap-3">
+              {isUpcoming && e.registrationUrl ? (
+                <Button className="bg-green-600 hover:bg-green-700" asChild>
+                  <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer" data-testid="link-registration-url">
+                    <Calendar className="w-4 h-4 mr-2" />
+                    Register with organizer
+                  </a>
+                </Button>
+              ) : isUpcoming ? (
+                <p className="text-sm text-gray-400">
+                  Registration details are not available in this listing.
+                </p>
               ) : (
-                <>
-                  <Button variant="outline" className="border-gray-600 text-gray-300">
-                    <Trophy className="w-4 h-4 mr-2" />
-                    {isOngoing ? 'Event In Progress' : 'View Results'}
-                  </Button>
-                  {e.externalLink && (
-                    <Button variant="outline" className="border-gray-600 text-gray-300" asChild>
-                      <a href={e.externalLink} target="_blank" rel="noopener noreferrer" data-testid="link-event-external">
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        View External Link
-                      </a>
-                    </Button>
-                  )}
-                </>
+                <p className="text-sm text-gray-400">
+                  {isOngoing ? "This event is in progress." : "This event has ended."}
+                </p>
               )}
             </div>
           </CardContent>

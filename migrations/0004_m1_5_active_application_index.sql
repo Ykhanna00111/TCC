@@ -1,0 +1,2 @@
+DROP INDEX "opportunity_applications_active_candidate_job_uq";--> statement-breakpoint
+CREATE UNIQUE INDEX "opportunity_applications_active_candidate_job_uq" ON "opportunity_applications" USING btree ("job_id","candidate_user_id") WHERE "opportunity_applications"."status" IN ('submitted', 'under_review', 'shortlisted', 'interview');

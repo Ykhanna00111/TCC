@@ -1,163 +1,107 @@
-import { Shield, Menu, Plus, User } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useAuth } from "@/hooks/useAuth";
+import { useState } from "react";
 import { Link } from "wouter";
+import { Menu, Shield, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/theme-toggle";
+import { useAuth } from "@/hooks/useAuth";
+import { getRoleHomePath } from "@shared/auth-routing";
+
+const publicLinks = [
+  { href: "/jobs", label: "Opportunities" },
+  { href: "/professionals", label: "Professionals" },
+  { href: "/events", label: "Events" },
+  { href: "/content", label: "Knowledge" },
+  { href: "/about", label: "About" },
+  { href: "/trust-and-safety", label: "Trust & Safety" },
+];
 
 export default function Navigation() {
   const { isAuthenticated, user } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const signOut = async () => {
-    const response = await fetch("/api/auth/logout", { method: "POST" });
-    if (!response.ok) {
-      throw new Error("Sign out failed");
-    }
-    window.location.href = "/";
-  };
-
-  const scrollToSection = (sectionId: string) => {
-    const element = document.getElementById(sectionId);
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  };
+  const dashboardPath = getRoleHomePath(user?.role);
 
   return (
-    <nav className="cyber-secondary border-b cyber-border sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          <div className="flex items-center space-x-8">
-            <div className="flex items-center">
-              <Shield className="cyber-green text-2xl mr-3" />
-              <span className="text-xl font-bold matrix-glow">TheCyberConnect</span>
-            </div>
-            <div className="hidden md:flex space-x-6">
-              <button 
-                onClick={() => scrollToSection("jobs")}
-                className="cyber-muted hover:text-green-400 transition-colors duration-200"
-              >
-                Jobs
-              </button>
-              <button 
-                onClick={() => scrollToSection("courses")}
-                className="cyber-muted hover:text-green-400 transition-colors duration-200"
-              >
-                Courses
-              </button>
-              <button 
-                onClick={() => scrollToSection("content")}
-                className="cyber-muted hover:text-green-400 transition-colors duration-200"
-              >
-                Content
-              </button>
-              <button 
-                onClick={() => scrollToSection("events")}
-                className="cyber-muted hover:text-green-400 transition-colors duration-200"
-              >
-                Events
-              </button>
-              <button 
-                onClick={() => scrollToSection("news")}
-                className="cyber-muted hover:text-green-400 transition-colors duration-200"
-              >
-                News
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4">
-            {isAuthenticated ? (
-              <div className="flex items-center space-x-4">
-                {/* Creator Actions Dropdown */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black"
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Create
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="cyber-dark cyber-border">
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-job" className="cyber-text hover:text-green-400">
-                        Post Job Opening
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-course" className="cyber-text hover:text-green-400">
-                        Create Course
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-content?type=blog" className="cyber-text hover:text-green-400">
-                        Create Blog
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-content?type=article" className="cyber-text hover:text-green-400">
-                        Write Article
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-content?type=video" className="cyber-text hover:text-green-400">
-                        Upload Video
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-content?type=writeup" className="cyber-text hover:text-green-400">
-                        Share Writeup
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/create-event" className="cyber-text hover:text-green-400">
-                        Create Event
-                      </Link>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+    <nav className="sticky top-0 z-50 border-b border-border bg-card" aria-label="Primary">
+      <div className="mx-auto max-w-wide px-gutter">
+        <div className="flex justify-between items-center min-h-16 gap-4">
+          <Link href="/" className="flex items-center gap-3 shrink-0" aria-label="CyberConnect home">
+            <Shield className="cyber-green h-6 w-6" aria-hidden="true" />
+            <span className="text-xl font-semibold tracking-tight">CyberConnect</span>
+          </Link>
 
-                {/* User Profile Dropdown */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="cyber-text">
-                      <User className="w-4 h-4 mr-2" />
-                      {(user as any)?.firstName || (user as any)?.email || "User"}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="cyber-dark cyber-border">
-                    <DropdownMenuItem asChild>
-                      <Link href="/dashboard" className="cyber-text hover:text-green-400">
-                        Dashboard
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => {
-                        void signOut().catch((error: unknown) => {
-                          console.error("Sign out failed", {
-                            errorName: error instanceof Error ? error.name : "UnknownError",
-                          });
-                        });
-                      }}
-                      className="cyber-text hover:text-green-400 cursor-pointer"
-                    >
-                      Sign Out
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            ) : (
-              <Button
-                onClick={() => window.location.href = "/login"}
-                className="cyber-green-bg text-black px-4 py-2 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200"
-              >
-                Sign In
-              </Button>
-            )}
-            <Button variant="ghost" className="md:hidden cyber-green">
-              <Menu className="text-xl" />
-            </Button>
+          <div className="hidden xl:flex items-center gap-6">
+            {publicLinks.map(({ href, label }) => (
+              <Link key={href} href={href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                {label}
+              </Link>
+            ))}
           </div>
+
+          <div className="hidden xl:flex items-center gap-3">
+            {isAuthenticated ? (
+              <>
+                <Button variant="ghost" asChild>
+                  <Link href={dashboardPath}>Workspace</Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link href="/profile">Profile</Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" asChild>
+                  <Link href="/login">Sign in</Link>
+                </Button>
+                <Button asChild>
+                  <Link href="/register">Create account</Link>
+                </Button>
+              </>
+            )}
+            <ThemeToggle />
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-muted-foreground xl:hidden"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="public-mobile-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </Button>
+        </div>
+
+        <div id="public-mobile-navigation" hidden={!mobileMenuOpen} className="space-y-1 border-t border-border py-3 xl:hidden">
+            {publicLinks.map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="block rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {label}
+              </Link>
+            ))}
+            <div className="flex gap-2 px-3 pt-2">
+              {isAuthenticated ? (
+                <Button variant="outline" className="flex-1" asChild>
+                  <Link href={dashboardPath} onClick={() => setMobileMenuOpen(false)}>Workspace</Link>
+                </Button>
+              ) : (
+                <>
+                  <Button variant="ghost" className="flex-1" asChild>
+                    <Link href="/login" onClick={() => setMobileMenuOpen(false)}>Sign in</Link>
+                  </Button>
+                  <Button className="flex-1" asChild>
+                    <Link href="/register" onClick={() => setMobileMenuOpen(false)}>Create account</Link>
+                  </Button>
+                </>
+              )}
+              <ThemeToggle />
+            </div>
         </div>
       </div>
     </nav>

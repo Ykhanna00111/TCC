@@ -6,6 +6,7 @@ import { platform } from "./platform";
 import { createSessionMiddleware } from "./session";
 import { cleanupExpiredAuthState } from "./otp";
 import { pool } from "./db";
+import { purgeExpiredOpportunityApplications } from "./opportunity-storage";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -52,6 +53,15 @@ app.use((req, res, next) => {
       });
     }, 60 * 1000);
     cleanupTimer.unref();
+
+    const applicationRetentionTimer = setInterval(() => {
+      void purgeExpiredOpportunityApplications().catch((error: unknown) => {
+        console.error("Expired opportunity application cleanup failed", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+      });
+    }, 60 * 60 * 1000);
+    applicationRetentionTimer.unref();
   }
 
   // importantly only setup vite in development and after

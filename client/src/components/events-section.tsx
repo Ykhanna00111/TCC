@@ -153,7 +153,7 @@ export default function EventsSection() {
                   {event.participantCount && (
                     <div className="flex items-center cyber-muted text-sm mb-4">
                       <Users className="w-4 h-4 mr-2" />
-                      {event.participantCount}+ participants
+                      {event.participantCount} participants
                     </div>
                   )}
                   <Button className="w-full cyber-green-bg text-black py-3 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200">
@@ -171,7 +171,7 @@ export default function EventsSection() {
             variant="outline"
             className="border-green-400 text-green-400 px-8 py-3 rounded-lg font-semibold hover:bg-green-400 hover:text-black transition-all duration-200"
           >
-            {showAll ? "Show Less" : `View All Events (${events.length}+)`}
+            {showAll ? "Show Less" : `View All Events (${events.length})`}
           </Button>
         </div>
       </div>

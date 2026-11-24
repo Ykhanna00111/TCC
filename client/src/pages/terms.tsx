@@ -16,9 +16,9 @@ export default function Terms() {
         {/* Back Button */}
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard">
+            <Link href="/">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Dashboard
+              Back to CyberConnect
             </Link>
           </Button>
         </div>
@@ -33,7 +33,7 @@ export default function Terms() {
             <span className="text-white">The</span><span className="text-green-400">CyberConnect</span> - 
             A <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300">Meta Infinium</a> Product
           </p>
-          <p className="text-sm text-gray-500 mt-2">Last Updated: November 24, 2025</p>
+          <p className="text-sm text-gray-500 mt-2">Last Updated: November 24, 2026</p>
         </div>
 
         <Card className="bg-gray-800 border-gray-700 mb-8">
@@ -94,9 +94,20 @@ export default function Terms() {
                 <div>
                   <h3 className="text-lg font-semibold text-green-400 mb-2">Content Creators</h3>
                   <p className="text-gray-300 leading-relaxed">
-                    Creators can post job opportunities, create courses, publish educational content, and organize events. 
-                    Creators are responsible for the accuracy, legality, and quality of their submissions. 
-                    All creator content is subject to moderation and must comply with our content guidelines.
+                    Creators can create courses, publish educational content, and organize events.
+                    Job opportunities are managed by authorized organization members and are subject
+                    to the separate opportunity publication workflow. Creators are responsible for
+                    the accuracy, legality, and quality of their submissions. Content remains
+                    subject to moderation and these content guidelines.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-green-400 mb-2">Opportunity applications</h3>
+                  <p className="text-gray-300 leading-relaxed">
+                    Candidates choose which professional-profile sections to share when applying.
+                    Those sections are provided to the named organization only for the selected
+                    recruitment process. Organization membership is not a claim of verification,
+                    and publication does not guarantee a hiring outcome.
                   </p>
                 </div>
               </div>

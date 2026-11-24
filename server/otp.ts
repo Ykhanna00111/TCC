@@ -88,13 +88,17 @@ async function consumeLimit(
 }
 
 export async function checkAuthRateLimits(
-  scope: "registration" | "verification" | "login",
+  scope: "registration" | "verification" | "login" | "application" | "discovery",
   subject: string,
   ip: string,
 ): Promise<boolean> {
   const secret = getRateLimitSecret();
   const client = await requirePool().connect();
-  const policy = scope === "login"
+  const policy = scope === "application"
+    ? { email: 8, ip: 30 }
+    : scope === "discovery"
+      ? { email: 120, ip: 150 }
+    : scope === "login"
     ? { email: 5, ip: 15 }
     : scope === "verification"
       ? { email: 10, ip: 20 }

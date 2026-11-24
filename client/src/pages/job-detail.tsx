@@ -10,7 +10,7 @@ import { Link, useParams } from "wouter";
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: job, isLoading } = useQuery({
+  const { data: job, isLoading, isError, refetch } = useQuery({
     queryKey: ['/api/jobs', id],
     queryFn: async () => {
       const res = await fetch(`/api/jobs/${id}`, { credentials: "include" });
@@ -35,6 +35,26 @@ export default function JobDetail() {
     );
   }
 
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-gutter py-section flex-1">
+          <Card className="bg-card border-border">
+            <CardContent className="flex flex-col items-start gap-4 py-8">
+              <p role="alert" className="text-muted-foreground">Job details could not be loaded.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+                <Button variant="link" asChild><Link href="/jobs">Back to opportunities</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   if (!job) {
     return (
       <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -53,7 +73,7 @@ export default function JobDetail() {
     );
   }
 
-  const j = job as any;
+  const j = job as import("@shared/schema").Job;
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -100,14 +120,14 @@ export default function JobDetail() {
               </div>
               <div className="flex items-center text-gray-300">
                 <Clock className="w-5 h-5 mr-3 text-green-400" />
-                <span className="capitalize" data-testid="text-job-work-type">{j.workType || j.work_type}</span>
+                <span className="capitalize" data-testid="text-job-work-type">{j.workType}</span>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <Badge variant="outline" className="text-blue-400 border-blue-400">{j.type}</Badge>
               <Badge variant="outline" className="text-purple-400 border-purple-400">{j.level}</Badge>
-              <Badge variant="outline" className="text-cyan-400 border-cyan-400">{j.workType || j.work_type}</Badge>
+              <Badge variant="outline" className="text-cyan-400 border-cyan-400">{j.workType}</Badge>
               {j.isActive && <Badge className="bg-green-500 text-black">Active</Badge>}
             </div>
 

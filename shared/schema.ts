@@ -11,6 +11,7 @@ import {
   integer,
   boolean,
   decimal,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { relations } from "drizzle-orm";
@@ -73,6 +74,131 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export interface ProfessionalSkill {
+  name: string;
+  category: string | null;
+  description: string | null;
+}
+
+export interface ProfessionalExperience {
+  title: string;
+  organization: string;
+  employmentType: string | null;
+  location: string | null;
+  startDate: string;
+  endDate: string | null;
+  isCurrent: boolean;
+  description: string | null;
+  evidenceUrl: string | null;
+}
+
+export interface ProfessionalEducation {
+  institution: string;
+  qualification: string;
+  fieldOfStudy: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  evidenceUrl: string | null;
+}
+
+export interface ProfessionalCertification {
+  name: string;
+  issuer: string;
+  issueDate: string | null;
+  expiryDate: string | null;
+  credentialId: string | null;
+  credentialUrl: string | null;
+  evidenceUrl: string | null;
+}
+
+export interface ProfessionalProject {
+  name: string;
+  description: string;
+  role: string | null;
+  technologies: string[];
+  projectUrl: string | null;
+  evidenceUrl: string | null;
+}
+
+export const professionalProfiles = pgTable(
+  "professional_profiles",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    headline: varchar("headline", { length: 140 }),
+    bio: text("bio"),
+    avatarUrl: varchar("avatar_url", { length: 2048 }),
+    location: varchar("location", { length: 100 }),
+    professionalStatus: varchar("professional_status", { length: 32 }),
+    specialization: varchar("specialization", { length: 80 }),
+    experienceLevel: varchar("experience_level", { length: 24 }),
+    isDiscoverable: boolean("is_discoverable").notNull().default(false),
+    showSkills: boolean("show_skills").notNull().default(false),
+    showExperience: boolean("show_experience").notNull().default(false),
+    showEducation: boolean("show_education").notNull().default(false),
+    showCertifications: boolean("show_certifications").notNull().default(false),
+    showProjects: boolean("show_projects").notNull().default(false),
+    contactEmail: varchar("contact_email", { length: 254 }),
+    showContactInfo: boolean("show_contact_info").notNull().default(false),
+    skills: jsonb("skills").$type<ProfessionalSkill[]>().notNull().default([]),
+    skillSearch: text("skill_search").array().notNull().default([]),
+    experience: jsonb("experience").$type<ProfessionalExperience[]>().notNull().default([]),
+    education: jsonb("education").$type<ProfessionalEducation[]>().notNull().default([]),
+    certifications: jsonb("certifications").$type<ProfessionalCertification[]>().notNull().default([]),
+    projects: jsonb("projects").$type<ProfessionalProject[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("professional_profiles_user_id_uq").on(table.userId),
+    index("professional_profiles_discoverability_idx").on(table.isDiscoverable),
+    index("professional_profiles_specialization_idx").on(table.isDiscoverable, table.specialization),
+    index("professional_profiles_experience_level_idx").on(table.isDiscoverable, table.experienceLevel),
+    index("professional_profiles_location_idx").on(table.isDiscoverable, table.location),
+    index("professional_profiles_skills_gin_idx").using("gin", table.skillSearch),
+    check("professional_profiles_skills_array_chk", sql`jsonb_typeof(${table.skills}) = 'array'`),
+    check("professional_profiles_experience_array_chk", sql`jsonb_typeof(${table.experience}) = 'array'`),
+    check("professional_profiles_education_array_chk", sql`jsonb_typeof(${table.education}) = 'array'`),
+    check("professional_profiles_certifications_array_chk", sql`jsonb_typeof(${table.certifications}) = 'array'`),
+    check("professional_profiles_projects_array_chk", sql`jsonb_typeof(${table.projects}) = 'array'`),
+  ],
+);
+
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
+    name: varchar("name", { length: 160 }).notNull(),
+    website: varchar("website", { length: 2048 }),
+    evidenceStatus: varchar("evidence_status", { length: 24 }).notNull().default("unverified"),
+    createdBy: varchar("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("organizations_created_by_idx").on(table.createdBy),
+    check("organizations_evidence_status_chk", sql`${table.evidenceStatus} = 'unverified'`),
+  ],
+);
+
+export const organizationMemberships = pgTable(
+  "organization_memberships",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: varchar("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 24 }).notNull().default("employer"),
+    status: varchar("status", { length: 24 }).notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("organization_memberships_org_user_uq").on(table.organizationId, table.userId),
+    index("organization_memberships_user_status_idx").on(table.userId, table.status),
+    check("organization_memberships_role_chk", sql`${table.role} IN ('owner', 'employer')`),
+    check("organization_memberships_status_chk", sql`${table.status} IN ('active', 'revoked')`),
+  ],
+);
+
 // Jobs table
 export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
@@ -93,9 +219,88 @@ export const jobs = pgTable("jobs", {
   moderatedAt: timestamp("moderated_at"),
   externalLink: varchar("external_link"),
   isActive: boolean("is_active").default(true),
+  organizationId: varchar("organization_id").references(() => organizations.id, { onDelete: "restrict" }),
+  responsibilities: text("responsibilities").notNull().default(""),
+  requiredSkills: jsonb("required_skills").$type<string[]>().notNull().default([]),
+  preferredSkills: jsonb("preferred_skills").$type<string[]>().notNull().default([]),
+  experienceRequirements: text("experience_requirements").notNull().default(""),
+  specialization: varchar("specialization", { length: 80 }),
+  applicationDeadline: timestamp("application_deadline", { withTimezone: true }),
+  applicationInstructions: text("application_instructions").notNull().default(""),
+  publicationStatus: varchar("publication_status", { length: 16 }).notNull().default("draft"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  index("jobs_opportunity_public_idx").on(table.publicationStatus, table.status, table.isActive, table.publishedAt),
+  index("jobs_opportunity_organization_idx").on(table.organizationId, table.publicationStatus, table.createdAt),
+  check("jobs_publication_status_chk", sql`${table.publicationStatus} IN ('draft', 'published', 'paused', 'closed', 'archived')`),
+  check("jobs_required_skills_array_chk", sql`jsonb_typeof(${table.requiredSkills}) = 'array'`),
+  check("jobs_preferred_skills_array_chk", sql`jsonb_typeof(${table.preferredSkills}) = 'array'`),
+]);
+
+export const opportunityApplications = pgTable(
+  "opportunity_applications",
+  {
+    id: serial("id").primaryKey(),
+    jobId: integer("job_id").notNull().references(() => jobs.id, { onDelete: "restrict" }),
+    organizationId: varchar("organization_id").notNull().references(() => organizations.id, { onDelete: "restrict" }),
+    candidateUserId: varchar("candidate_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    status: varchar("status", { length: 24 }).notNull().default("submitted"),
+    sharedSections: text("shared_sections").array().notNull(),
+    sharedProfile: jsonb("shared_profile").notNull(),
+    consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
+    consentVersion: varchar("consent_version", { length: 32 }).notNull(),
+    retentionExpiresAt: timestamp("retention_expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '365 days'`),
+    recipientOrganizationName: varchar("recipient_organization_name", { length: 160 }).notNull(),
+    opportunityTitle: varchar("opportunity_title", { length: 200 }).notNull(),
+    candidateMessage: text("candidate_message"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    statusUpdatedAt: timestamp("status_updated_at", { withTimezone: true }).notNull().defaultNow(),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("opportunity_applications_active_candidate_job_uq")
+      .on(table.jobId, table.candidateUserId)
+      .where(sql`${table.status} IN ('submitted', 'under_review', 'shortlisted', 'interview')`),
+    index("opportunity_applications_candidate_idx").on(table.candidateUserId, table.submittedAt),
+    index("opportunity_applications_org_job_status_idx").on(table.organizationId, table.jobId, table.status, table.submittedAt),
+    check("opportunity_applications_status_chk", sql`${table.status} IN ('submitted', 'under_review', 'shortlisted', 'interview', 'selected', 'rejected', 'withdrawn')`),
+    check("opportunity_applications_sections_array_chk", sql`cardinality(${table.sharedSections}) > 0`),
+  ],
+);
+
+export const opportunityApplicationNotes = pgTable(
+  "opportunity_application_notes",
+  {
+    id: serial("id").primaryKey(),
+    applicationId: integer("application_id").notNull().references(() => opportunityApplications.id, { onDelete: "cascade" }),
+    authorUserId: varchar("author_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("opportunity_application_notes_application_idx").on(table.applicationId, table.createdAt)],
+);
+
+export const opportunityAuditEvents = pgTable(
+  "opportunity_audit_events",
+  {
+    id: serial("id").primaryKey(),
+    actorUserId: varchar("actor_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    organizationId: varchar("organization_id").references(() => organizations.id, { onDelete: "restrict" }),
+    jobId: integer("job_id").references(() => jobs.id, { onDelete: "restrict" }),
+    applicationId: integer("application_id").references(() => opportunityApplications.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 48 }).notNull(),
+    details: jsonb("details").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("opportunity_audit_events_org_idx").on(table.organizationId, table.createdAt),
+    index("opportunity_audit_events_application_idx").on(table.applicationId, table.createdAt),
+  ],
+);
 
 // Courses table
 export const courses = pgTable("courses", {
@@ -367,6 +572,13 @@ export const profileStatsRelations = relations(profileStats, ({ one }) => ({
   }),
 }));
 
+export const professionalProfilesRelations = relations(professionalProfiles, ({ one }) => ({
+  user: one(users, {
+    fields: [professionalProfiles.userId],
+    references: [users.id],
+  }),
+}));
+
 // User activities relations
 export const userActivitiesRelations = relations(userActivities, ({ one }) => ({
   user: one(users, {
@@ -442,6 +654,7 @@ export const announcementInteractionsRelations = relations(announcementInteracti
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   profileStats: one(profileStats),
+  professionalProfile: one(professionalProfiles),
   activities: many(userActivities),
   savedJobs: many(savedJobs),
   courseEnrollments: many(courseEnrollments),
@@ -672,6 +885,18 @@ export const insertRegistrationStatsSchema = createInsertSchema(registrationStat
 export type RegistrationStats = typeof registrationStats.$inferSelect;
 
 // Announcement schemas
+export const announcementStyleSchema = z.enum([
+  "top_banner",
+  "carousel_banner",
+  "centered_popup",
+  "bottom_corner_toast",
+  "news_feed_section",
+  "side_panel_news",
+  "ticker",
+  "spotlight",
+]);
+export type AnnouncementStyle = z.infer<typeof announcementStyleSchema>;
+
 export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
   id: true,
   createdAt: true,
@@ -680,6 +905,7 @@ export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
   clickCount: true,
   dismissCount: true,
 }).extend({
+  style: announcementStyleSchema,
   targetUserIds: z.array(z.string()).optional(),
   targetRoles: z.array(z.string()).optional(),
   targetTags: z.array(z.string()).optional(),
@@ -762,6 +988,201 @@ export const profileUpdateSchema = z.object({
   lastName: z.string().min(1, "Last name is required").max(50, "Last name must not exceed 50 characters").optional(),
   email: z.string().email("Invalid email address").max(255, "Email must not exceed 255 characters").optional(),
 });
+
+const profileDateSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date")
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, "Enter a valid calendar date");
+
+const optionalProfileText = (maxLength: number) =>
+  z.string().trim().max(maxLength).nullable().optional();
+
+const nullableProfileText = (maxLength: number) =>
+  z.string().trim().max(maxLength).nullable().default(null);
+
+const httpsUrlSchema = z.string()
+  .trim()
+  .max(2048)
+  .url()
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, "Use a public HTTPS URL without embedded credentials");
+
+const optionalHttpsUrl = httpsUrlSchema.nullable().optional();
+const nullableHttpsUrl = httpsUrlSchema.nullable().default(null);
+
+const professionalSkillSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  category: nullableProfileText(60),
+  description: nullableProfileText(300),
+}).strict();
+
+const professionalExperienceSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  organization: z.string().trim().min(1).max(120),
+  employmentType: z.enum(["full-time", "part-time", "contract", "internship", "self-employed", "other"]).nullable().default(null),
+  location: nullableProfileText(100),
+  startDate: profileDateSchema,
+  endDate: profileDateSchema.nullable().default(null),
+  isCurrent: z.boolean(),
+  description: nullableProfileText(2000),
+  evidenceUrl: nullableHttpsUrl,
+}).strict().superRefine((entry, context) => {
+  if (entry.isCurrent && entry.endDate) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["endDate"], message: "Current roles cannot have an end date" });
+  }
+  if (entry.endDate && entry.endDate < entry.startDate) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["endDate"], message: "End date cannot precede start date" });
+  }
+});
+
+const professionalEducationSchema = z.object({
+  institution: z.string().trim().min(1).max(160),
+  qualification: z.string().trim().min(1).max(120),
+  fieldOfStudy: nullableProfileText(120),
+  startDate: profileDateSchema.nullable().default(null),
+  endDate: profileDateSchema.nullable().default(null),
+  evidenceUrl: nullableHttpsUrl,
+}).strict().superRefine((entry, context) => {
+  if (entry.startDate && entry.endDate && entry.endDate < entry.startDate) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["endDate"], message: "End date cannot precede start date" });
+  }
+});
+
+const professionalCertificationSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  issuer: z.string().trim().min(1).max(160),
+  issueDate: profileDateSchema.nullable().default(null),
+  expiryDate: profileDateSchema.nullable().default(null),
+  credentialId: nullableProfileText(160),
+  credentialUrl: nullableHttpsUrl,
+  evidenceUrl: nullableHttpsUrl,
+}).strict().superRefine((entry, context) => {
+  if (entry.issueDate && entry.expiryDate && entry.expiryDate < entry.issueDate) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["expiryDate"], message: "Expiry date cannot precede issue date" });
+  }
+});
+
+const professionalProjectSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().trim().min(1).max(2000),
+  role: nullableProfileText(120),
+  technologies: z.array(z.string().trim().min(1).max(60)).max(30),
+  projectUrl: nullableHttpsUrl,
+  evidenceUrl: nullableHttpsUrl,
+}).strict();
+
+export const professionalProfileUpdateSchema = z.object({
+  headline: optionalProfileText(140),
+  bio: optionalProfileText(2000),
+  avatarUrl: optionalHttpsUrl,
+  location: optionalProfileText(100),
+  professionalStatus: z.enum(["student", "early-career", "employed", "open-to-opportunities", "career-switcher", "independent", "other"]).nullable().optional(),
+  specialization: optionalProfileText(80),
+  experienceLevel: z.enum(["entry", "early-career", "mid", "senior", "lead", "other"]).nullable().optional(),
+  isDiscoverable: z.boolean().optional(),
+  showSkills: z.boolean().optional(),
+  showExperience: z.boolean().optional(),
+  showEducation: z.boolean().optional(),
+  showCertifications: z.boolean().optional(),
+  showProjects: z.boolean().optional(),
+  contactEmail: z.string().trim().email().max(254).nullable().optional(),
+  showContactInfo: z.boolean().optional(),
+  skills: z.array(professionalSkillSchema).max(40).optional(),
+  experience: z.array(professionalExperienceSchema).max(40).optional(),
+  education: z.array(professionalEducationSchema).max(30).optional(),
+  certifications: z.array(professionalCertificationSchema).max(40).optional(),
+  projects: z.array(professionalProjectSchema).max(40).optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: "At least one profile field must be provided",
+});
+
+export const createOrganizationSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  website: z.string().trim().url().max(2048).refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, "Organization website must use HTTPS").optional(),
+}).strict();
+
+const opportunityText = (min: number, max: number) =>
+  z.string().trim().min(min).max(max).refine((value) => !value.includes("\0"), "Text contains invalid characters");
+
+const opportunitySkills = z.array(z.string().trim().min(1).max(80)).max(40)
+  .refine((items) => new Set(items.map((item) => item.toLowerCase())).size === items.length, "Skills must be unique");
+
+export const opportunityInputSchema = z.object({
+  title: opportunityText(5, 200),
+  description: opportunityText(30, 12000),
+  responsibilities: z.string().trim().max(8000).default(""),
+  requiredSkills: opportunitySkills.default([]),
+  preferredSkills: opportunitySkills.default([]),
+  experienceRequirements: z.string().trim().max(3000).default(""),
+  type: z.enum(["full-time", "part-time", "contract", "internship"]),
+  workType: z.enum(["remote", "hybrid", "onsite"]),
+  level: z.enum(["entry", "early-career", "mid", "senior", "lead", "other"]),
+  location: opportunityText(2, 120),
+  salary: z.string().trim().max(160).nullable().default(null),
+  applicationDeadline: z.string().date().refine(
+    (value) => value >= new Date().toISOString().slice(0, 10),
+    "Application deadline must be today or later",
+  ).nullable().default(null),
+  applicationInstructions: z.string().trim().max(3000).default(""),
+  specialization: z.string().trim().max(80).nullable().default(null),
+}).strict();
+
+export const opportunityUpdateSchema = opportunityInputSchema.partial().strict()
+  .refine((input) => Object.keys(input).length > 0, "Provide at least one opportunity field to update");
+
+export const opportunityTransitionSchema = z.object({
+  status: z.enum(["published", "paused", "closed", "archived"]),
+}).strict();
+
+export const applicationSubmissionSchema = z.object({
+  sharedSections: z.array(z.enum([
+    "headline",
+    "bio",
+    "location",
+    "specialization",
+    "experienceLevel",
+    "skills",
+    "experience",
+    "education",
+    "certifications",
+    "projects",
+    "contactEmail",
+  ])).min(1).max(11).refine((items) => new Set(items).size === items.length, "Profile sections must be unique"),
+  consentAccepted: z.literal(true),
+  consentVersion: z.literal("m1.5-v1"),
+}).strict();
+
+export const applicationStatusUpdateSchema = z.object({
+  status: z.enum(["under_review", "shortlisted", "interview", "selected", "rejected"]),
+  candidateMessage: z.string().trim().max(500).nullable().optional(),
+}).strict();
+
+export const applicationNoteSchema = z.object({
+  body: z.string().trim().min(1).max(2000).refine((value) => !value.includes("\0"), "Note contains invalid characters"),
+}).strict();
+
+export type ProfessionalProfile = typeof professionalProfiles.$inferSelect;
+export type OwnerProfessionalProfile = Omit<ProfessionalProfile, "skillSearch">;
+export type ProfessionalProfileUpdate = z.infer<typeof professionalProfileUpdateSchema>;
+export type Organization = typeof organizations.$inferSelect;
+export type JobOpportunity = typeof jobs.$inferSelect;
+export type OpportunityApplication = typeof opportunityApplications.$inferSelect;
+export type OpportunityInput = z.infer<typeof opportunityInputSchema>;
 
 // Types
 export type UpsertUser = typeof users.$inferInsert;

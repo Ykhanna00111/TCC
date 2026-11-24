@@ -12,7 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertAnnouncementSchema } from "@shared/schema";
+import {
+  announcementStyleSchema,
+  type AnnouncementStyle,
+} from "@shared/schema";
 import { z } from "zod";
 import { PlusCircle, Edit, Archive, BarChart3, Trash2, AlertCircle, Bell, Users, Target } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
@@ -32,7 +35,7 @@ type Announcement = {
   isDismissible: boolean;
   ctaText: string | null;
   ctaUrl: string | null;
-  style: string;
+  style: AnnouncementStyle;
   startDate: string | null;
   endDate: string | null;
   viewCount: number;
@@ -47,7 +50,7 @@ const announcementFormSchema = z.object({
   title: z.string().min(1, "Title is required"),
   message: z.string().min(1, "Message is required"),
   type: z.enum(["banner", "popup", "feed", "highlight"]),
-  style: z.enum(["top_banner", "carousel_banner", "centered_popup", "bottom_corner_toast", "news_feed_section", "side_panel_news", "ticker", "spotlight"]),
+  style: announcementStyleSchema,
   status: z.enum(["draft", "active", "archived"]),
   targetAudience: z.enum(["all_users", "all_creators", "both", "specific_users", "specific_roles"]),
   displayOrder: z.number().default(0),

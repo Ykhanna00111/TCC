@@ -2,16 +2,19 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Calendar, User, Eye, ThumbsUp, ExternalLink } from "lucide-react";
+import { ArrowLeft, Calendar, Eye, ThumbsUp, ExternalLink } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/hooks/useAuth";
+import type { Content } from "@shared/schema";
 
 export default function ContentDetail() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   
-  const { data: content, isLoading } = useQuery({
+  const { data: content, isLoading, isError, refetch } = useQuery<Content>({
     queryKey: ['/api/content', id],
     queryFn: async () => {
       const res = await fetch(`/api/content/${id}`, { credentials: "include" });
@@ -45,6 +48,26 @@ export default function ContentDetail() {
     );
   }
 
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-gutter py-section flex-1">
+          <Card className="bg-card border-border">
+            <CardContent className="flex flex-col items-start gap-4 py-8">
+              <p role="alert" className="text-muted-foreground">This contribution could not be loaded.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+                <Button variant="link" asChild><Link href="/content">Back to knowledge</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   if (!content) {
     return (
       <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -63,7 +86,7 @@ export default function ContentDetail() {
     );
   }
 
-  const c = content as any;
+  const c = content;
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -94,12 +117,8 @@ export default function ContentDetail() {
                 </CardTitle>
                 <div className="flex items-center gap-4 text-sm text-gray-400 mb-4 flex-wrap">
                   <div className="flex items-center gap-1">
-                    <User className="h-4 w-4" />
-                    <span data-testid="text-content-author">{c.instructor || 'Anonymous'}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
                     <Calendar className="h-4 w-4" />
-                    <span>{new Date(c.createdAt || Date.now()).toLocaleDateString()}</span>
+                    <span>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "Publication date unavailable"}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Eye className="h-4 w-4" />
@@ -139,39 +158,29 @@ export default function ContentDetail() {
                 </div>
               )}
               
-              {c.requirements && c.requirements.length > 0 && (
-                <div className="mt-6">
-                  <h3 className="text-white font-semibold mb-3">Requirements</h3>
-                  <ul className="list-disc list-inside text-gray-300 space-y-1">
-                    {c.requirements.map((req: string, index: number) => (
-                      <li key={index}>{req}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              
-              {c.objectives && c.objectives.length > 0 && (
-                <div className="mt-6">
-                  <h3 className="text-white font-semibold mb-3">Learning Objectives</h3>
-                  <ul className="list-disc list-inside text-gray-300 space-y-1">
-                    {c.objectives.map((obj: string, index: number) => (
-                      <li key={index}>{obj}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
             
             <div className="flex gap-3 mt-8 pt-6 border-t border-gray-700 flex-wrap">
-              <Button 
-                className="bg-green-600"
-                onClick={() => likeMutation.mutate()}
-                disabled={likeMutation.isPending}
-                data-testid="button-like-content"
-              >
-                <ThumbsUp className="w-4 h-4 mr-2" />
-                {likeMutation.isPending ? 'Liking...' : 'Like Content'}
-              </Button>
+              {user ? (
+                <Button
+                  className="bg-green-600"
+                  onClick={() => likeMutation.mutate()}
+                  disabled={likeMutation.isPending}
+                  data-testid="button-like-content"
+                >
+                  <ThumbsUp className="w-4 h-4 mr-2" />
+                  {likeMutation.isPending ? "Liking..." : "Like content"}
+                </Button>
+              ) : (
+                <Button variant="outline" asChild>
+                  <Link href="/login">Sign in to like content</Link>
+                </Button>
+              )}
+              {likeMutation.isError ? (
+                <p role="alert" className="self-center text-sm text-destructive">
+                  Your like could not be recorded. Please try again.
+                </p>
+              ) : null}
               {c.externalLink && (
                 <Button variant="outline" className="border-gray-600 text-gray-300" asChild data-testid="button-view-external">
                   <a href={c.externalLink} target="_blank" rel="noopener noreferrer">

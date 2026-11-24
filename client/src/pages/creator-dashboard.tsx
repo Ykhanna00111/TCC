@@ -51,9 +51,9 @@ export default function CreatorDashboard() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen cyber-dark cyber-text flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
         <div className="text-center">
-          <div className="cyber-green text-4xl mb-4">⟨⟩</div>
+          <div className="mb-4 text-4xl text-primary" aria-hidden="true">⟨⟩</div>
           <div>Loading creator dashboard...</div>
         </div>
       </div>
@@ -61,21 +61,21 @@ export default function CreatorDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header />
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+      <main className="mx-auto w-full max-w-wide flex-1 px-gutter py-section">
         <GlobalAnnouncements />
         
         {/* Welcome Section */}
         <div className="mb-8">
-          <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
+          <Card className="border-primary/40 bg-card">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-3xl mb-2">
-                    Welcome to <span className="text-white">The</span><span className="text-green-400">CyberConnect</span> Creator Hub
+                  <CardTitle className="text-page-title mb-2">
+                    CyberConnect Creator Workspace
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
                     Your platform to create, share, and impact the cybersecurity community
@@ -86,30 +86,30 @@ export default function CreatorDashboard() {
             </CardHeader>
             <CardContent>
               <p className="text-gray-300 mb-6">
-                Post jobs, create courses, organize events, publish content, and share updates with thousands of cybersecurity professionals.
+                Post jobs, create courses, organize events, publish content, and share updates with the community.
               </p>
 
               {/* Creator's Live Impact Statistics */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-green-400">
                     {(user as any)?.id ? (jobs as any[]).filter((job: any) => job.posterId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Jobs Posted</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-blue-400">
                     {(user as any)?.id ? (courses as any[]).filter((course: any) => course.instructorId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Courses</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-purple-400">
                     {(user as any)?.id ? (events as any[]).filter((event: any) => event.organizerId === (user as any).id).length : 0}
                   </div>
                   <div className="text-sm text-gray-400">Your Events</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-orange-400">
                     {(user as any)?.id ? (content as any[]).filter((item: any) => item.authorId === (user as any).id).length : 0}
                   </div>
@@ -118,13 +118,13 @@ export default function CreatorDashboard() {
               </div>
 
               {/* Views & Likes Analytics */}
-              <div className="mt-6 pt-6 border-t border-gray-700">
+              <div className="mt-6 border-t border-border pt-6">
                 <h3 className="text-sm font-semibold text-gray-400 mb-4 flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-green-400" />
                   Your Content Analytics
                 </h3>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-content-views">
+                  <div className="rounded-md border border-border bg-background p-4 text-center" data-testid="stat-content-views">
                     <Eye className="h-5 w-5 text-cyan-400 mx-auto mb-1" />
                     <div className="text-2xl font-bold text-cyan-400">
                       {(user as any)?.id
@@ -135,7 +135,7 @@ export default function CreatorDashboard() {
                     </div>
                     <div className="text-sm text-gray-400">Content Views</div>
                   </div>
-                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-content-likes">
+                  <div className="rounded-md border border-border bg-background p-4 text-center" data-testid="stat-content-likes">
                     <ThumbsUp className="h-5 w-5 text-pink-400 mx-auto mb-1" />
                     <div className="text-2xl font-bold text-pink-400">
                       {(user as any)?.id
@@ -146,7 +146,7 @@ export default function CreatorDashboard() {
                     </div>
                     <div className="text-sm text-gray-400">Content Likes</div>
                   </div>
-                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-course-enrollments">
+                  <div className="rounded-md border border-border bg-background p-4 text-center" data-testid="stat-course-enrollments">
                     <Users className="h-5 w-5 text-yellow-400 mx-auto mb-1" />
                     <div className="text-2xl font-bold text-yellow-400">
                       {(user as any)?.id
@@ -157,7 +157,7 @@ export default function CreatorDashboard() {
                     </div>
                     <div className="text-sm text-gray-400">Total Enrollments</div>
                   </div>
-                  <div className="text-center p-4 bg-gray-800 rounded-md border border-gray-700" data-testid="stat-event-participants">
+                  <div className="rounded-md border border-border bg-background p-4 text-center" data-testid="stat-event-participants">
                     <Calendar className="h-5 w-5 text-green-400 mx-auto mb-1" />
                     <div className="text-2xl font-bold text-green-400">
                       {(user as any)?.id
@@ -179,7 +179,7 @@ export default function CreatorDashboard() {
           <h2 className="text-2xl font-bold text-white mb-6">Creator Profile & Actions</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {/* Post a Job */}
-            <Card className="bg-gray-800 border-gray-700">
+            <Card className="bg-card">
               <CardHeader>
                 <CardTitle className="text-white flex items-center">
                   <Briefcase className="w-5 h-5 mr-2 text-green-400" />
@@ -191,7 +191,7 @@ export default function CreatorDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <Select value={jobWorkType} onValueChange={setJobWorkType}>
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select work type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -201,7 +201,7 @@ export default function CreatorDashboard() {
                   </SelectContent>
                 </Select>
                 <Button
-                  className="w-full bg-green-600 hover:bg-green-700"
+                  className="w-full"
                   onClick={() => {
                     const params = jobWorkType ? `?workType=${jobWorkType}` : '';
                     window.location.href = `/create-job${params}`;
@@ -214,7 +214,7 @@ export default function CreatorDashboard() {
             </Card>
 
             {/* New Course */}
-            <Card className="bg-gray-800 border-gray-700">
+            <Card className="bg-card">
               <CardHeader>
                 <CardTitle className="text-white flex items-center">
                   <BookOpen className="w-5 h-5 mr-2 text-blue-400" />
@@ -226,7 +226,7 @@ export default function CreatorDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <Select value={courseCategory} onValueChange={setCourseCategory}>
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -245,7 +245,7 @@ export default function CreatorDashboard() {
                   </SelectContent>
                 </Select>
                 <Button
-                  className="w-full bg-blue-600 hover:bg-blue-700"
+                  className="w-full"
                   onClick={() => {
                     const params = courseCategory ? `?category=${courseCategory}` : '';
                     window.location.href = `/create-course${params}`;
@@ -258,7 +258,7 @@ export default function CreatorDashboard() {
             </Card>
 
             {/* Content Generation */}
-            <Card className="bg-gray-800 border-gray-700">
+            <Card className="bg-card">
               <CardHeader>
                 <CardTitle className="text-white flex items-center">
                   <FileText className="w-5 h-5 mr-2 text-purple-400" />
@@ -270,7 +270,7 @@ export default function CreatorDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <Select value={contentType} onValueChange={setContentType}>
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select content type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -284,7 +284,7 @@ export default function CreatorDashboard() {
                   </SelectContent>
                 </Select>
                 <Button
-                  className="w-full bg-purple-600 hover:bg-purple-700"
+                  className="w-full"
                   onClick={() => {
                     const params = contentType ? `?type=${contentType}` : '';
                     window.location.href = `/create-content${params}`;
@@ -297,7 +297,7 @@ export default function CreatorDashboard() {
             </Card>
 
             {/* Host an Event */}
-            <Card className="bg-gray-800 border-gray-700">
+            <Card className="bg-card">
               <CardHeader>
                 <CardTitle className="text-white flex items-center">
                   <Calendar className="w-5 h-5 mr-2 text-orange-400" />
@@ -309,7 +309,7 @@ export default function CreatorDashboard() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <Select value={eventType} onValueChange={setEventType}>
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select event type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -323,7 +323,7 @@ export default function CreatorDashboard() {
                   </SelectContent>
                 </Select>
                 <Button
-                  className="w-full bg-orange-600 hover:bg-orange-700"
+                  className="w-full"
                   onClick={() => {
                     const params = eventType ? `?type=${eventType}` : '';
                     window.location.href = `/create-event${params}`;
@@ -339,7 +339,7 @@ export default function CreatorDashboard() {
 
         {/* Quick Actions */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white">Quick Actions</CardTitle>
               <CardDescription className="text-gray-400">
@@ -349,7 +349,7 @@ export default function CreatorDashboard() {
             <CardContent className="space-y-4">
               <Button
                 variant="outline"
-                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                className="w-full justify-start"
                 onClick={() => window.location.href = '/my-content'}
               >
                 <FileText className="w-4 h-4 mr-2" />
@@ -357,7 +357,7 @@ export default function CreatorDashboard() {
               </Button>
               <Button
                 variant="outline"
-                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                className="w-full justify-start"
                 onClick={() => window.location.href = '/content-status'}
               >
                 <Clock className="w-4 h-4 mr-2" />
@@ -365,7 +365,7 @@ export default function CreatorDashboard() {
               </Button>
               <Button
                 variant="outline"
-                className="w-full justify-start border-gray-600 text-gray-300 hover:bg-gray-700"
+                className="w-full justify-start"
                 onClick={() => window.location.href = '/creator-profile'}
               >
                 <Users className="w-4 h-4 mr-2" />
@@ -374,7 +374,7 @@ export default function CreatorDashboard() {
             </CardContent>
           </Card>
 
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white">Platform Impact</CardTitle>
               <CardDescription className="text-gray-400">

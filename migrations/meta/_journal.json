@@ -8,6 +8,34 @@
       "when": 1795472075398,
       "tag": "0000_m0_initial_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795516269278,
+      "tag": "0001_m1_4_professional_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795517863646,
+      "tag": "0002_m1_5_opportunities_and_talent",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795517907498,
+      "tag": "0003_m1_5_application_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795518199114,
+      "tag": "0004_m1_5_active_application_index",
+      "breakpoints": true
     }
   ]
 }

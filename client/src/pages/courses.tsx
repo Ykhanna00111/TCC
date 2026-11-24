@@ -1,216 +1,151 @@
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link } from "wouter";
+import { BookOpenText, Search } from "lucide-react";
+import type { Course } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { GraduationCap, Clock, Star, Users } from "lucide-react";
-import Header from "@/components/Header";
-import Footer from "@/components/footer";
-import BackButton from "@/components/back-button";
-import { Link } from "wouter";
-import { useState } from "react";
 
 export default function CoursesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
   const [priceFilter, setPriceFilter] = useState("all");
-
-  const { data: courses = [], isLoading } = useQuery({
-    queryKey: ['/api/courses'],
+  const { data: courses, isLoading, isError, refetch } = useQuery<Course[]>({
+    queryKey: ["/api/courses"],
   });
 
-  const filteredCourses = (courses as any[]).filter(course => {
-    const matchesSearch = course.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         course.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = categoryFilter === "all" || course.category === categoryFilter;
-    const matchesLevel = levelFilter === "all" || course.level === levelFilter;
-    const matchesPrice = priceFilter === "all" || 
-                        (priceFilter === "free" && course.isFree) ||
-                        (priceFilter === "paid" && !course.isFree);
-    
-    return matchesSearch && matchesCategory && matchesLevel && matchesPrice;
-  });
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-900 text-gray-100">
-        <Header />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center">
-            <div className="text-green-400 text-4xl mb-4">⟨⟩</div>
-            <div>Loading courses...</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const categories = useMemo(
+    () => Array.from(new Set((courses ?? [])
+      .filter((course) => course.isPublished && course.status === "approved")
+      .map((course) => course.category)))
+      .sort((a, b) => a.localeCompare(b)),
+    [courses],
+  );
+  const filteredCourses = useMemo(() => {
+    const search = searchTerm.trim().toLocaleLowerCase();
+    return (courses ?? []).filter((course) => {
+      if (!course.isPublished || course.status !== "approved") return false;
+      const matchesSearch = !search || [course.title, course.description]
+        .some((value) => value.toLocaleLowerCase().includes(search));
+      const matchesPrice = priceFilter === "all"
+        || (priceFilter === "free" && course.isFree)
+        || (priceFilter === "paid" && !course.isFree);
+      return matchesSearch
+        && (categoryFilter === "all" || course.category === categoryFilter)
+        && (levelFilter === "all" || course.level === levelFilter)
+        && matchesPrice;
+    });
+  }, [courses, searchTerm, categoryFilter, levelFilter, priceFilter]);
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
-      <Header />
+    <main className="mx-auto max-w-wide px-gutter py-section">
+      <header className="mb-8 max-w-3xl">
+        <p className="mb-3 text-sm font-semibold text-primary">Learning</p>
+        <h1 className="text-page-title">Cybersecurity courses</h1>
+        <p className="mt-3 leading-relaxed text-muted-foreground">
+          Browse available course listings. Course enrollment or payment depends on the external
+          destination provided by each publisher.
+        </p>
+      </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <div className="mb-8">
-          <BackButton className="mb-4" />
-          <h1 className="text-3xl font-bold text-white mb-2">Cybersecurity Courses</h1>
-          <p className="text-gray-400">Learn from industry experts and advance your cybersecurity skills</p>
+      <section aria-label="Filter courses" className="mb-8 grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-2">
+          <Label htmlFor="course-search">Search courses</Label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input id="course-search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Title or description" className="pl-9" />
+          </div>
         </div>
-
-        {/* Search and Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
-          <Input
-            placeholder="Search courses..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="bg-gray-800 border-gray-700 text-white"
-          />
+        <div className="space-y-2">
+          <Label htmlFor="course-category">Topic</Label>
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Category" />
-            </SelectTrigger>
+            <SelectTrigger id="course-category"><SelectValue placeholder="All topics" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem value="Network Security">Network Security</SelectItem>
-              <SelectItem value="Penetration Testing">Penetration Testing</SelectItem>
-              <SelectItem value="Incident Response">Incident Response</SelectItem>
-              <SelectItem value="Malware Analysis">Malware Analysis</SelectItem>
-              <SelectItem value="Web Security">Web Security</SelectItem>
-              <SelectItem value="Cryptography">Cryptography</SelectItem>
-              <SelectItem value="Digital Forensics">Digital Forensics</SelectItem>
-              <SelectItem value="Cloud Security">Cloud Security</SelectItem>
-              <SelectItem value="Mobile Security">Mobile Security</SelectItem>
-              <SelectItem value="IoT Security">IoT Security</SelectItem>
-              <SelectItem value="DevSecOps">DevSecOps</SelectItem>
-              <SelectItem value="Risk Management">Risk Management</SelectItem>
-              <SelectItem value="Compliance">Compliance</SelectItem>
-              <SelectItem value="Security Architecture">Security Architecture</SelectItem>
-              <SelectItem value="Threat Intelligence">Threat Intelligence</SelectItem>
-              <SelectItem value="Security Operations">Security Operations</SelectItem>
-              <SelectItem value="Vulnerability Management">Vulnerability Management</SelectItem>
-              <SelectItem value="Security Awareness">Security Awareness</SelectItem>
-              <SelectItem value="Phishing">Phishing</SelectItem>
-              <SelectItem value="Social Engineering">Social Engineering</SelectItem>
-              <SelectItem value="Red Team">Red Team</SelectItem>
-              <SelectItem value="Blue Team">Blue Team</SelectItem>
-              <SelectItem value="Purple Team">Purple Team</SelectItem>
-              <SelectItem value="OSINT">OSINT</SelectItem>
-              <SelectItem value="Reverse Engineering">Reverse Engineering</SelectItem>
-              <SelectItem value="Binary Analysis">Binary Analysis</SelectItem>
-              <SelectItem value="API Security">API Security</SelectItem>
-              <SelectItem value="Container Security">Container Security</SelectItem>
-              <SelectItem value="Zero Trust">Zero Trust</SelectItem>
-              <SelectItem value="Identity & Access Management">Identity & Access Management</SelectItem>
-              <SelectItem value="SIEM/SOAR">SIEM/SOAR</SelectItem>
-              <SelectItem value="Education">Education</SelectItem>
+              <SelectItem value="all">All topics</SelectItem>
+              {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="course-level">Level</Label>
           <Select value={levelFilter} onValueChange={setLevelFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Level" />
-            </SelectTrigger>
+            <SelectTrigger id="course-level"><SelectValue placeholder="All levels" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Levels</SelectItem>
+              <SelectItem value="all">All levels</SelectItem>
               <SelectItem value="beginner">Beginner</SelectItem>
               <SelectItem value="intermediate">Intermediate</SelectItem>
               <SelectItem value="advanced">Advanced</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="course-price">Price</Label>
           <Select value={priceFilter} onValueChange={setPriceFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Price" />
-            </SelectTrigger>
+            <SelectTrigger id="course-price"><SelectValue placeholder="Any price" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Courses</SelectItem>
+              <SelectItem value="all">Any price</SelectItem>
               <SelectItem value="free">Free</SelectItem>
               <SelectItem value="paid">Paid</SelectItem>
             </SelectContent>
           </Select>
-          <Button 
-            variant="outline" 
-            onClick={() => {
-              setSearchTerm("");
-              setCategoryFilter("all");
-              setLevelFilter("all");
-              setPriceFilter("all");
-            }}
-            className="border-gray-700 text-gray-300 hover:bg-gray-800"
-          >
-            Clear Filters
-          </Button>
         </div>
+      </section>
 
-        {/* Courses Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredCourses.map((course: any) => (
-            <Card key={course.id} className="bg-gray-800 border-gray-700 hover:border-green-400 transition-colors">
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="text-white text-lg">{course.title}</CardTitle>
-                    <CardDescription className="text-gray-400 mt-1">
-                      {course.category}
-                    </CardDescription>
+      {isLoading ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading courses">
+          {[0, 1, 2].map((item) => <div key={item} className="h-52 animate-pulse rounded-lg border border-border bg-muted" />)}
+        </div>
+      ) : isError ? (
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 py-8">
+            <p role="alert" className="text-muted-foreground">Courses could not be loaded.</p>
+            <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+          </CardContent>
+        </Card>
+      ) : filteredCourses.length === 0 ? (
+        <Card>
+          <CardContent className="py-10 text-center">
+            <BookOpenText className="mx-auto h-9 w-9 text-muted-foreground" aria-hidden="true" />
+            <h2 className="mt-4 font-semibold">No available courses found</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {searchTerm || categoryFilter !== "all" || levelFilter !== "all" || priceFilter !== "all"
+                ? "Try changing the search or filters."
+                : "There are no published course listings right now."}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {filteredCourses.map((course) => (
+            <li key={course.id}>
+              <Card className="h-full transition-colors hover:border-primary/60">
+                <CardHeader>
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    <Badge variant="secondary">{course.level}</Badge>
+                    <Badge variant="outline">{course.category}</Badge>
                   </div>
-                  <div className="flex items-center text-yellow-400">
-                    <Star className="w-4 h-4 fill-current" />
-                    <span className="ml-1 text-sm">{course.rating}</span>
+                  <CardTitle className="text-lg">{course.title}</CardTitle>
+                  <CardDescription className="line-clamp-3 leading-relaxed">{course.description}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <span>{course.duration ? `${course.duration} hours` : "Duration not specified"}</span>
+                    <span>{course.isFree ? "Free listing" : course.price ? `Price listed: ${course.price}` : "Price not specified"}</span>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-gray-300 text-sm line-clamp-3">
-                  {course.description}
-                </p>
-
-                <div className="flex items-center justify-between text-sm text-gray-400">
-                  <div className="flex items-center">
-                    <Clock className="w-4 h-4 mr-1" />
-                    <span>{course.duration} hours</span>
-                  </div>
-                  <div className="flex items-center">
-                    <Users className="w-4 h-4 mr-1" />
-                    <span>{course.enrollmentCount} students</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline" className="text-blue-400 border-blue-400">
-                    {course.level}
-                  </Badge>
-                  {course.isFree ? (
-                    <Badge className="bg-green-500 text-black">
-                      FREE
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-green-400 border-green-400">
-                      ${course.price}
-                    </Badge>
-                  )}
-                </div>
-
-                <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
-                  <Link href={`/courses/${course.id}`}>
-                    <GraduationCap className="w-4 h-4 mr-2" />
-                    {course.isFree ? 'Start Free Course' : 'Enroll Now'}
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
+                  <Button className="mt-4 w-full" variant="outline" asChild>
+                    <Link href={`/courses/${course.id}`}>View course details</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </li>
           ))}
-        </div>
-
-        {filteredCourses.length === 0 && (
-          <div className="text-center py-12">
-            <GraduationCap className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-gray-400 mb-2">No courses found</h3>
-            <p className="text-gray-500">Try adjusting your search criteria</p>
-          </div>
-        )}
-      </main>
-      
-      <Footer />
-    </div>
+        </ul>
+      )}
+    </main>
   );
 }

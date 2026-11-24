@@ -10,7 +10,7 @@ import { Link, useParams } from "wouter";
 export default function CourseDetail() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: course, isLoading } = useQuery({
+  const { data: course, isLoading, isError, refetch } = useQuery({
     queryKey: ['/api/courses', id],
     queryFn: async () => {
       const res = await fetch(`/api/courses/${id}`, { credentials: "include" });
@@ -35,6 +35,26 @@ export default function CourseDetail() {
     );
   }
 
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col">
+        <Header />
+        <main className="max-w-4xl mx-auto px-gutter py-section flex-1">
+          <Card className="bg-card border-border">
+            <CardContent className="flex flex-col items-start gap-4 py-8">
+              <p role="alert" className="text-muted-foreground">Course details could not be loaded.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+                <Button variant="link" asChild><Link href="/courses">Back to courses</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   if (!course) {
     return (
       <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -53,7 +73,7 @@ export default function CourseDetail() {
     );
   }
 
-  const c = course as any;
+  const c = course as import("@shared/schema").Course;
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -123,19 +143,18 @@ export default function CourseDetail() {
               </div>
             )}
 
-            <div className="pt-4 flex flex-wrap gap-3">
+            <div className="pt-4">
               {c.externalLink ? (
-                <Button className="w-full sm:w-auto bg-green-600" asChild data-testid="button-enroll-course">
+                <Button className="w-full sm:w-auto bg-green-600" asChild data-testid="button-course-provider">
                   <a href={c.externalLink} target="_blank" rel="noopener noreferrer">
                     <ExternalLink className="w-4 h-4 mr-2" />
-                    {c.isFree ? 'Start Free Course' : 'Enroll Now'}
+                    Visit course provider
                   </a>
                 </Button>
               ) : (
-                <Button className="w-full sm:w-auto bg-green-600" data-testid="button-enroll-course">
-                  <GraduationCap className="w-4 h-4 mr-2" />
-                  {c.isFree ? 'Start Free Course' : 'Enroll Now'}
-                </Button>
+                <p className="text-sm text-gray-400">
+                  No external enrollment destination is available for this course.
+                </p>
               )}
             </div>
           </CardContent>

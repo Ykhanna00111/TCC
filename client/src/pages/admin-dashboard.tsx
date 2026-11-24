@@ -14,6 +14,19 @@ import { Shield, Check, X, Clock, BarChart3, History, AlertTriangle, Bell, LogOu
 import { apiRequest } from '@/lib/queryClient';
 import { Link, useLocation } from "wouter";
 import { useAuth } from '@/hooks/useAuth';
+import type { User } from "@shared/schema";
+
+type LiveRegistrationStats = {
+  todayUserRegistrations: number;
+  todayCreatorRegistrations: number;
+  totalUsers: number;
+  totalCreators: number;
+  totalRegistrations: number;
+};
+
+type RecentRegistration = Pick<User, "id" | "email" | "username" | "role"> & {
+  createdAt: string;
+};
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('pending');
@@ -63,14 +76,14 @@ export default function AdminDashboard() {
   });
 
   // Fetch live registration stats
-  const { data: liveStats, isLoading: liveStatsLoading } = useQuery({
+  const { data: liveStats, isLoading: liveStatsLoading } = useQuery<LiveRegistrationStats>({
     queryKey: ['/api/admin/live-registration-stats'],
     enabled: activeTab === 'stats',
     refetchInterval: 30000, // Refresh every 30 seconds for live data
   });
 
   // Fetch recent registrations
-  const { data: recentRegistrations, isLoading: recentLoading } = useQuery({
+  const { data: recentRegistrations, isLoading: recentLoading } = useQuery<RecentRegistration[]>({
     queryKey: ['/api/admin/recent-registrations'],
     enabled: activeTab === 'stats',
     refetchInterval: 60000, // Refresh every minute
@@ -274,31 +287,30 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      <div className="max-w-7xl mx-auto">
+    <main className="min-h-screen bg-background px-gutter py-section text-foreground">
+      <div className="mx-auto max-w-wide">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
-            <Shield className="h-8 w-8 text-green-400" />
+            <Shield className="h-8 w-8 text-primary" aria-hidden="true" />
             <div>
-              <h1 className="text-3xl font-bold">
-                <span className="text-white">Cyber</span>
-                <span className="text-green-400">InfoSec</span> Admin Dashboard
+              <h1 className="text-page-title">
+                CyberConnect Administration
               </h1>
-              <p className="text-gray-400">Content moderation and platform management</p>
+              <p className="text-muted-foreground">Content moderation and platform management</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <Link href="/admin/announcements">
-              <Button className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" className="flex items-center gap-2" asChild>
+              <Link href="/admin/announcements">
                 <Bell className="h-4 w-4" />
                 Manage Announcements
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <Button 
               onClick={handleLogout}
               variant="outline" 
-              className="border-red-600 text-red-600 hover:bg-red-600 hover:text-white flex items-center gap-2"
+              className="flex items-center gap-2"
             >
               <LogOut className="h-4 w-4" />
               Logout
@@ -307,7 +319,7 @@ export default function AdminDashboard() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5 bg-gray-800 border-gray-700">
+          <TabsList className="grid w-full grid-cols-2 border-border bg-muted sm:grid-cols-3 lg:grid-cols-5">
             <TabsTrigger value="pending" className="flex items-center gap-2" data-testid="tab-pending">
               <Clock className="h-4 w-4" />
               Pending
@@ -783,6 +795,14 @@ export default function AdminDashboard() {
                           <div className="flex items-center gap-2 mb-2 flex-wrap">
                             <h3 className="text-lg font-semibold text-white">{item.title}</h3>
                             {item.isBreaking && <Badge className="bg-red-500 text-white">BREAKING</Badge>}
+                            <Badge
+                              variant="outline"
+                              className={item.isPublished
+                                ? 'text-green-400 border-green-600'
+                                : 'text-yellow-400 border-yellow-600'}
+                            >
+                              {item.isPublished ? 'Published' : 'Unpublished draft'}
+                            </Badge>
                             <Badge variant="outline" className="text-gray-400 border-gray-600">{item.category}</Badge>
                           </div>
                           <p className="text-gray-400 text-sm line-clamp-2 mb-2">{item.description}</p>
@@ -844,7 +864,7 @@ export default function AdminDashboard() {
                 </div>
               ) : liveStats ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <Card className="bg-gradient-to-r from-blue-900 to-blue-800 border-blue-700">
+                  <Card className="bg-card">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -856,7 +876,7 @@ export default function AdminDashboard() {
                     </CardContent>
                   </Card>
 
-                  <Card className="bg-gradient-to-r from-purple-900 to-purple-800 border-purple-700">
+                  <Card className="bg-card">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -868,7 +888,7 @@ export default function AdminDashboard() {
                     </CardContent>
                   </Card>
 
-                  <Card className="bg-gradient-to-r from-green-900 to-green-800 border-green-700">
+                  <Card className="bg-card">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -880,7 +900,7 @@ export default function AdminDashboard() {
                     </CardContent>
                   </Card>
 
-                  <Card className="bg-gradient-to-r from-orange-900 to-orange-800 border-orange-700">
+                  <Card className="bg-card">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -892,7 +912,7 @@ export default function AdminDashboard() {
                     </CardContent>
                   </Card>
 
-                  <Card className="bg-gradient-to-r from-gray-900 to-gray-800 border-gray-700">
+                  <Card className="bg-card">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -931,12 +951,12 @@ export default function AdminDashboard() {
                 <Card className="bg-gray-900 border-gray-700">
                   <CardContent className="p-6">
                     <div className="space-y-3 max-h-64 overflow-y-auto">
-                      {recentRegistrations.map((user: any) => (
+                      {recentRegistrations.map((user) => (
                         <div key={user.id} className="flex items-center justify-between p-3 bg-gray-800 rounded-lg">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
                               <span className="text-white text-sm font-semibold">
-                                {user.username ? user.username.charAt(0).toUpperCase() : user.email.charAt(0).toUpperCase()}
+                                {(user.username || user.email || "").charAt(0).toUpperCase()}
                               </span>
                             </div>
                             <div>
@@ -1132,6 +1152,6 @@ export default function AdminDashboard() {
           </DialogContent>
         </Dialog>
       </div>
-    </div>
+    </main>
   );
 }

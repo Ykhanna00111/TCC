@@ -16,9 +16,9 @@ export default function Privacy() {
         {/* Back Button */}
         <div className="mb-8">
           <Button variant="ghost" className="text-gray-400 hover:text-white mb-4" asChild>
-            <Link href="/dashboard">
+            <Link href="/">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Dashboard
+              Back to CyberConnect
             </Link>
           </Button>
         </div>
@@ -33,7 +33,7 @@ export default function Privacy() {
             <span className="text-white">The</span><span className="text-green-400">CyberConnect</span> - 
             A <a href="https://www.metainfinium.com" target="_blank" rel="noopener noreferrer" className="text-green-400 hover:text-green-300">Meta Infinium</a> Product
           </p>
-          <p className="text-sm text-gray-500 mt-2">Last Updated: November 24, 2025</p>
+          <p className="text-sm text-gray-500 mt-2">Last Updated: November 24, 2026</p>
         </div>
 
         <Card className="bg-gray-800 border-gray-700 mb-8">
@@ -93,6 +93,19 @@ export default function Privacy() {
                     <li>Comments and interactions</li>
                   </ul>
                 </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-green-400 mb-2">Opportunity applications</h3>
+                  <p className="text-gray-300 leading-relaxed">
+                    When you apply, the selected professional-profile sections and your selection
+                    are copied into an application and shared only with the receiving organization
+                    for that opportunity. Your account email, private evidence references,
+                    credential IDs, and unselected sections are not shared by the application.
+                    Application data is retained for up to 12 months after submission, or up to
+                    30 days after withdrawal, whichever comes first, and is then deleted. We do not
+                    use application information for unrelated marketing without separate consent.
+                  </p>
+                </div>
               </div>
             </section>
 
@@ -111,6 +124,7 @@ export default function Privacy() {
                 <li>To improve and personalize your experience</li>
                 <li>To monitor and analyze usage patterns</li>
                 <li>To detect and prevent fraud or abuse</li>
+                <li>To operate the recruitment process for opportunities you apply to</li>
                 <li>To comply with legal obligations</li>
               </ul>
             </section>

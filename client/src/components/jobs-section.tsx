@@ -155,7 +155,7 @@ export default function JobsSection() {
             variant="outline"
             className="border-green-400 text-green-400 px-8 py-3 rounded-lg font-semibold hover:bg-green-400 hover:text-black transition-all duration-200"
           >
-            {showAll ? "Show Less" : `View All Jobs (${jobs.length}+)`}
+            {showAll ? "Show Less" : `View All Jobs (${jobs.length})`}
           </Button>
         </div>
       </div>

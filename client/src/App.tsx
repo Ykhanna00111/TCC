@@ -1,147 +1,190 @@
-import { Switch, Route, useLocation } from "wouter";
-import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { useAuth } from "@/hooks/useAuth";
-import CleanLogin from "@/pages/clean-login";
-import Dashboard from "@/pages/dashboard";
-import UserDashboard from "@/pages/user-dashboard";
-import CreatorDashboard from "@/pages/creator-dashboard";
-import CreateJob from "@/pages/create-job";
-import CreateCourse from "@/pages/create-course";
-import CreateContentPage from "@/pages/create-content";
-import MyContent from "@/pages/my-content";
-import CreateEvent from "@/pages/create-event";
-import Jobs from "@/pages/jobs";
-import Courses from "@/pages/courses";
-import Events from "@/pages/events";
-import Articles from "@/pages/articles";
-import News from "@/pages/news";
-import Content from "@/pages/content";
-import ContentDetail from "@/pages/content-detail";
-import JobDetail from "@/pages/job-detail";
-import CourseDetail from "@/pages/course-detail";
-import EventDetail from "@/pages/event-detail";
-import About from "@/pages/about";
-import Privacy from "@/pages/privacy";
-import Terms from "@/pages/terms";
-import UserProfile from "@/pages/user-profile";
-import CreatorProfile from "@/pages/creator-profile";
-import NotFound from "@/pages/not-found";
-import AdminDashboard from "@/pages/admin-dashboard";
+import { type ReactNode } from "react";
+import { Redirect, Route, Switch } from "wouter";
 import AdminAnnouncements from "@/pages/admin-announcements";
+import AdminDashboard from "@/pages/admin-dashboard";
+import About from "@/pages/about";
+import ApplicationSubmit from "@/pages/application-submit";
+import Contact from "@/pages/contact";
+import Articles from "@/pages/articles";
+import CleanLogin from "@/pages/clean-login";
+import ContentDetail from "@/pages/content-detail";
+import Content from "@/pages/content";
 import CreatorContentStatus from "@/pages/creator-content-status";
+import CreateContent from "@/pages/create-content";
+import CreateCourse from "@/pages/create-course";
+import CreateEvent from "@/pages/create-event";
+import CreatorDashboard from "@/pages/creator-dashboard";
+import CreatorProfile from "@/pages/creator-profile";
+import CourseDetail from "@/pages/course-detail";
+import Courses from "@/pages/courses";
+import EventDetail from "@/pages/event-detail";
+import Events from "@/pages/events";
+import EmployerApplications from "@/pages/employer-applications";
+import EmployerDashboard from "@/pages/employer-dashboard";
+import OpportunityDetail from "@/pages/opportunity-detail";
+import OpportunityEditor from "@/pages/opportunity-editor";
+import Opportunities from "@/pages/opportunities";
+import Landing from "@/pages/landing";
+import Login from "@/pages/login";
+import MyContent from "@/pages/my-content";
+import News from "@/pages/news";
+import NotFound from "@/pages/not-found";
+import MyApplications from "@/pages/my-applications";
+import Privacy from "@/pages/privacy";
+import ProfessionalProfileDetail from "@/pages/professional-profile-detail";
+import ProfessionalProfile from "@/pages/professional-profile";
+import Professionals from "@/pages/professionals";
+import Terms from "@/pages/terms";
+import TrustAndSafety from "@/pages/trust-and-safety";
+import UserDashboard from "@/pages/user-dashboard";
+import UserProfile from "@/pages/user-profile";
+import PublicLayout from "@/components/PublicLayout";
+import WorkspaceLayout from "@/components/WorkspaceLayout";
+import { useAuth } from "@/hooks/useAuth";
+import { canAccessRoute, getRouteAccess, type RouteAccess } from "@/lib/route-access";
+import { getRoleHomePath } from "@shared/auth-routing";
 
-function AuthenticatedRouter() {
-  const { user } = useAuth();
-  const isCreator = (user as any)?.role === 'creator';
-  const isAdmin = (user as any)?.role === 'admin';
-  
-  const HomePage = () => {
-    if (isAdmin) return <AdminDashboard />;
-    return isCreator ? <CreatorDashboard /> : <UserDashboard />;
-  };
-  const DashboardPage = () => {
-    if (isAdmin) return <AdminDashboard />;
-    return isCreator ? <CreatorDashboard /> : <UserDashboard />;
-  };
-  
+function LoadingAccessState() {
+  return (
+    <div className="min-h-[40vh] grid place-items-center text-gray-300" role="status" aria-live="polite">
+      Checking your session…
+    </div>
+  );
+}
+
+function PublicPage({ children }: { children: ReactNode }) {
+  return <PublicLayout>{children}</PublicLayout>;
+}
+
+function ProtectedPage({ access, children }: { access: RouteAccess; children: ReactNode }) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <LoadingAccessState />;
+  if (!user) return <Redirect to="/login" />;
+  if (!canAccessRoute(access, user.role)) {
+    return <Redirect to={getRoleHomePath(user.role)} />;
+  }
+
+  return <WorkspaceLayout>{children}</WorkspaceLayout>;
+}
+
+function AuthenticationPage({ initialMode }: { initialMode: "login" | "register" }) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <LoadingAccessState />;
+  if (user) return <Redirect to={getRoleHomePath(user.role)} />;
+
+  return (
+    <PublicPage>
+      {initialMode === "login"
+        ? <Login />
+        : <CleanLogin key={initialMode} initialMode={initialMode} />}
+    </PublicPage>
+  );
+}
+
+function WorkspaceRedirect() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <LoadingAccessState />;
+  if (!user) return <Redirect to="/login" />;
+
+  return <Redirect to={getRoleHomePath(user.role)} />;
+}
+
+export default function App() {
   return (
     <Switch>
-      <Route path="/" component={HomePage} />
-      <Route path="/dashboard" component={DashboardPage} />
-      <Route path="/user-dashboard" component={UserDashboard} />
-      <Route path="/creator-dashboard" component={CreatorDashboard} />
-      <Route path="/jobs" component={Jobs} />
-      <Route path="/jobs/:id" component={JobDetail} />
-      <Route path="/courses" component={Courses} />
-      <Route path="/courses/:id" component={CourseDetail} />
-      <Route path="/events" component={Events} />
-      <Route path="/events/:id" component={EventDetail} />
-      <Route path="/articles" component={Articles} />
-      <Route path="/news" component={News} />
-      <Route path="/content" component={Content} />
-      <Route path="/content/:id" component={ContentDetail} />
-      <Route path="/about" component={About} />
-      <Route path="/privacy" component={Privacy} />
-      <Route path="/terms" component={Terms} />
-      <Route path="/create-job" component={CreateJob} />
-      <Route path="/create-course" component={CreateCourse} />
-      <Route path="/create-content" component={CreateContentPage} />
-      <Route path="/my-content" component={MyContent} />
-      <Route path="/create-event" component={CreateEvent} />
-      <Route path="/content-status" component={CreatorContentStatus} />
-      <Route path="/admin" component={AdminDashboard} />
-      <Route path="/admin/announcements" component={AdminAnnouncements} />
-      <Route path="/profile" component={UserProfile} />
-      <Route path="/creator-profile" component={CreatorProfile} />
-      <Route component={NotFound} />
+      <Route path="/">
+        <PublicPage><Landing /></PublicPage>
+      </Route>
+      <Route path="/login">
+        <AuthenticationPage initialMode="login" />
+      </Route>
+      <Route path="/register">
+        <AuthenticationPage initialMode="register" />
+      </Route>
+      <Route path="/about"><PublicPage><About /></PublicPage></Route>
+      <Route path="/trust-and-safety"><PublicPage><TrustAndSafety /></PublicPage></Route>
+      <Route path="/contact"><PublicPage><Contact /></PublicPage></Route>
+      <Route path="/privacy"><PublicPage><Privacy /></PublicPage></Route>
+      <Route path="/terms"><PublicPage><Terms /></PublicPage></Route>
+      <Route path="/jobs"><PublicPage><Opportunities /></PublicPage></Route>
+      <Route path="/jobs/:id"><PublicPage><OpportunityDetail /></PublicPage></Route>
+      <Route path="/courses"><PublicPage><Courses /></PublicPage></Route>
+      <Route path="/courses/:id"><PublicPage><CourseDetail /></PublicPage></Route>
+      <Route path="/events"><PublicPage><Events /></PublicPage></Route>
+      <Route path="/events/:id"><PublicPage><EventDetail /></PublicPage></Route>
+      <Route path="/articles"><PublicPage><Articles /></PublicPage></Route>
+      <Route path="/news"><PublicPage><News /></PublicPage></Route>
+      <Route path="/content"><PublicPage><Content /></PublicPage></Route>
+      <Route path="/content/:id"><PublicPage><ContentDetail /></PublicPage></Route>
+      <Route path="/professionals"><PublicPage><Professionals /></PublicPage></Route>
+      <Route path="/professionals/:userId"><PublicPage><ProfessionalProfileDetail /></PublicPage></Route>
+      <Route path="/dashboard"><WorkspaceRedirect /></Route>
+      <Route path="/dashboard/user"><WorkspaceRedirect /></Route>
+      <Route path="/dashboard/creator"><WorkspaceRedirect /></Route>
+      <Route path="/dashboard/admin"><WorkspaceRedirect /></Route>
+      <Route path="/user-dashboard">
+        <ProtectedPage access={getRouteAccess("/user-dashboard")}><UserDashboard /></ProtectedPage>
+      </Route>
+      <Route path="/profile">
+        <ProtectedPage access={getRouteAccess("/profile")}><UserProfile /></ProtectedPage>
+      </Route>
+      <Route path="/jobs/:id/apply">
+        <ProtectedPage access={getRouteAccess("/jobs/1/apply")}><ApplicationSubmit /></ProtectedPage>
+      </Route>
+      <Route path="/my-applications">
+        <ProtectedPage access={getRouteAccess("/my-applications")}><MyApplications /></ProtectedPage>
+      </Route>
+      <Route path="/employer/dashboard">
+        <ProtectedPage access={getRouteAccess("/employer/dashboard")}><EmployerDashboard /></ProtectedPage>
+      </Route>
+      <Route path="/employer/opportunities/new">
+        <ProtectedPage access={getRouteAccess("/employer/opportunities/new")}><OpportunityEditor /></ProtectedPage>
+      </Route>
+      <Route path="/employer/opportunities/:id/edit">
+        <ProtectedPage access={getRouteAccess("/employer/opportunities/1/edit")}><OpportunityEditor /></ProtectedPage>
+      </Route>
+      <Route path="/employer/opportunities/:id/applications">
+        <ProtectedPage access={getRouteAccess("/employer/opportunities/1/applications")}><EmployerApplications /></ProtectedPage>
+      </Route>
+      <Route path="/professional-profile">
+        <ProtectedPage access={getRouteAccess("/professional-profile")}><ProfessionalProfile /></ProtectedPage>
+      </Route>
+      <Route path="/creator-dashboard">
+        <ProtectedPage access={getRouteAccess("/creator-dashboard")}><CreatorDashboard /></ProtectedPage>
+      </Route>
+      <Route path="/creator-profile">
+        <ProtectedPage access={getRouteAccess("/creator-profile")}><CreatorProfile /></ProtectedPage>
+      </Route>
+      <Route path="/create-job">
+        <ProtectedPage access={getRouteAccess("/create-job")}><OpportunityEditor /></ProtectedPage>
+      </Route>
+      <Route path="/create-course">
+        <ProtectedPage access={getRouteAccess("/create-course")}><CreateCourse /></ProtectedPage>
+      </Route>
+      <Route path="/create-content">
+        <ProtectedPage access={getRouteAccess("/create-content")}><CreateContent /></ProtectedPage>
+      </Route>
+      <Route path="/my-content">
+        <ProtectedPage access={getRouteAccess("/my-content")}><MyContent /></ProtectedPage>
+      </Route>
+      <Route path="/create-event">
+        <ProtectedPage access={getRouteAccess("/create-event")}><CreateEvent /></ProtectedPage>
+      </Route>
+      <Route path="/content-status">
+        <ProtectedPage access={getRouteAccess("/content-status")}><CreatorContentStatus /></ProtectedPage>
+      </Route>
+      <Route path="/admin">
+        <ProtectedPage access={getRouteAccess("/admin")}><AdminDashboard /></ProtectedPage>
+      </Route>
+      <Route path="/admin/announcements">
+        <ProtectedPage access={getRouteAccess("/admin/announcements")}><AdminAnnouncements /></ProtectedPage>
+      </Route>
+      <Route>
+        <PublicPage><NotFound /></PublicPage>
+      </Route>
     </Switch>
   );
 }
-
-const knownRoutes = [
-  '/', '/login', '/register', '/dashboard', '/user-dashboard', '/creator-dashboard',
-  '/jobs', '/courses', '/events', '/articles', '/news', '/content',
-  '/about', '/privacy', '/terms', '/create-job', '/create-course',
-  '/create-content', '/my-content', '/create-event', '/content-status',
-  '/admin', '/admin/announcements', '/profile', '/creator-profile',
-];
-
-const knownDynamicPatterns = [
-  /^\/jobs\/\d+$/,
-  /^\/courses\/\d+$/,
-  /^\/events\/\d+$/,
-  /^\/content\/\d+$/,
-];
-
-function isKnownRoute(path: string): boolean {
-  if (knownRoutes.includes(path)) return true;
-  return knownDynamicPatterns.some(pattern => pattern.test(path));
-}
-
-function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
-  const [location] = useLocation();
-
-  const publicRoutes = ['/privacy', '/terms', '/about'];
-  const isPublicRoute = publicRoutes.includes(location);
-
-  if (isLoading && !isPublicRoute) {
-    return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-        <div className="text-green-400 text-lg">Loading...</div>
-      </div>
-    );
-  }
-
-  if (isPublicRoute) {
-    return (
-      <Switch>
-        <Route path="/privacy" component={Privacy} />
-        <Route path="/terms" component={Terms} />
-        <Route path="/about" component={About} />
-      </Switch>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <CleanLogin />;
-  }
-
-  return <AuthenticatedRouter />;
-}
-
-function App() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
-    </QueryClientProvider>
-  );
-}
-
-export default App;

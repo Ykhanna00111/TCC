@@ -39,11 +39,11 @@ export default function UserDashboard() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-900 text-gray-100">
+      <div className="min-h-screen bg-background text-foreground">
         <Header />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-wide px-gutter py-section">
           <div className="text-center">
-            <div className="text-green-400 text-4xl mb-4">⟨⟩</div>
+            <div className="mb-4 text-4xl text-primary" aria-hidden="true">⟨⟩</div>
             <div>Loading dashboard...</div>
           </div>
         </div>
@@ -52,22 +52,22 @@ export default function UserDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
+      <main className="mx-auto w-full max-w-wide flex-1 px-gutter py-section">
         <GlobalAnnouncements />
         {/* Welcome & Platform Overview */}
         <div className="mb-8">
-          <Card className="bg-gradient-to-r from-gray-800 to-gray-900 border-green-400">
+          <Card className="border-primary/40 bg-card">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-3xl mb-2">
-                    Welcome to <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
+                  <CardTitle className="text-page-title mb-2">
+                    Welcome to CyberConnect
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-300">
-                    Your comprehensive Unified Cybersecurity Platform
+                    Your place to explore cybersecurity opportunities and learning.
                   </CardDescription>
                 </div>
                 <img src={logoPath} alt="TheCyberConnect Logo" className="w-16 h-16 object-contain" />
@@ -81,19 +81,19 @@ export default function UserDashboard() {
 
               {/* Live Platform Statistics */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-green-400">{(stats as any).totalJobs || 0}</div>
                   <div className="text-sm text-gray-400">Active Jobs</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-blue-400">{(stats as any).totalCourses || 0}</div>
                   <div className="text-sm text-gray-400">Courses</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-purple-400">{(stats as any).activeEvents || 0}</div>
                   <div className="text-sm text-gray-400">Active Events</div>
                 </div>
-                <div className="text-center p-4 bg-gray-800 rounded-lg border border-gray-700">
+                <div className="rounded-lg border border-border bg-background p-4 text-center">
                   <div className="text-2xl font-bold text-yellow-400">{(stats as any).totalContent || 0}</div>
                   <div className="text-sm text-gray-400">Content</div>
                 </div>
@@ -102,7 +102,7 @@ export default function UserDashboard() {
               <div className="text-center">
                 <Badge className="bg-green-600 text-white px-4 py-2">
                   <Users className="w-4 h-4 mr-2" />
-                  Join cybersecurity professionals
+                  Cybersecurity resources
                 </Badge>
               </div>
             </CardContent>
@@ -116,7 +116,7 @@ export default function UserDashboard() {
         {/* Quick Highlights */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Latest Jobs Preview */}
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <Briefcase className="w-5 h-5 mr-2 text-green-400" />
@@ -125,7 +125,7 @@ export default function UserDashboard() {
             </CardHeader>
             <CardContent className="space-y-3">
               {(jobs as any[]).slice(0, 3).map((job: any) => (
-                <div key={job.id} className="p-3 bg-gray-900 rounded-lg">
+                <div key={job.id} className="rounded-md bg-background p-3">
                   <h4 className="font-semibold text-white text-sm">{job.title}</h4>
                   <p className="text-gray-400 text-xs">{job.company}</p>
                   <Badge variant="outline" className="text-xs mt-1 text-green-400 border-green-400">
@@ -133,14 +133,14 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-green-400 text-green-400" asChild>
+              <Button variant="outline" size="sm" className="w-full" asChild>
                 <Link href="/jobs">View All Jobs</Link>
               </Button>
             </CardContent>
           </Card>
 
           {/* Popular Courses Preview */}
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <BookOpen className="w-5 h-5 mr-2 flex-shrink-0 text-blue-400" />
@@ -149,7 +149,7 @@ export default function UserDashboard() {
             </CardHeader>
             <CardContent className="space-y-3">
               {(courses as any[]).slice(0, 3).map((course: any) => (
-                <div key={course.id} className="p-3 bg-gray-900 rounded-lg">
+                <div key={course.id} className="rounded-md bg-background p-3">
                   <h4 className="font-semibold text-white text-sm">{course.title}</h4>
                   <p className="text-gray-400 text-xs">{course.category}</p>
                   <Badge variant="outline" className="text-xs mt-1 text-blue-400 border-blue-400">
@@ -157,14 +157,14 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-blue-400 text-blue-400" asChild>
+              <Button variant="outline" size="sm" className="w-full" asChild>
                 <Link href="/courses">View All Courses</Link>
               </Button>
             </CardContent>
           </Card>
 
           {/* Events & CTFs Preview */}
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <Calendar className="w-5 h-5 mr-2 text-purple-400" />
@@ -173,7 +173,7 @@ export default function UserDashboard() {
             </CardHeader>
             <CardContent className="space-y-3">
               {(events as any[]).slice(0, 3).map((event: any) => (
-                <div key={event.id} className="p-3 bg-gray-900 rounded-lg">
+                <div key={event.id} className="rounded-md bg-background p-3">
                   <h4 className="font-semibold text-white text-sm">{event.title}</h4>
                   <p className="text-gray-400 text-xs">{event.location}</p>
                   <Badge variant="outline" className="text-xs mt-1 text-purple-400 border-purple-400">
@@ -181,14 +181,14 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-purple-400 text-purple-400" asChild>
+              <Button variant="outline" size="sm" className="w-full" asChild>
                 <Link href="/events">View All Events</Link>
               </Button>
             </CardContent>
           </Card>
 
           {/* Content Preview */}
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <FileText className="w-5 h-5 mr-2 text-yellow-400" />
@@ -197,7 +197,7 @@ export default function UserDashboard() {
             </CardHeader>
             <CardContent className="space-y-3">
               {(content as any[]).slice(0, 3).map((article: any) => (
-                <div key={article.id} className="p-3 bg-gray-900 rounded-lg">
+                <div key={article.id} className="rounded-md bg-background p-3">
                   <h4 className="font-semibold text-white text-sm">{article.title}</h4>
                   <p className="text-gray-400 text-xs">{article.category}</p>
                   <Badge variant="outline" className="text-xs mt-1 text-yellow-400 border-yellow-400">
@@ -205,7 +205,7 @@ export default function UserDashboard() {
                   </Badge>
                 </div>
               ))}
-              <Button variant="outline" size="sm" className="w-full border-yellow-400 text-yellow-400" asChild>
+              <Button variant="outline" size="sm" className="w-full" asChild>
                 <Link href="/content">View All Content</Link>
               </Button>
             </CardContent>

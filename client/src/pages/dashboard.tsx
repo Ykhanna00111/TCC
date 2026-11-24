@@ -16,15 +16,16 @@ import {
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import Header from "@/components/Header";
+import type { Course, Job, News } from "@shared/schema";
 
 export default function Dashboard() {
   const { user } = useAuth();
   
-  const { data: jobs = [] } = useQuery({ queryKey: ["/api/jobs"] });
-  const { data: courses = [] } = useQuery({ queryKey: ["/api/courses"] });
+  const { data: jobs = [] } = useQuery<Job[]>({ queryKey: ["/api/jobs"] });
+  const { data: courses = [] } = useQuery<Course[]>({ queryKey: ["/api/courses"] });
   const { data: content = [] } = useQuery({ queryKey: ["/api/content"] });
   const { data: events = [] } = useQuery({ queryKey: ["/api/events"] });
-  const { data: news = [] } = useQuery({ queryKey: ["/api/news"] });
+  const { data: news = [] } = useQuery<News[]>({ queryKey: ["/api/news"] });
 
   const isCreator = (user as any)?.role === 'creator';
 
@@ -49,7 +50,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <Briefcase className="text-blue-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{(jobs as any[]).length}</p>
+                <p className="text-2xl font-bold text-white">{jobs.length}</p>
                 <p className="text-gray-400 text-sm">Open Jobs</p>
               </div>
             </CardContent>
@@ -59,7 +60,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <GraduationCap className="text-green-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{(courses as any[]).length}</p>
+                <p className="text-2xl font-bold text-white">{courses.length}</p>
                 <p className="text-gray-400 text-sm">Courses</p>
               </div>
             </CardContent>
@@ -89,7 +90,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center p-6">
               <Newspaper className="text-red-400 w-8 h-8 mr-4" />
               <div>
-                <p className="text-2xl font-bold text-white">{(news as any[]).length}</p>
+                <p className="text-2xl font-bold text-white">{news.length}</p>
                 <p className="text-gray-400 text-sm">News</p>
               </div>
             </CardContent>
@@ -110,7 +111,7 @@ export default function Dashboard() {
               <Briefcase className="text-blue-400 w-6 h-6" />
             </CardHeader>
             <CardContent className="space-y-4">
-              {jobs.slice(0, 3).map((job: any) => (
+              {jobs.slice(0, 3).map((job) => (
                 <div key={job.id} className="p-3 bg-gray-700 rounded-lg">
                   <h4 className="font-semibold text-white text-sm">{job.title}</h4>
                   <p className="text-gray-400 text-xs">{job.company}</p>
@@ -140,7 +141,7 @@ export default function Dashboard() {
               <GraduationCap className="text-green-400 w-6 h-6" />
             </CardHeader>
             <CardContent className="space-y-4">
-              {courses.slice(0, 3).map((course: any) => (
+              {courses.slice(0, 3).map((course) => (
                 <div key={course.id} className="p-3 bg-gray-700 rounded-lg">
                   <h4 className="font-semibold text-white text-sm">{course.title}</h4>
                   <p className="text-gray-400 text-xs">{course.category}</p>
@@ -172,7 +173,7 @@ export default function Dashboard() {
               <Newspaper className="text-red-400 w-6 h-6" />
             </CardHeader>
             <CardContent className="space-y-4">
-              {news.slice(0, 3).map((article: any) => (
+              {news.slice(0, 3).map((article) => (
                 <div key={article.id} className="p-3 bg-gray-700 rounded-lg">
                   <h4 className="font-semibold text-white text-sm line-clamp-2">{article.title}</h4>
                   <p className="text-gray-400 text-xs">{article.author}</p>

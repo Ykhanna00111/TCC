@@ -1,13 +1,18 @@
-import { useState } from "react";
-import { LogOut, Menu, X } from "lucide-react";
+import { useContext, useState } from "react";
+import { LogOut, Menu, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 import { queryClient } from "@/lib/queryClient";
 import { Link } from "wouter";
 import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
+import { ApplicationShellContext } from "@/components/layout-context";
+import { getRoleHomePath } from "@shared/auth-routing";
+import ThemeToggle from "@/components/theme-toggle";
 
-export default function Header() {
+export default function Header({ inLayout = false }: { inLayout?: boolean }) {
   const { user } = useAuth();
+  const shell = useContext(ApplicationShellContext);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -20,147 +25,145 @@ export default function Header() {
     }
   };
 
+  if (shell && !inLayout) return null;
+
   return (
-    <header className="bg-black border-b border-gray-800 px-4 sm:px-6 py-3 sm:py-4">
-      <style>{`
-        .header-logo-container {
-          perspective: none;
-          display: inline-block;
-        }
-        
-        .header-logo-flip {
-          animation: headerLogoFlip 4s linear infinite;
-          transform-style: preserve-3d;
-          position: relative;
-          display: block;
-          width: 56px;
-          height: 56px;
-        }
-        
-        @media (min-width: 640px) {
-          .header-logo-flip {
-            width: 64px;
-            height: 64px;
-          }
-        }
-        
-        .header-logo-front, .header-logo-back {
-          position: absolute;
-          top: 0;
-          left: 0;
-          backface-visibility: hidden;
-          width: 100%;
-          height: 100%;
-        }
-        
-        .header-logo-back {
-          transform: rotateY(180deg);
-        }
-        
-        @keyframes headerLogoFlip {
-          0% {
-            transform: rotateY(0deg);
-          }
-          100% {
-            transform: rotateY(360deg);
-          }
-        }
-      `}</style>
-      
-      <div className="max-w-7xl mx-auto">
+    <header className="border-b border-border bg-card px-gutter py-3">
+      <div className="mx-auto max-w-wide">
         <div className="flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center space-x-2 sm:space-x-3">
-            <div className="header-logo-container">
-              <div className="header-logo-flip">
-                <img 
-                  src={logoPath} 
-                  alt="TheCyberConnect Logo" 
-                  className="header-logo-front w-14 h-14 sm:w-16 sm:h-16 object-contain"
-                />
-                <img 
-                  src={logoPath} 
-                  alt="TheCyberConnect Logo" 
-                  className="header-logo-back w-14 h-14 sm:w-16 sm:h-16 object-contain"
-                />
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Link href={getRoleHomePath(user?.role)} className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <img src={logoPath} alt="" aria-hidden="true" className="h-11 w-11 shrink-0 object-contain sm:h-12 sm:w-12" />
+              <div>
+                <span className="text-base font-semibold tracking-tight sm:text-xl">CyberConnect</span>
+                <p className="text-[10px] text-muted-foreground sm:text-xs">Cybersecurity professional network</p>
               </div>
-            </div>
-            <div>
-              <h1 className="text-base sm:text-xl font-bold">
-                <span className="text-white">The</span><span className="text-green-400">CyberConnect</span>
-              </h1>
-              <p className="text-[10px] sm:text-xs text-gray-400">Unified Cybersecurity Platform</p>
-              <a 
-                href="https://www.metainfinium.com" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-[9px] sm:text-[10px] text-gray-500 hover:text-green-400 transition-colors"
-                onClick={(e) => e.stopPropagation()}
-                data-testid="link-meta-infinium"
-              >
-                Powered by Meta Infinium
-              </a>
-            </div>
-          </Link>
+            </Link>
+            <a
+              href="https://www.metainfinium.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden text-[10px] text-muted-foreground transition-colors hover:text-foreground 2xl:inline"
+              data-testid="link-meta-infinium"
+            >
+              Powered by Meta Infinium
+            </a>
+          </div>
           
           {/* Desktop Navigation */}
           <div className="hidden lg:flex items-center space-x-2 xl:space-x-4">
             {user && (
-              <div className="text-sm text-gray-300 mr-2">
-                Welcome, <span className="text-green-400">{(user as any).firstName || (user as any).email}</span>
-                {(user as any).role === 'creator' ? <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">Creator</span> : null}
+              <div className="mr-2 text-sm text-muted-foreground">
+                Welcome, <span className="text-foreground">{user.firstName || user.email}</span>
+                {user.role === 'creator' ? <span className="ml-2 rounded bg-accent px-2 py-1 text-xs text-accent-foreground">Creator</span> : null}
               </div>
             )}
             
             <Button 
               variant="ghost" 
               size="sm" 
-              className="text-gray-300 hover:text-white"
+              className="text-muted-foreground hover:text-foreground"
               asChild
             >
               <Link href="/about">
                 About
               </Link>
             </Button>
+
+            {(user?.role === "creator" || user?.role === "admin") && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem asChild><Link href="/create-job">Post a job</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/create-course">Create a course</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/create-content">Create content</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/create-event">Create an event</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/my-content">Manage my content</Link></DropdownMenuItem>
+                  {user.role === "creator" && (
+                    <DropdownMenuItem asChild><Link href="/content-status">Submission status</Link></DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground"
+              asChild
+            >
+              <Link href={getRoleHomePath(user?.role)}>Workspace</Link>
+            </Button>
+
+            {user && (
+              <>
+                <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" asChild>
+                  <Link href="/my-applications">My applications</Link>
+                </Button>
+                <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" asChild>
+                  <Link href="/employer/dashboard">Employer workspace</Link>
+                </Button>
+              </>
+            )}
             
             <Button 
               variant="ghost" 
               size="sm" 
-              className="text-gray-300 hover:text-white"
+              className="text-muted-foreground hover:text-foreground"
               asChild
             >
               <Link href="/news">
                 News
               </Link>
             </Button>
-            
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground"
+              asChild
+            >
+              <Link href="/professionals">Professionals</Link>
+            </Button>
+
             <Button 
               variant="ghost" 
               size="sm" 
-              className="text-gray-300 hover:text-white"
+              className="text-muted-foreground hover:text-foreground"
               asChild
             >
-              <Link href={(user as any)?.role === 'creator' ? '/creator-profile' : '/profile'}>
+              <Link href={user?.role === 'creator' ? '/creator-profile' : '/profile'}>
                 Profile
               </Link>
             </Button>
-            
+
             <Button
               variant="outline"
               size="sm"
               onClick={handleLogout}
-              className="text-gray-300 border-gray-600 hover:bg-gray-800"
+              className="text-muted-foreground"
               data-testid="button-logout"
             >
               <LogOut className="w-4 h-4 mr-2" />
               Logout
             </Button>
+            <ThemeToggle />
+
           </div>
 
           {/* Mobile Menu Button */}
           <Button
             variant="ghost"
             size="sm"
-            className="lg:hidden text-gray-300 hover:text-white"
+            className="text-muted-foreground hover:text-foreground lg:hidden"
+            aria-label={mobileMenuOpen ? "Close workspace navigation" : "Open workspace navigation"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="workspace-mobile-navigation"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             data-testid="button-mobile-menu"
           >
@@ -169,19 +172,18 @@ export default function Header() {
         </div>
 
         {/* Mobile Menu */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden mt-4 pb-4 border-t border-gray-800 pt-4 space-y-2">
+        <div id="workspace-mobile-navigation" hidden={!mobileMenuOpen} className="mt-4 space-y-2 border-t border-border pt-4 pb-4 lg:hidden">
             {user && (
-              <div className="text-sm text-gray-300 mb-3 pb-3 border-b border-gray-800">
-                Welcome, <span className="text-green-400">{(user as any).firstName || (user as any).email}</span>
-                {(user as any).role === 'creator' ? <span className="ml-2 px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">Creator</span> : null}
+              <div className="mb-3 border-b border-border pb-3 text-sm text-muted-foreground">
+                Welcome, <span className="text-foreground">{user.firstName || user.email}</span>
+                {user.role === 'creator' ? <span className="ml-2 rounded bg-accent px-2 py-1 text-xs text-accent-foreground">Creator</span> : null}
               </div>
             )}
             
             <Button 
               variant="ghost" 
               size="sm" 
-              className="w-full justify-start text-gray-300 hover:text-white hover:bg-gray-800"
+              className="w-full justify-start text-muted-foreground hover:text-foreground"
               asChild
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -189,11 +191,32 @@ export default function Header() {
                 About
               </Link>
             </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start text-muted-foreground hover:text-foreground"
+              asChild
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Link href={getRoleHomePath(user?.role)}>Workspace</Link>
+            </Button>
+
+            {user && (
+              <>
+                <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" asChild onClick={() => setMobileMenuOpen(false)}>
+                  <Link href="/my-applications">My applications</Link>
+                </Button>
+                <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-foreground" asChild onClick={() => setMobileMenuOpen(false)}>
+                  <Link href="/employer/dashboard">Employer workspace</Link>
+                </Button>
+              </>
+            )}
             
             <Button 
               variant="ghost" 
               size="sm" 
-              className="w-full justify-start text-gray-300 hover:text-white hover:bg-gray-800"
+              className="w-full justify-start text-muted-foreground hover:text-foreground"
               asChild
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -201,15 +224,49 @@ export default function Header() {
                 News
               </Link>
             </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start text-muted-foreground hover:text-foreground"
+              asChild
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Link href="/professionals">Professionals</Link>
+            </Button>
+
+            {(user?.role === "creator" || user?.role === "admin") && (
+              <div className="my-2 border-y border-border py-2">
+                {[
+                  ["/create-job", "Post a job"],
+                  ["/create-course", "Create a course"],
+                  ["/create-content", "Create content"],
+                  ["/create-event", "Create an event"],
+                  ["/my-content", "Manage my content"],
+                  ...(user.role === "creator" ? [["/content-status", "Submission status"]] : []),
+                ].map(([href, label]) => (
+                  <Button
+                    key={href}
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start text-muted-foreground hover:text-foreground"
+                    asChild
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <Link href={href}>{label}</Link>
+                  </Button>
+                ))}
+              </div>
+            )}
             
             <Button 
               variant="ghost" 
               size="sm" 
-              className="w-full justify-start text-gray-300 hover:text-white hover:bg-gray-800"
+              className="w-full justify-start text-muted-foreground hover:text-foreground"
               asChild
               onClick={() => setMobileMenuOpen(false)}
             >
-              <Link href={(user as any)?.role === 'creator' ? '/creator-profile' : '/profile'}>
+              <Link href={user?.role === 'creator' ? '/creator-profile' : '/profile'}>
                 Profile
               </Link>
             </Button>
@@ -221,14 +278,17 @@ export default function Header() {
                 setMobileMenuOpen(false);
                 handleLogout();
               }}
-              className="w-full justify-start text-gray-300 border-gray-600 hover:bg-gray-800"
+              className="w-full justify-start text-muted-foreground"
               data-testid="button-logout-mobile"
             >
               <LogOut className="w-4 h-4 mr-2" />
               Logout
             </Button>
+          <div className="flex items-center justify-between border-t border-border pt-2 text-sm text-muted-foreground">
+            <span>Appearance</span>
+            <ThemeToggle />
           </div>
-        )}
+        </div>
       </div>
     </header>
   );

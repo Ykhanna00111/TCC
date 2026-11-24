@@ -1,7 +1,10 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertJobSchema, insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
+import { createProfessionalProfileRouter } from "./professional-profile-routes";
+import { createOpportunityRouter } from "./opportunity-routes";
+import { opportunityStorage } from "./opportunity-storage";
 import {
   checkAuthRateLimits,
   generateOTP,
@@ -18,9 +21,9 @@ import { clearSessionCookie } from "./session";
 import { enforceSameOrigin } from "./csrf";
 import { canViewResource, loadCurrentUser, requireAuth, requireRole } from "./auth-middleware";
 import { decideNewsPublication } from "./news-publishing";
+import { getRoleHomePath } from "@shared/auth-routing";
 
 const MAX_PG_INT = 2147483647;
-
 function parseIdParam(idStr: string): number | null {
   if (!/^\d+$/.test(idStr)) return null;
   const id = Number(idStr);
@@ -43,6 +46,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ["creator", "admin"],
     "Creator or Admin access required",
   );
+  app.use("/api", createProfessionalProfileRouter(storage, checkAuth));
+  app.use("/api", createOpportunityRouter(opportunityStorage, checkAuth));
 
   const genericOtpMessage =
     "If the registration can be processed, a verification code will be sent.";
@@ -238,11 +243,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           const { password: _password, ...safeUser } = user;
-          const redirectTo = user.role === 'admin'
-            ? '/dashboard/admin'
-            : user.role === 'creator'
-              ? '/dashboard/creator'
-              : '/dashboard/user';
+          const redirectTo = getRoleHomePath(user.role);
           res.json({ success: true, user: safeUser, redirectTo });
         });
       });
@@ -357,40 +358,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/jobs', async (req: any, res) => {
     try {
       const { location, type, level, search } = req.query;
-      
-      if (search) {
-        if (typeof search !== "string" || search.length > 200) {
-          return res.status(400).json({ message: "Invalid search query" });
+      for (const value of [location, type, level, search]) {
+        if (value !== undefined && (typeof value !== "string" || value.length > 200 || sanitizeSearchInput(value) === null)) {
+          return res.status(400).json({ message: "Invalid opportunity search filter" });
         }
-        const sanitized = sanitizeSearchInput(search);
-        if (sanitized === null) {
-          return res.status(400).json({ message: "Invalid search query" });
-        }
-        const jobs = await storage.searchJobs(
-          sanitized,
-          req.authUser?.role === "admin",
-        );
-        res.json(jobs);
-        return;
       }
-
-      const filters: any = {};
-      if (location) filters.location = location;
-      if (type) filters.type = type;
-      if (level) filters.level = level;
-
-      // Only show approved content to regular users, all content to admins
-      if (req.authUser?.role === 'admin') {
-        filters.showAll = true;
-      } else {
-        filters.status = 'approved';
+      let rateAllowed: boolean;
+      try {
+        const ip = req.ip || "unknown";
+        rateAllowed = await checkAuthRateLimits("discovery", ip, ip);
+      } catch (error) {
+        console.error("Public job compatibility rate limit check failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+        return res.status(503).json({ message: "Opportunity discovery is temporarily unavailable" });
       }
-
-      const jobs = await storage.getJobs(filters);
-      res.json(jobs);
+      if (!rateAllowed) return res.status(429).json({ message: "Too many opportunity searches. Please try again later." });
+      const opportunities = await opportunityStorage.searchPublicOpportunities({
+        ...(typeof search === "string" && search ? { q: search } : {}),
+        ...(typeof location === "string" && location ? { location } : {}),
+        ...(typeof type === "string" && type ? { type } : {}),
+        ...(typeof level === "string" && level ? { level } : {}),
+        sort: "newest",
+        limit: 50,
+        offset: 0,
+      });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(opportunities.map((opportunity) => ({
+        id: opportunity.id,
+        title: opportunity.title,
+        company: opportunity.company,
+        location: opportunity.location,
+        salary: opportunity.salary,
+        type: opportunity.type,
+        workType: opportunity.workType,
+        level: opportunity.level,
+        description: opportunity.description,
+        requirements: opportunity.requirements,
+        isActive: opportunity.isActive,
+        status: "approved",
+        createdAt: opportunity.publishedAt,
+      })));
     } catch (error) {
-      console.error("Error fetching jobs:", error);
-      res.status(500).json({ message: "Failed to fetch jobs" });
+      console.error("Public job compatibility read failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+      res.status(500).json({ message: "Failed to fetch public opportunities" });
     }
   });
 
@@ -400,62 +409,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (id === null) {
         return res.status(400).json({ message: "Invalid ID" });
       }
-      const job = await storage.getJobById(id);
-      if (
-        !job ||
-        !canViewResource(
-          req.authUser,
-          job.posterId,
-          job.status === "approved" && job.isActive === true,
-        )
-      ) {
-        return res.status(404).json({ message: "Job not found" });
+      let rateAllowed: boolean;
+      try {
+        const ip = req.ip || "unknown";
+        rateAllowed = await checkAuthRateLimits("discovery", ip, ip);
+      } catch (error) {
+        console.error("Public job compatibility rate limit check failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+        return res.status(503).json({ message: "Opportunity details are temporarily unavailable" });
       }
-      res.json(job);
-    } catch (error) {
-      console.error("Error fetching job:", error);
-      res.status(500).json({ message: "Failed to fetch job" });
-    }
-  });
-
-  app.post('/api/jobs', checkCreatorOrAdmin, async (req: any, res) => {
-    try {
-      const jobData = insertJobSchema.parse({
-        ...req.body,
-        posterId: req.session.userId
+      if (!rateAllowed) return res.status(429).json({ message: "Too many opportunity requests. Please try again later." });
+      const opportunity = await opportunityStorage.getPublicOpportunity(id);
+      if (!opportunity) return res.status(404).json({ message: "Job not found" });
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        id: opportunity.id,
+        title: opportunity.title,
+        company: opportunity.company,
+        location: opportunity.location,
+        salary: opportunity.salary,
+        type: opportunity.type,
+        workType: opportunity.workType,
+        level: opportunity.level,
+        description: opportunity.description,
+        requirements: opportunity.requirements,
+        isActive: opportunity.isActive,
+        status: "approved",
+        createdAt: opportunity.publishedAt,
       });
-      const job = await storage.createJob(jobData);
-      res.status(201).json(job);
     } catch (error) {
-      console.error("Error creating job:", error);
-      res.status(500).json({ message: "Failed to create job" });
+      console.error("Public job compatibility read failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+      res.status(500).json({ message: "Failed to fetch public opportunity" });
     }
   });
 
-  app.delete('/api/jobs/:id', checkCreatorOrAdmin, async (req: any, res) => {
-    try {
-      const id = parseIdParam(req.params.id);
-      if (id === null) {
-        return res.status(400).json({ message: "Invalid ID" });
-      }
-      const job = await storage.getJobById(id);
-      
-      if (!job) {
-        return res.status(404).json({ message: "Job not found" });
-      }
-      
-      // Check if user owns this job or is admin
-      if (job.posterId !== req.session.userId && req.authUser?.role !== 'admin') {
-        return res.status(403).json({ message: "Not authorized to delete this job" });
-      }
-      
-      await storage.deleteJob(id);
-      res.json({ message: "Job deleted successfully" });
-    } catch (error) {
-      console.error("Error deleting job:", error);
-      res.status(500).json({ message: "Failed to delete job" });
-    }
-  });
+  app.post('/api/jobs', (_req, res) => res.status(410).json({ message: "Use the organization opportunity workflow" }));
+  app.delete('/api/jobs/:id', (_req, res) => res.status(410).json({ message: "Use the opportunity lifecycle controls" }));
 
   // Course routes
   app.get('/api/courses', async (req: any, res) => {

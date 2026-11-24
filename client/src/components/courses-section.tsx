@@ -137,14 +137,18 @@ export default function CoursesSection() {
                   <h3 className="text-xl font-semibold mb-2">{course.title}</h3>
                   <p className="cyber-muted mb-4">{course.description}</p>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center">
-                      <div className="flex text-green-400">
-                        {[...Array(5)].map((_, i) => (
-                          <Star key={i} className={`w-4 h-4 ${i < (course.rating ? Math.floor(Number(course.rating)) : 5) ? 'fill-current' : ''}`} />
-                        ))}
+                    {course.rating ? (
+                      <div className="flex items-center" role="img" aria-label={`Rated ${course.rating} out of 5`}>
+                        <div className="flex text-green-400" aria-hidden="true">
+                          {[...Array(5)].map((_, i) => (
+                            <Star key={i} className={`w-4 h-4 ${i < Math.floor(Number(course.rating)) ? 'fill-current' : ''}`} />
+                          ))}
+                        </div>
+                        <span className="cyber-muted text-sm ml-2">({course.rating})</span>
                       </div>
-                      <span className="cyber-muted text-sm ml-2">({course.rating || "5.0"})</span>
-                    </div>
+                    ) : (
+                      <span className="cyber-muted text-sm">Not rated</span>
+                    )}
                     <Button className="cyber-green-bg text-black px-4 py-2 rounded-lg font-semibold hover:bg-opacity-80 transition-all duration-200">
                       {course.isFree ? "Start Free" : "Enroll Now"}
                     </Button>
@@ -161,7 +165,7 @@ export default function CoursesSection() {
             variant="outline"
             className="border-green-400 text-green-400 px-8 py-3 rounded-lg font-semibold hover:bg-green-400 hover:text-black transition-all duration-200"
           >
-            {showAll ? "Show Less" : `Browse All Courses (${courses.length}+)`}
+            {showAll ? "Show Less" : `Browse All Courses (${courses.length})`}
           </Button>
         </div>
       </div>

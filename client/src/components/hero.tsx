@@ -1,51 +1,63 @@
+import { ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, FileText } from "lucide-react";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import logoPath from "@assets/ChatGPT_Image_Nov_23__2025__05_30_36_AM-removebg-preview_1763860006583.png";
+
+const platformLinks = [
+  { href: "/jobs", label: "Opportunities", detail: "Explore public cybersecurity roles", Icon: BriefcaseBusiness },
+  { href: "/courses", label: "Courses", detail: "Browse cybersecurity learning", Icon: BookOpen },
+  { href: "/content", label: "Knowledge", detail: "Read published contributions", Icon: FileText },
+  { href: "/events", label: "Events", detail: "Discover listed events", Icon: CalendarDays },
+];
 
 export default function Hero() {
   return (
-    <section className="relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-r from-black via-black/90 to-transparent z-10"></div>
-      <div 
-        className="relative min-h-[600px] bg-cover bg-center"
-        style={{
-          backgroundImage: "url('https://images.unsplash.com/photo-1550751827-4bd374c3f58b?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&h=600')"
-        }}
-      >
-        <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-32">
-          <div className="max-w-3xl">
-            <div className="flex flex-col items-start gap-4 mb-6">
-              <img 
-                src={logoPath} 
-                alt="TheCyberConnect Logo" 
-                className="w-32 h-32 md:w-40 md:h-40 object-contain"
-              />
-              <h1 className="text-5xl md:text-6xl font-bold">
-                Welcome to <span className="matrix-glow cyber-green">TheCyberConnect</span>
-              </h1>
-            </div>
-            <p className="text-xl cyber-muted mb-8 leading-relaxed">
-              Jobs, courses, content, events, and news - everything you need to advance your cybersecurity career in one comprehensive platform.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Button 
-                onClick={() => window.location.href = '/login'}
-                className="cyber-green-bg text-black px-8 py-4 rounded-lg font-semibold text-lg hover:bg-opacity-80 transition-all duration-200 pulse-green"
-              >
-                Get Started
-              </Button>
-              <Button 
-                onClick={() => {
-                  const element = document.getElementById('platform-overview');
-                  element?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                variant="outline"
-                className="border-green-400 text-green-400 px-8 py-4 rounded-lg font-semibold text-lg hover:bg-green-400 hover:text-black transition-all duration-200"
-              >
-                Explore Platform
-              </Button>
-            </div>
+    <section className="border-b border-border bg-background">
+      <div className="mx-auto grid max-w-wide items-center gap-12 px-gutter py-section lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+        <div>
+          <p className="mb-5 text-sm font-semibold tracking-wide text-primary">
+            Cybersecurity, connected
+          </p>
+          <h1 className="text-display max-w-3xl text-foreground">
+            The trusted operating network for the cybersecurity industry
+          </h1>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">
+            CyberConnect brings professionals, emerging talent, employers, institutions, researchers, and independent communities closer to the opportunities and knowledge they need.
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Button size="lg" asChild>
+              <Link href="/register">Join CyberConnect</Link>
+            </Button>
+            <Button size="lg" variant="outline" asChild>
+              <a href="#platform-overview">Explore the platform <ArrowRight aria-hidden="true" /></a>
+            </Button>
           </div>
         </div>
+
+        <nav className="surface-panel p-5 sm:p-7" aria-label="Explore CyberConnect">
+          <h2 className="text-section-title mb-1">Explore the ecosystem</h2>
+          <p className="mb-5 text-sm text-muted-foreground">
+            Browse public opportunities, events, courses, and published knowledge.
+          </p>
+          <ul className="divide-y divide-border">
+            {platformLinks.map(({ href, label, detail, Icon }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  className="group flex items-center gap-4 rounded-md py-4 focus-visible:outline-offset-4"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-foreground group-hover:text-primary">{label}</span>
+                    <span className="mt-1 block text-sm text-muted-foreground">{detail}</span>
+                  </span>
+                  <span className="text-muted-foreground transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
     </section>
   );

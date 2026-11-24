@@ -6,6 +6,7 @@ import {
   events,
   news,
   profileStats,
+  professionalProfiles,
   userActivities,
   savedJobs,
   courseEnrollments,
@@ -29,6 +30,8 @@ import {
   type InsertNews,
   type InsertUser,
   type ProfileStats,
+  type ProfessionalProfile,
+  type ProfessionalProfileUpdate,
   type InsertProfileStats,
   type UserActivity,
   type InsertUserActivity,
@@ -49,7 +52,7 @@ import {
   type RegistrationStats,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, ilike, sql, or, gte } from "drizzle-orm";
+import { eq, desc, and, ilike, sql, or, gte, notInArray } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface IStorage {
@@ -65,6 +68,10 @@ export interface IStorage {
   authenticateUser(emailOrUsername: string, password: string): Promise<User | undefined>;
   changeUserPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean>;
   updateUserProfile(userId: string, profileData: { firstName?: string; lastName?: string; email?: string }): Promise<User>;
+  getProfessionalProfile(userId: string): Promise<ProfessionalProfile | undefined>;
+  updateProfessionalProfile(userId: string, profileData: ProfessionalProfileUpdate): Promise<ProfessionalProfile>;
+  getPublicProfessionalProfile(userId: string): Promise<ProfessionalProfileWithOwner | undefined>;
+  searchPublicProfessionalProfiles(filters: ProfessionalProfileSearchFilters): Promise<ProfessionalProfileWithOwner[]>;
 
   // Job operations
   getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]>;
@@ -177,6 +184,18 @@ export interface IStorage {
   getRecentRegistrations(hours?: number): Promise<any[]>;
 }
 
+export interface ProfessionalProfileSearchFilters {
+  query?: string;
+  skill?: string;
+  specialization?: string;
+  experienceLevel?: string;
+  location?: string;
+  limit: number;
+}
+
+export type ProfessionalProfileWithOwner = ProfessionalProfile &
+  Pick<User, "firstName" | "lastName">;
+
 class MemStorage implements IStorage {
   private users: Map<string, User> = new Map();
   private usersByEmail: Map<string, User> = new Map();
@@ -187,6 +206,7 @@ class MemStorage implements IStorage {
   private events: Map<number, Event> = new Map();
   private newsItems: Map<number, News> = new Map();
   private profileStatsMap: Map<string, ProfileStats> = new Map();
+  private professionalProfilesMap: Map<string, ProfessionalProfile> = new Map();
   private userActivitiesMap: Map<string, UserActivity[]> = new Map();
   private savedJobsMap: Map<string, Set<number>> = new Map();
   private courseEnrollmentsMap: Map<string, Map<number, CourseEnrollment>> = new Map();
@@ -289,6 +309,96 @@ class MemStorage implements IStorage {
     
     this.users.set(userId, user);
     return user;
+  }
+
+  async getProfessionalProfile(userId: string): Promise<ProfessionalProfile | undefined> {
+    return this.professionalProfilesMap.get(userId);
+  }
+
+  async updateProfessionalProfile(
+    userId: string,
+    profileData: ProfessionalProfileUpdate,
+  ): Promise<ProfessionalProfile> {
+    if (!this.users.has(userId)) throw new Error("User not found");
+    const existing = this.professionalProfilesMap.get(userId);
+    const now = new Date();
+    const profile: ProfessionalProfile = {
+      id: existing?.id ?? this.professionalProfilesMap.size + 1,
+      userId,
+      headline: null,
+      bio: null,
+      avatarUrl: null,
+      location: null,
+      professionalStatus: null,
+      specialization: null,
+      experienceLevel: null,
+      isDiscoverable: false,
+      showSkills: false,
+      showExperience: false,
+      showEducation: false,
+      showCertifications: false,
+      showProjects: false,
+      contactEmail: null,
+      showContactInfo: false,
+      skills: [],
+      skillSearch: [],
+      experience: [],
+      education: [],
+      certifications: [],
+      projects: [],
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      ...existing,
+      ...profileData,
+      ...(profileData.skills
+        ? { skillSearch: profileData.skills.map((skill) => skill.name.toLowerCase()) }
+        : {}),
+    };
+    this.professionalProfilesMap.set(userId, profile);
+    return profile;
+  }
+
+  async getPublicProfessionalProfile(userId: string): Promise<ProfessionalProfileWithOwner | undefined> {
+    const profile = this.professionalProfilesMap.get(userId);
+    const user = this.users.get(userId);
+    if (!profile?.isDiscoverable || !user) return undefined;
+    return { ...profile, firstName: user.firstName, lastName: user.lastName };
+  }
+
+  async searchPublicProfessionalProfiles(
+    filters: ProfessionalProfileSearchFilters,
+  ): Promise<ProfessionalProfileWithOwner[]> {
+    const query = filters.query?.toLowerCase();
+    const skill = filters.skill?.toLowerCase();
+    const specialization = filters.specialization?.toLowerCase();
+    const location = filters.location?.toLowerCase();
+    return Array.from(this.professionalProfilesMap.values())
+      .filter((profile) => profile.isDiscoverable)
+      .map((profile) => {
+        const user = this.users.get(profile.userId);
+        return user ? { ...profile, firstName: user.firstName, lastName: user.lastName } : undefined;
+      })
+      .filter((profile): profile is ProfessionalProfileWithOwner => Boolean(profile))
+      .filter((profile) => {
+        if (filters.experienceLevel && profile.experienceLevel !== filters.experienceLevel) return false;
+        if (specialization && !profile.specialization?.toLowerCase().includes(specialization)) return false;
+        if (location && !profile.location?.toLowerCase().includes(location)) return false;
+        if (skill && (!profile.showSkills || !profile.skillSearch.includes(skill))) return false;
+        if (query) {
+          const publicText = [
+            profile.firstName,
+            profile.lastName,
+            profile.headline,
+            profile.bio,
+            profile.location,
+            profile.specialization,
+            ...(profile.showSkills ? profile.skills.map((entry) => entry.name) : []),
+          ].join(" ").toLowerCase();
+          if (!publicText.includes(query)) return false;
+        }
+        return true;
+      })
+      .slice(0, Math.max(1, Math.min(filters.limit, 50)));
   }
 
   async getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]> {
@@ -1373,6 +1483,114 @@ export class DatabaseStorage implements IStorage {
     return updatedUser;
   }
 
+  async getProfessionalProfile(userId: string): Promise<ProfessionalProfile | undefined> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const [profile] = await db
+      .select()
+      .from(professionalProfiles)
+      .where(eq(professionalProfiles.userId, userId));
+    return profile;
+  }
+
+  async updateProfessionalProfile(
+    userId: string,
+    profileData: ProfessionalProfileUpdate,
+  ): Promise<ProfessionalProfile> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const data = {
+      ...profileData,
+      ...(profileData.skills
+        ? { skillSearch: profileData.skills.map((skill) => skill.name.toLowerCase()) }
+        : {}),
+    };
+    const [profile] = await db
+      .insert(professionalProfiles)
+      .values({ userId, ...data })
+      .onConflictDoUpdate({
+        target: professionalProfiles.userId,
+        set: { ...data, updatedAt: sql`NOW()` },
+      })
+      .returning();
+    return profile;
+  }
+
+  async getPublicProfessionalProfile(userId: string): Promise<ProfessionalProfileWithOwner | undefined> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const [row] = await db
+      .select({
+        profile: professionalProfiles,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(professionalProfiles)
+      .innerJoin(users, eq(professionalProfiles.userId, users.id))
+      .where(and(
+        eq(professionalProfiles.userId, userId),
+        eq(professionalProfiles.isDiscoverable, true),
+      ));
+    return row ? { ...row.profile, firstName: row.firstName, lastName: row.lastName } : undefined;
+  }
+
+  async searchPublicProfessionalProfiles(
+    filters: ProfessionalProfileSearchFilters,
+  ): Promise<ProfessionalProfileWithOwner[]> {
+    if (!db) {
+      throw new Error("Database not initialized. Check DATABASE_URL environment variable.");
+    }
+    const conditions = [eq(professionalProfiles.isDiscoverable, true)];
+    if (filters.specialization) {
+      conditions.push(ilike(professionalProfiles.specialization, `%${filters.specialization}%`));
+    }
+    if (filters.experienceLevel) {
+      conditions.push(eq(professionalProfiles.experienceLevel, filters.experienceLevel));
+    }
+    if (filters.location) {
+      conditions.push(ilike(professionalProfiles.location, `%${filters.location}%`));
+    }
+    if (filters.skill) {
+      conditions.push(eq(professionalProfiles.showSkills, true));
+      conditions.push(sql`${professionalProfiles.skillSearch} @> ARRAY[${filters.skill.toLowerCase()}]::text[]`);
+    }
+    if (filters.query) {
+      const term = `%${filters.query}%`;
+      const queryConditions = [
+        ilike(users.firstName, term),
+        ilike(users.lastName, term),
+        ilike(professionalProfiles.headline, term),
+        ilike(professionalProfiles.bio, term),
+        ilike(professionalProfiles.location, term),
+        ilike(professionalProfiles.specialization, term),
+        sql`(${professionalProfiles.showSkills} AND ${professionalProfiles.skills}::text ILIKE ${term})`,
+      ];
+      conditions.push(or(...queryConditions)!);
+    }
+    const rows = await db
+      .select({
+        profile: professionalProfiles,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(professionalProfiles)
+      .innerJoin(users, eq(professionalProfiles.userId, users.id))
+      .where(and(...conditions))
+      .limit(Math.max(1, Math.min(filters.limit, 50)));
+    return rows.map((row: {
+      profile: ProfessionalProfile;
+      firstName: string | null;
+      lastName: string | null;
+    }) => ({
+      ...row.profile,
+      firstName: row.firstName,
+      lastName: row.lastName,
+    }));
+  }
+
   // Job operations
   async getJobs(filters?: { location?: string; type?: string; level?: string; status?: string; showAll?: boolean }): Promise<Job[]> {
     const conditions = [eq(jobs.isActive, true)];
@@ -2422,7 +2640,7 @@ export class DatabaseStorage implements IStorage {
       ));
 
     if (dismissedInteractions.length > 0) {
-      const dismissedIds = dismissedInteractions.map(i => i.announcementId);
+      const dismissedIds = dismissedInteractions.map((i: Pick<AnnouncementInteraction, "announcementId">) => i.announcementId);
       conditions.push(notInArray(announcements.id, dismissedIds));
     }
 

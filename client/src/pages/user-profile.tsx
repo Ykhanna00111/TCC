@@ -440,6 +440,9 @@ export default function UserProfile() {
                       </div>
                     </DialogContent>
                   </Dialog>
+                  <Button variant="outline" className="ml-3" asChild>
+                    <Link href="/professional-profile">Professional profile and privacy</Link>
+                  </Button>
                 </div>
               </CardContent>
             </Card>

@@ -1,194 +1,148 @@
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link } from "wouter";
+import { BriefcaseBusiness, Building2, MapPin, Search } from "lucide-react";
+import type { Job } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Briefcase, MapPin, Building, DollarSign } from "lucide-react";
-import Header from "@/components/Header";
-import Footer from "@/components/footer";
-import BackButton from "@/components/back-button";
-import { Link } from "wouter";
-import { useState } from "react";
 
 export default function JobsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
   const [workTypeFilter, setWorkTypeFilter] = useState("all");
-
-  const { data: jobs = [], isLoading } = useQuery({
-    queryKey: ['/api/jobs'],
+  const { data: jobs, isLoading, isError, refetch } = useQuery<Job[]>({
+    queryKey: ["/api/jobs"],
   });
 
-  const filteredJobs = (jobs as any[]).filter(job => {
-    const matchesSearch = job.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         job.company.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         job.location.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = typeFilter === "all" || job.type === typeFilter;
-    const matchesLevel = levelFilter === "all" || job.level === levelFilter;
-    // Fix work type filtering to handle both workType and work_type field names
-    const jobWorkType = job.workType || job.work_type;
-    const matchesWorkType = workTypeFilter === "all" || jobWorkType === workTypeFilter;
-    
-    return matchesSearch && matchesType && matchesLevel && matchesWorkType && job.isActive;
-  });
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-900 text-gray-100">
-        <Header />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center">
-            <div className="text-green-400 text-4xl mb-4">⟨⟩</div>
-            <div>Loading jobs...</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const filteredJobs = useMemo(() => {
+    const search = searchTerm.trim().toLocaleLowerCase();
+    return (jobs ?? []).filter((job) => {
+      if (job.status !== "approved" || !job.isActive) return false;
+      const matchesSearch = !search || [job.title, job.company, job.location]
+        .some((value) => value.toLocaleLowerCase().includes(search));
+      return matchesSearch
+        && (typeFilter === "all" || job.type === typeFilter)
+        && (levelFilter === "all" || job.level === levelFilter)
+        && (workTypeFilter === "all" || job.workType === workTypeFilter);
+    });
+  }, [jobs, searchTerm, typeFilter, levelFilter, workTypeFilter]);
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
-      <Header />
+    <main className="mx-auto max-w-wide px-gutter py-section">
+      <header className="mb-8 max-w-3xl">
+        <p className="mb-3 text-sm font-semibold text-primary">Opportunity discovery</p>
+        <h1 className="text-page-title">Cybersecurity opportunities</h1>
+        <p className="mt-3 leading-relaxed text-muted-foreground">
+          Browse active, approved public listings. Applications and candidate discovery are not
+          currently available on CyberConnect.
+        </p>
+      </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <div className="mb-8">
-          <BackButton className="mb-4" />
-          <h1 className="text-3xl font-bold text-white mb-2">Cybersecurity Jobs</h1>
-          <p className="text-gray-400">Find your next opportunity in cybersecurity</p>
+      <section aria-label="Filter opportunities" className="mb-8 grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-2">
+          <Label htmlFor="job-search">Search roles</Label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input id="job-search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Title, company, location" className="pl-9" />
+          </div>
         </div>
-
-        {/* Search and Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
-          <Input
-            placeholder="Search jobs or companies..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="bg-gray-800 border-gray-700 text-white"
-          />
+        <div className="space-y-2">
+          <Label htmlFor="job-type">Role type</Label>
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Job Type" />
-            </SelectTrigger>
+            <SelectTrigger id="job-type"><SelectValue placeholder="All types" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="full-time">Full Time</SelectItem>
-              <SelectItem value="part-time">Part Time</SelectItem>
+              <SelectItem value="all">All types</SelectItem>
+              <SelectItem value="full-time">Full time</SelectItem>
+              <SelectItem value="part-time">Part time</SelectItem>
               <SelectItem value="contract">Contract</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="job-level">Experience level</Label>
           <Select value={levelFilter} onValueChange={setLevelFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Experience Level" />
-            </SelectTrigger>
+            <SelectTrigger id="job-level"><SelectValue placeholder="All levels" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Levels</SelectItem>
-              <SelectItem value="entry">Entry Level</SelectItem>
-              <SelectItem value="mid">Mid Level</SelectItem>
-              <SelectItem value="senior">Senior Level</SelectItem>
+              <SelectItem value="all">All levels</SelectItem>
+              <SelectItem value="entry">Entry</SelectItem>
+              <SelectItem value="mid">Mid-level</SelectItem>
+              <SelectItem value="senior">Senior</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="job-work-type">Work arrangement</Label>
           <Select value={workTypeFilter} onValueChange={setWorkTypeFilter}>
-            <SelectTrigger className="bg-gray-800 border-gray-700 text-white">
-              <SelectValue placeholder="Work Type" />
-            </SelectTrigger>
+            <SelectTrigger id="job-work-type"><SelectValue placeholder="All arrangements" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Work Types</SelectItem>
+              <SelectItem value="all">All arrangements</SelectItem>
               <SelectItem value="remote">Remote</SelectItem>
-              <SelectItem value="onsite">Onsite</SelectItem>
+              <SelectItem value="onsite">On-site</SelectItem>
               <SelectItem value="hybrid">Hybrid</SelectItem>
             </SelectContent>
           </Select>
-          <Button 
-            variant="outline" 
-            onClick={() => {
-              setSearchTerm("");
-              setTypeFilter("all");
-              setLevelFilter("all");
-              setWorkTypeFilter("all");
-            }}
-            className="border-gray-700 text-gray-300 hover:bg-gray-800"
-          >
-            Clear Filters
-          </Button>
         </div>
+      </section>
 
-        {/* Jobs Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredJobs.map((job: any) => (
-            <Card key={job.id} className="bg-gray-800 border-gray-700 hover:border-green-400 transition-colors">
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="text-white text-lg">{job.title}</CardTitle>
-                    <CardDescription className="text-gray-400 flex items-center mt-1">
-                      <Building className="w-4 h-4 mr-1" />
-                      {job.company}
-                    </CardDescription>
+      {isLoading ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading opportunities">
+          {[0, 1, 2].map((item) => <div key={item} className="h-56 animate-pulse rounded-lg border border-border bg-muted" />)}
+        </div>
+      ) : isError ? (
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 py-8">
+            <p role="alert" className="text-muted-foreground">Opportunities could not be loaded.</p>
+            <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+          </CardContent>
+        </Card>
+      ) : filteredJobs.length === 0 ? (
+        <Card>
+          <CardContent className="py-10 text-center">
+            <BriefcaseBusiness className="mx-auto h-9 w-9 text-muted-foreground" aria-hidden="true" />
+            <h2 className="mt-4 font-semibold">No public opportunities found</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {searchTerm || typeFilter !== "all" || levelFilter !== "all" || workTypeFilter !== "all"
+                ? "Try changing or clearing the filters."
+                : "There are no active public listings right now. Please check back later."}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {filteredJobs.map((job) => (
+            <li key={job.id}>
+              <Card className="h-full transition-colors hover:border-primary/60">
+                <CardHeader>
+                  <CardTitle className="text-lg">{job.title}</CardTitle>
+                  <CardDescription className="flex items-center gap-2">
+                    <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />{job.company}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-1 flex-col gap-4">
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{job.location}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="secondary">{job.type}</Badge>
+                    <Badge variant="secondary">{job.level}</Badge>
+                    <Badge variant="secondary">{job.workType}</Badge>
                   </div>
-                  {job.companyLogo && (
-                    <img 
-                      src={job.companyLogo} 
-                      alt={`${job.company} logo`}
-                      className="w-12 h-12 rounded-lg object-cover"
-                    />
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center text-gray-400">
-                  <MapPin className="w-4 h-4 mr-2" />
-                  <span>{job.location}</span>
-                </div>
-                
-                <div className="flex items-center text-green-400">
-                  <DollarSign className="w-4 h-4 mr-2" />
-                  <span className="font-semibold">{job.salary}</span>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline" className="text-blue-400 border-blue-400">
-                    {job.type}
-                  </Badge>
-                  <Badge variant="outline" className="text-purple-400 border-purple-400">
-                    {job.level}
-                  </Badge>
-                  <Badge variant="outline" className="text-cyan-400 border-cyan-400">
-                    {job.workType}
-                  </Badge>
-                  {job.isActive && (
-                    <Badge className="bg-green-500 text-black">
-                      Active
-                    </Badge>
-                  )}
-                </div>
-
-                <p className="text-gray-300 text-sm line-clamp-3">
-                  {job.description}
-                </p>
-
-                <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
-                  <Link href={`/jobs/${job.id}`}>
-                    <Briefcase className="w-4 h-4 mr-2" />
-                    View Details
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
+                  <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{job.description}</p>
+                  {job.salary ? <p className="text-sm font-medium">{job.salary}</p> : null}
+                  <Button className="mt-auto w-full" variant="outline" asChild>
+                    <Link href={`/jobs/${job.id}`}>View listing</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </li>
           ))}
-        </div>
-
-        {filteredJobs.length === 0 && (
-          <div className="text-center py-12">
-            <Briefcase className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-gray-400 mb-2">No jobs found</h3>
-            <p className="text-gray-500">Try adjusting your search criteria</p>
-          </div>
-        )}
-      </main>
-      
-      <Footer />
-    </div>
+        </ul>
+      )}
+    </main>
   );
 }
