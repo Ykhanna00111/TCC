@@ -25,9 +25,12 @@ import {
 } from "@shared/schema";
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "./db";
+import { writeUserAuditEvent } from "./organization-audit";
 import {
   hasOrganizationPermission,
   ORGANIZATION_ROLES,
+  ORGANIZATION_WORKSPACE_ROLES,
+  organizationPermissionProjection,
   resolveOrganizationPermission,
   rolesWithOrganizationPermission,
   type OrganizationPermission,
@@ -123,7 +126,7 @@ async function writeAudit(
     details?: Record<string, unknown>;
   },
 ) {
-  await executor.insert(opportunityAuditEvents).values({
+  await writeUserAuditEvent(executor, {
     actorUserId: input.actorUserId,
     organizationId: input.organizationId ?? null,
     jobId: input.jobId ?? null,
@@ -302,46 +305,7 @@ export const opportunityStorage: OpportunityStorage &
   },
 
   async listEmployerOrganizations(userId) {
-    const database = requireDatabase();
-    const organizationsWithMemberships = await database
-      .select({
-        id: organizations.id,
-        name: organizations.name,
-        website: organizations.website,
-        evidenceStatus: publicOrganizationEvidenceStatus,
-        role: organizationMemberships.role,
-      })
-      .from(organizationMemberships)
-      .innerJoin(organizations, eq(organizationMemberships.organizationId, organizations.id))
-      .where(and(
-        eq(organizationMemberships.userId, userId),
-        eq(organizationMemberships.status, "active"),
-        inArray(organizationMemberships.role, ORGANIZATION_ROLES),
-      ))
-      .orderBy(asc(organizations.name));
-    return organizationsWithMemberships.map((organization: {
-      id: string;
-      name: string;
-      website: string | null;
-      evidenceStatus: typeof organizationEvidenceStatuses[number];
-      role: string;
-    }) => ({
-      ...organization,
-      permissions: {
-        canManageProfile: hasOrganizationPermission(
-          { role: organization.role, status: "active" },
-          "organization.profile.manage",
-        ),
-        canManageMembers: hasOrganizationPermission(
-          { role: organization.role, status: "active" },
-          "organization.members.manage",
-        ),
-        canManageOpportunities: hasOrganizationPermission(
-          { role: organization.role, status: "active" },
-          "organization.opportunities.manage",
-        ),
-      },
-    }));
+    return listEmployerOrganizations(requireDatabase(), userId);
   },
 
   async getOrganizationProfile(userId, organizationId) {
@@ -1669,6 +1633,46 @@ export const opportunityStorage: OpportunityStorage &
     ]));
   },
 };
+
+type EmployerOrganizationRow = {
+  id: string;
+  name: string;
+  website: string | null;
+  evidenceStatus: typeof organizationEvidenceStatuses[number];
+  role: string;
+};
+
+export async function listEmployerOrganizations(
+  database: typeof db,
+  userId: string,
+): Promise<Array<Omit<EmployerOrganizationRow, "role"> & {
+  permissions: ReturnType<typeof organizationPermissionProjection>;
+}>> {
+  const rows: EmployerOrganizationRow[] = await database
+    .select({
+      id: organizations.id,
+      name: organizations.name,
+      website: organizations.website,
+      evidenceStatus: publicOrganizationEvidenceStatus,
+      role: organizationMemberships.role,
+    })
+    .from(organizationMemberships)
+    .innerJoin(organizations, eq(organizationMemberships.organizationId, organizations.id))
+    .where(and(
+      eq(organizationMemberships.userId, userId),
+      eq(organizationMemberships.status, "active"),
+      inArray(organizationMemberships.role, ORGANIZATION_WORKSPACE_ROLES),
+    ))
+    .orderBy(asc(organizations.name));
+
+  return rows.map(({ id, name, website, evidenceStatus, role }) => ({
+    id,
+    name,
+    website,
+    evidenceStatus,
+    permissions: organizationPermissionProjection({ role, status: "active" }),
+  }));
+}
 
 export async function purgeExpiredOpportunityApplications(): Promise<number> {
   const database = requireDatabase();

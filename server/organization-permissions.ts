@@ -27,6 +27,14 @@ export type OrganizationRole =
   | "member"
   | "employer";
 
+export const ORGANIZATION_WORKSPACE_MANAGEMENT_PERMISSIONS = [
+  "organization.profile.manage",
+  "organization.members.manage",
+  "organization.opportunities.manage",
+  "organization.events.manage",
+  "organization.content.manage",
+] as const satisfies readonly OrganizationPermission[];
+
 const recruitmentPermissions: readonly OrganizationPermission[] = [
   "organization.opportunities.manage",
   "organization.applications.read",
@@ -48,6 +56,17 @@ const rolePermissions: Readonly<Record<OrganizationRole, readonly OrganizationPe
 };
 
 export const ORGANIZATION_ROLES = Object.keys(rolePermissions) as OrganizationRole[];
+
+export function rolesWithAnyOrganizationPermission(
+  permissions: readonly OrganizationPermission[],
+): OrganizationRole[] {
+  return (Object.keys(rolePermissions) as OrganizationRole[])
+    .filter((role) => permissions.some((permission) => rolePermissions[role].includes(permission)));
+}
+
+export const ORGANIZATION_WORKSPACE_ROLES = rolesWithAnyOrganizationPermission(
+  ORGANIZATION_WORKSPACE_MANAGEMENT_PERMISSIONS,
+);
 
 const assignableRoles = [
   "administrator",
@@ -78,6 +97,26 @@ export function hasOrganizationPermission(
   }
   if (!isOrganizationRole(membership.role)) return false;
   return rolePermissions[membership.role].includes(permission);
+}
+
+export function hasAnyOrganizationPermission(
+  membership: OrganizationMembershipAccess | undefined,
+): boolean {
+  return ORGANIZATION_PERMISSIONS.some((permission) =>
+    hasOrganizationPermission(membership, permission),
+  );
+}
+
+export function organizationPermissionProjection(
+  membership: OrganizationMembershipAccess | undefined,
+) {
+  return {
+    canManageProfile: hasOrganizationPermission(membership, "organization.profile.manage"),
+    canManageMembers: hasOrganizationPermission(membership, "organization.members.manage"),
+    canManageOpportunities: hasOrganizationPermission(membership, "organization.opportunities.manage"),
+    canManageEvents: hasOrganizationPermission(membership, "organization.events.manage"),
+    canManageContent: hasOrganizationPermission(membership, "organization.content.manage"),
+  };
 }
 
 export function hasActiveOrganizationMembership(

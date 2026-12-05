@@ -1,12 +1,18 @@
 import {
-  opportunityAuditEvents,
   organizationInvitations,
   organizationMemberships,
   organizations,
   users,
 } from "@shared/schema";
-import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
+import { writeUserAuditEvent } from "./organization-audit";
+import {
+  acceptPendingInvitation,
+  expireInvitation,
+  expireInvitationRows,
+  revokePendingInvitation,
+} from "./organization-invitation-expiry";
 import {
   canAssignOrganizationRole,
   canManageOrganizationMember,
@@ -116,7 +122,7 @@ async function writeAudit(
     details?: Record<string, unknown>;
   },
 ) {
-  await executor.insert(opportunityAuditEvents).values({
+  await writeUserAuditEvent(executor, {
     actorUserId: input.actorUserId,
     organizationId: input.organizationId,
     action: input.action,
@@ -192,28 +198,6 @@ function invitationView(row: typeof organizationInvitations.$inferSelect): Organ
     respondedAt: row.respondedAt,
     createdAt: row.createdAt,
   };
-}
-
-async function expireInvitationRows(executor: any, organizationId: string, now: Date) {
-  const expired = await executor.update(organizationInvitations)
-    .set({ status: "expired", updatedAt: now, respondedAt: now })
-    .where(and(
-      eq(organizationInvitations.organizationId, organizationId),
-      eq(organizationInvitations.status, "pending"),
-      lte(organizationInvitations.expiresAt, now),
-    ))
-    .returning({
-      id: organizationInvitations.id,
-      invitedBy: organizationInvitations.invitedBy,
-    });
-  for (const invitation of expired) {
-    await writeAudit(executor, {
-      actorUserId: invitation.invitedBy,
-      organizationId,
-      action: "organization_invitation_expired",
-      details: { invitationId: invitation.id },
-    });
-  }
 }
 
 async function insertInvitation(
@@ -488,15 +472,7 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
       }
       if (existing.status !== "pending") return { kind: "not_found" };
       if (existing.expiresAt <= new Date()) {
-        await tx.update(organizationInvitations)
-          .set({ status: "expired", respondedAt: new Date(), updatedAt: new Date() })
-          .where(eq(organizationInvitations.id, invitationId));
-        await writeAudit(tx, {
-          actorUserId,
-          organizationId,
-          action: "organization_invitation_expired",
-          details: { invitationId },
-        });
+        await expireInvitation(tx, organizationId, invitationId, new Date());
         return { kind: "expired" };
       }
       await tx.update(organizationInvitations)
@@ -535,29 +511,14 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
         return "not_found";
       }
       if (invitation.status !== "pending") return "not_found";
-      if (invitation.expiresAt <= new Date()) {
-        const now = new Date();
-        await tx.update(organizationInvitations)
-          .set({ status: "expired", respondedAt: now, updatedAt: now })
-          .where(eq(organizationInvitations.id, invitationId));
-        await writeAudit(tx, {
-          actorUserId: invitation.invitedBy,
-          organizationId,
-          action: "organization_invitation_expired",
-          details: { invitationId },
-        });
+      const now = new Date();
+      if (invitation.expiresAt <= now) {
+        await expireInvitation(tx, organizationId, invitationId, now);
         return "expired";
       }
-      await tx.update(organizationInvitations)
-        .set({ status: "revoked", respondedAt: new Date(), updatedAt: new Date() })
-        .where(eq(organizationInvitations.id, invitationId));
-      await writeAudit(tx, {
-        actorUserId,
-        organizationId,
-        action: "organization_invitation_revoked",
-        details: { invitationId },
-      });
-      return "ok";
+      const result = await revokePendingInvitation(tx, actorUserId, organizationId, invitationId, now);
+      if (result === "revoked") return "ok";
+      return result === "expired" ? "expired" : "not_found";
     });
   },
 
@@ -606,15 +567,7 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
       if (!invitation || invitation.status !== "pending") return undefined;
       const now = new Date();
       if (invitation.expiresAt <= now) {
-        await tx.update(organizationInvitations)
-          .set({ status: "expired", respondedAt: now, updatedAt: now })
-          .where(eq(organizationInvitations.id, invitation.id));
-        await writeAudit(tx, {
-          actorUserId: invitation.invitedBy,
-          organizationId: invitation.organizationId,
-          action: "organization_invitation_expired",
-          details: { invitationId: invitation.id },
-        });
+        await expireInvitation(tx, invitation.organizationId, invitation.id, now);
         return undefined;
       }
       const [user] = await tx.select({ email: users.email }).from(users)
@@ -626,6 +579,21 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
       const existingMembership = await getMembership(tx, invitation.organizationId, userId);
       if (existingMembership?.status === "active") {
         await auditDenied(tx, invitation.organizationId, userId, "invitation_accept_existing_member");
+        return undefined;
+      }
+      const transitionAt = new Date();
+      if (invitation.expiresAt <= transitionAt) {
+        await expireInvitation(tx, invitation.organizationId, invitation.id, transitionAt);
+        return undefined;
+      }
+      if (!await acceptPendingInvitation(
+        tx,
+        userId,
+        invitation.organizationId,
+        invitation.id,
+        invitation.role,
+        transitionAt,
+      )) {
         return undefined;
       }
       if (existingMembership) {
@@ -641,25 +609,13 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
         });
       }
       await tx.update(organizationInvitations)
-        .set({ status: "accepted", respondedAt: now, updatedAt: now })
-        .where(and(
-          eq(organizationInvitations.id, invitation.id),
-          eq(organizationInvitations.status, "pending"),
-        ));
-      await tx.update(organizationInvitations)
-        .set({ status: "superseded", respondedAt: now, updatedAt: now })
+        .set({ status: "superseded", respondedAt: transitionAt, updatedAt: transitionAt })
         .where(and(
           eq(organizationInvitations.organizationId, invitation.organizationId),
           eq(organizationInvitations.email, invitation.email),
           eq(organizationInvitations.status, "pending"),
           sql`${organizationInvitations.id} <> ${invitation.id}`,
         ));
-      await writeAudit(tx, {
-        actorUserId: userId,
-        organizationId: invitation.organizationId,
-        action: "organization_invitation_accepted",
-        details: { invitationId: invitation.id, role: invitation.role },
-      });
       return { organizationId: invitation.organizationId, role: invitation.role };
     });
   },
@@ -688,15 +644,7 @@ export const organizationMembershipStorage: OrganizationMembershipStorage = {
       }
       const now = new Date();
       if (invitation.expiresAt <= now) {
-        await tx.update(organizationInvitations)
-          .set({ status: "expired", respondedAt: now, updatedAt: now })
-          .where(eq(organizationInvitations.id, invitation.id));
-        await writeAudit(tx, {
-          actorUserId: invitation.invitedBy,
-          organizationId: invitation.organizationId,
-          action: "organization_invitation_expired",
-          details: { invitationId: invitation.id },
-        });
+        await expireInvitation(tx, invitation.organizationId, invitation.id, now);
         return false;
       }
       const [user] = await tx.select({ email: users.email }).from(users)

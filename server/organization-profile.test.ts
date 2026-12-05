@@ -7,7 +7,10 @@ import {
   organizationProfileUpdateSchema,
 } from "@shared/schema";
 import { canAccessRoute, getRouteAccess } from "../client/src/lib/route-access";
-import { hasOrganizationPermission } from "./organization-permissions";
+import {
+  hasActiveOrganizationMembership,
+  hasOrganizationPermission,
+} from "./organization-permissions";
 import {
   createOrganizationProfileRouter,
   type OrganizationProfileRecord,
@@ -53,6 +56,9 @@ function createMemoryProfileStorage() {
     ["owner-1:org-1", { role: "owner", status: "active" }],
     ["employer-1:org-1", { role: "employer", status: "active" }],
     ["administrator-1:org-1", { role: "administrator", status: "active" }],
+    ["event-manager-1:org-1", { role: "event_manager", status: "active" }],
+    ["content-manager-1:org-1", { role: "content_manager", status: "active" }],
+    ["member-1:org-1", { role: "member", status: "active" }],
     ["revoked-owner:org-1", { role: "owner", status: "revoked" }],
     ["unsupported-owner:org-1", { role: "future-role", status: "active" }],
     ["other-owner:org-2", { role: "owner", status: "active" }],
@@ -63,7 +69,7 @@ function createMemoryProfileStorage() {
     async getOrganizationProfile(userId, organizationId) {
       const membership = memberships.get(`${userId}:${organizationId}`);
       const organization = organizations.get(organizationId);
-      if (!organization || !hasOrganizationPermission(membership, "organization.opportunities.manage")) {
+      if (!organization || !hasActiveOrganizationMembership(membership)) {
         return undefined;
       }
       return { organization, ...membership };
@@ -254,6 +260,44 @@ test("legacy employers may view profiles but cannot edit while authorized admini
     });
     assert.equal(crossOrganization.status, 404);
     assert.equal((await crossOrganization.text()).includes("Another organization's overview"), false);
+  });
+});
+
+test("event and content managers can discover only their organization capabilities", async () => {
+  const memory = createMemoryProfileStorage();
+  await withRouter(memory.storage, async (baseUrl) => {
+    const eventManagerResponse = await fetch(`${baseUrl}/api/employer/organizations/org-1/profile`, {
+      headers: { "x-test-user": "event-manager-1" },
+    });
+    assert.equal(eventManagerResponse.status, 200);
+    const eventManagerPermissions = (await eventManagerResponse.json()).permissions;
+    assert.equal(eventManagerPermissions.canManageEvents, true);
+    assert.equal(eventManagerPermissions.canManageContent, false);
+    assert.equal(eventManagerPermissions.canManageProfile, false);
+
+    const contentManagerResponse = await fetch(`${baseUrl}/api/employer/organizations/org-1/profile`, {
+      headers: { "x-test-user": "content-manager-1" },
+    });
+    assert.equal(contentManagerResponse.status, 200);
+    const contentManagerPermissions = (await contentManagerResponse.json()).permissions;
+    assert.equal(contentManagerPermissions.canManageEvents, false);
+    assert.equal(contentManagerPermissions.canManageContent, true);
+    assert.equal(contentManagerPermissions.canManageProfile, false);
+
+    for (const userId of ["owner-1", "administrator-1"]) {
+      const response = await fetch(`${baseUrl}/api/employer/organizations/org-1/profile`, {
+        headers: { "x-test-user": userId },
+      });
+      assert.equal(response.status, 200);
+      const permissions = (await response.json()).permissions;
+      assert.equal(permissions.canManageEvents, true);
+      assert.equal(permissions.canManageContent, true);
+    }
+
+    const ordinaryMemberResponse = await fetch(`${baseUrl}/api/employer/organizations/org-1/profile`, {
+      headers: { "x-test-user": "member-1" },
+    });
+    assert.equal(ordinaryMemberResponse.status, 404);
   });
 });
 

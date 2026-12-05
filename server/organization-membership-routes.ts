@@ -203,7 +203,7 @@ export function createOrganizationMembershipRouter(
       try {
         const invitations = await storage.listInvitations(req.authUser!.id, organizationId.data);
         if (!invitations) return res.status(404).json({ message: "Organization not found" });
-        return res.json({ invitations });
+        return res.json(invitations);
       } catch (error) {
         console.error("Organization invitation list failed", {
           errorName: error instanceof Error ? error.name : "UnknownError",

@@ -7,18 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import {
+  organizationWorkspaceActions,
+  type OrganizationWorkspacePermissions,
+} from "@/lib/organization-workspace-navigation";
 
 type Organization = {
   id: string;
   name: string;
   website: string | null;
   evidenceStatus: string;
-  role: string;
-  permissions: {
-    canManageProfile: boolean;
-    canManageMembers: boolean;
-    canManageOpportunities: boolean;
-  };
+  permissions: OrganizationWorkspacePermissions;
 };
 type Opportunity = { id: number; organizationId: string; title: string; publicationStatus: string; moderationStatus: string; isActive: boolean };
 const nextLifecycle: Record<string, Array<{ status: string; label: string }>> = {
@@ -113,13 +112,15 @@ export default function EmployerDashboardPage() {
                     <div>
                       <p className="font-medium">{organization.name}</p>
                       <p className="text-sm text-muted-foreground">
-                        Evidence: {organization.evidenceStatus.replaceAll("_", " ")} · {organization.role}
+                        Evidence: {organization.evidenceStatus.replaceAll("_", " ")}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {organization.permissions.canManageProfile && <Button size="sm" variant="outline" asChild><Link href={`/employer/organizations/${encodeURIComponent(organization.id)}/profile`}>Manage profile and evidence</Link></Button>}
-                      {organization.permissions.canManageMembers && <Button size="sm" variant="outline" asChild><Link href={`/employer/organizations/${encodeURIComponent(organization.id)}/members`}>Manage members</Link></Button>}
-                      {organization.permissions.canManageOpportunities && <Button size="sm" variant="outline" asChild><Link href={`/employer/opportunities/new?organizationId=${encodeURIComponent(organization.id)}`}>Create opportunity</Link></Button>}
+                      {organizationWorkspaceActions(organization).map((action) => (
+                        <Button key={action.key} size="sm" variant="outline" asChild>
+                          <Link href={action.href}>{action.label}</Link>
+                        </Button>
+                      ))}
                     </div>
                   </CardContent>
                 </Card>
@@ -144,7 +145,12 @@ export default function EmployerDashboardPage() {
           </li>)}</ul>
         )}
       </section> : organizations.length > 0 && (
-        <p className="text-sm text-muted-foreground">Your organization memberships do not include recruitment permissions.</p>
+        <p className="text-sm text-muted-foreground">
+          Your organization memberships do not include recruitment permissions.
+          {organizations.some((organization) =>
+            organization.permissions.canManageEvents || organization.permissions.canManageContent,
+          ) && " Use the organization actions above to manage your event or content contributions."}
+        </p>
       )}
     </main>
   );

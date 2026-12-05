@@ -15,6 +15,10 @@ import { insertEventSchema } from "@shared/schema";
 import { useLocation } from "wouter";
 import { ArrowLeft, Calendar, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
+import {
+  hasOrganizationWorkspacePermission,
+  type OrganizationWorkspaceSummary,
+} from "@/lib/organization-workspace-navigation";
 
 export default function CreateEvent() {
   const [location, setLocation] = useLocation();
@@ -56,6 +60,16 @@ export default function CreateEvent() {
       return response.json() as Promise<{ events: Array<Record<string, unknown>> }>;
     },
     enabled: Boolean(organizationId && eventId),
+  });
+
+  const organizationAccessQuery = useQuery({
+    queryKey: ["/api/employer/organizations"],
+    queryFn: async () => {
+      const response = await fetch("/api/employer/organizations", { credentials: "include" });
+      if (!response.ok) throw new Error("Unable to verify organization access.");
+      return response.json() as Promise<{ organizations: OrganizationWorkspaceSummary[] }>;
+    },
+    enabled: Boolean(organizationId),
   });
 
   useEffect(() => {
@@ -138,6 +152,30 @@ export default function CreateEvent() {
     };
     createEventMutation.mutate(eventData);
   };
+
+  if (organizationId && organizationAccessQuery.isLoading) {
+    return <main className="mx-auto max-w-4xl px-gutter py-12" role="status">Checking organization event access…</main>;
+  }
+  if (organizationId && organizationAccessQuery.isError) {
+    return (
+      <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12">
+        <p role="alert">Unable to verify organization event access.</p>
+        <Button variant="outline" onClick={() => void organizationAccessQuery.refetch()}>Try again</Button>
+      </main>
+    );
+  }
+  if (organizationId && !hasOrganizationWorkspacePermission(
+      organizationAccessQuery.data?.organizations ?? [],
+      organizationId,
+      "canManageEvents",
+    )) {
+    return (
+      <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12">
+        <p role="alert">You do not have permission to manage events for this organization.</p>
+        <Button variant="outline" asChild><Link href="/employer/dashboard">Employer dashboard</Link></Button>
+      </main>
+    );
+  }
 
   const getEventTypeDescription = (type: string) => {
     switch (type) {

@@ -18,7 +18,11 @@ import {
   isApplicationTransitionAllowed,
   isOpportunityTransitionAllowed,
 } from "./opportunity-routes";
-import { hasOrganizationPermission } from "./organization-permissions";
+import {
+  hasActiveOrganizationMembership,
+  hasOrganizationPermission,
+  organizationPermissionProjection,
+} from "./organization-permissions";
 
 const now = new Date("2026-01-02T03:04:05.000Z");
 function opportunityFixture(overrides: Partial<OpportunityRecord> = {}): OpportunityRecord {
@@ -99,6 +103,9 @@ function createMemoryStorage() {
     ["employer-1:org-1", { role: "owner", status: "active" }],
     ["recruiter-1:org-1", { role: "employer", status: "active" }],
     ["employer-2:org-2", { role: "owner", status: "active" }],
+    ["event-manager:org-1", { role: "event_manager", status: "active" }],
+    ["content-manager:org-1", { role: "content_manager", status: "active" }],
+    ["administrator:org-1", { role: "administrator", status: "active" }],
     ["revoked-recruiter:org-1", { role: "employer", status: "revoked" }],
     ["inactive-recruiter:org-1", { role: "employer", status: "inactive" }],
     ["unsupported-recruiter:org-1", { role: "member", status: "active" }],
@@ -131,12 +138,17 @@ function createMemoryStorage() {
       return Array.from(memberships.entries())
         .filter(([key, membership]) =>
           key.startsWith(`${userId}:`) &&
-          hasOrganizationPermission(membership, "organization.opportunities.manage"),
+          hasActiveOrganizationMembership(membership),
         )
-        .map(([key, membership]) => ({
-          ...organizations.get(key.slice(userId.length + 1))!,
-          role: membership.role,
-        }));
+        .map(([key, membership]) => {
+          const organization = organizations.get(key.slice(userId.length + 1))!;
+          return {
+            ...organization,
+            website: null,
+            evidenceStatus: "unverified",
+            permissions: organizationPermissionProjection(membership),
+          };
+        });
     },
     async createOpportunity(userId, organizationId, input: OpportunityInput) {
       const organization = organizations.get(organizationId);
@@ -432,6 +444,66 @@ test("organization creation binds membership to the authenticated user and rejec
     });
     const listed = (await ownOrganizations.json()).organizations;
     assert.equal(listed.some((item: { id: string }) => item.id === organization.id), true);
+  });
+});
+
+test("organization list returns minimal permission projection without management data", async () => {
+  const memory = createMemoryStorage();
+  await withRouter(memory.storage, async (baseUrl) => {
+    const eventManagerResponse = await fetch(`${baseUrl}/api/employer/organizations`, {
+      headers: { "x-test-user": "event-manager" },
+    });
+    assert.equal(eventManagerResponse.status, 200);
+    const eventManagerList = await eventManagerResponse.json();
+    assert.equal(eventManagerList.organizations.length, 1);
+    assert.deepEqual(eventManagerList.organizations[0].permissions, {
+      canManageProfile: false,
+      canManageMembers: false,
+      canManageOpportunities: false,
+      canManageEvents: true,
+      canManageContent: false,
+    });
+    assert.deepEqual(Object.keys(eventManagerList.organizations[0]).sort(), [
+      "evidenceStatus", "id", "name", "permissions", "website",
+    ]);
+
+    const contentManagerResponse = await fetch(`${baseUrl}/api/employer/organizations`, {
+      headers: { "x-test-user": "content-manager" },
+    });
+    const contentManagerList = await contentManagerResponse.json();
+    assert.deepEqual(contentManagerList.organizations[0].permissions, {
+      canManageProfile: false,
+      canManageMembers: false,
+      canManageOpportunities: false,
+      canManageEvents: false,
+      canManageContent: true,
+    });
+
+    const recruiterResponse = await fetch(`${baseUrl}/api/employer/organizations`, {
+      headers: { "x-test-user": "recruiter-1" },
+    });
+    const recruiterList = await recruiterResponse.json();
+    assert.equal(recruiterList.organizations[0].permissions.canManageOpportunities, true);
+    assert.equal(recruiterList.organizations[0].permissions.canManageEvents, false);
+    assert.equal(recruiterList.organizations[0].permissions.canManageContent, false);
+
+    const ordinaryMemberResponse = await fetch(`${baseUrl}/api/employer/organizations`, {
+      headers: { "x-test-user": "unsupported-recruiter" },
+    });
+    const ordinaryMemberList = await ordinaryMemberResponse.json();
+    assert.equal(ordinaryMemberList.organizations[0].permissions.canManageEvents, false);
+    assert.equal(ordinaryMemberList.organizations[0].permissions.canManageContent, false);
+    assert.equal(ordinaryMemberList.organizations[0].permissions.canManageOpportunities, false);
+
+    for (const userId of ["employer-1", "administrator"]) {
+      const privilegedResponse = await fetch(`${baseUrl}/api/employer/organizations`, {
+        headers: { "x-test-user": userId },
+      });
+      const privilegedList = await privilegedResponse.json();
+      assert.equal(privilegedList.organizations[0].permissions.canManageEvents, true);
+      assert.equal(privilegedList.organizations[0].permissions.canManageContent, true);
+      assert.equal(privilegedList.organizations[0].permissions.canManageOpportunities, true);
+    }
   });
 });
 

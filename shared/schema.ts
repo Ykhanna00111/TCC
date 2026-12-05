@@ -390,7 +390,8 @@ export const opportunityAuditEvents = pgTable(
   "opportunity_audit_events",
   {
     id: serial("id").primaryKey(),
-    actorUserId: varchar("actor_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    actorType: varchar("actor_type", { length: 12 }).notNull().default("user"),
+    actorUserId: varchar("actor_user_id").references(() => users.id, { onDelete: "restrict" }),
     organizationId: varchar("organization_id").references(() => organizations.id, { onDelete: "restrict" }),
     jobId: integer("job_id").references(() => jobs.id, { onDelete: "restrict" }),
     applicationId: integer("application_id").references(() => opportunityApplications.id, { onDelete: "set null" }),
@@ -401,6 +402,10 @@ export const opportunityAuditEvents = pgTable(
   (table) => [
     index("opportunity_audit_events_org_idx").on(table.organizationId, table.createdAt),
     index("opportunity_audit_events_application_idx").on(table.applicationId, table.createdAt),
+    check(
+      "opportunity_audit_events_actor_integrity_chk",
+      sql`(${table.actorType} = 'user' AND ${table.actorUserId} IS NOT NULL) OR (${table.actorType} = 'system' AND ${table.actorUserId} IS NULL)`,
+    ),
   ],
 );
 

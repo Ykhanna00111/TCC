@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { parseInvitationListResponse } from "@/lib/organization-invitation-response";
 
 type OrganizationMember = {
   membershipId: number;
@@ -18,15 +19,6 @@ type OrganizationMember = {
   role: string;
   status: string;
   createdAt: string | null;
-};
-
-type OrganizationInvitation = {
-  id: string;
-  email: string;
-  role: string;
-  status: "pending" | "accepted" | "declined" | "expired" | "revoked" | "superseded";
-  expiresAt: string;
-  createdAt: string;
 };
 
 type ProfileAccess = {
@@ -125,7 +117,7 @@ export default function OrganizationMembersPage() {
         { credentials: "include" },
       );
       if (!response.ok) throw new Error("Unable to load organization invitations.");
-      return response.json() as Promise<{ invitations: OrganizationInvitation[]; hasMore: boolean }>;
+      return parseInvitationListResponse(await response.json());
     },
     enabled: canManageMembers,
   });

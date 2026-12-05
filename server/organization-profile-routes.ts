@@ -5,7 +5,10 @@ import {
   type OrganizationProfileUpdate,
 } from "@shared/schema";
 import { organizationProfileUpdateSchema } from "@shared/schema";
-import { hasOrganizationPermission } from "./organization-permissions";
+import {
+  hasAnyOrganizationPermission,
+  hasOrganizationPermission,
+} from "./organization-permissions";
 import { requireAuth } from "./auth-middleware";
 
 export interface OrganizationProfileRecord {
@@ -56,7 +59,9 @@ export function createOrganizationProfileRouter(
 
     try {
       const access = await storage.getOrganizationProfile(userId, parsedOrganizationId.data);
-      if (!access) return res.status(404).json({ message: "Organization not found" });
+      if (!access || !hasAnyOrganizationPermission(access)) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
       return res.json({
         organization: access.organization,
         permissions: {

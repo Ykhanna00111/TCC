@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import {
+  organizationContributionAccess,
+  organizationContributionDestinations,
+} from "@/lib/organization-workspace-navigation";
 
 type OrganizationEvent = {
   id: number;
@@ -46,16 +50,18 @@ export default function OrganizationContributionsPanel({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const baseUrl = `/api/employer/organizations/${encodeURIComponent(organizationId)}`;
+  const sectionAccess = organizationContributionAccess(canManageEvents, canManageContent);
+  const destinations = organizationContributionDestinations(organizationId);
 
   const eventsQuery = useQuery({
     queryKey: [baseUrl, "events"],
     queryFn: () => loadList<OrganizationEvent, "events">(`${baseUrl}/events`, "events"),
-    enabled: canManageEvents,
+    enabled: sectionAccess.events,
   });
   const contentQuery = useQuery({
     queryKey: [baseUrl, "content"],
     queryFn: () => loadList<OrganizationContent, "content">(`${baseUrl}/content`, "content"),
-    enabled: canManageContent,
+    enabled: sectionAccess.content,
   });
 
   const refresh = async () => {
@@ -117,12 +123,12 @@ export default function OrganizationContributionsPanel({
         </p>
       </CardHeader>
       <CardContent className="space-y-6">
-        {canManageEvents && (
+        {sectionAccess.events && (
           <section aria-labelledby="organization-events-heading" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="organization-events-heading" className="font-medium">Events</h2>
               <Button variant="outline" asChild>
-                <Link href={`/create-event?organizationId=${encodeURIComponent(organizationId)}`}>
+                <Link href={destinations.createEvent}>
                   Create event
                 </Link>
               </Button>
@@ -143,7 +149,7 @@ export default function OrganizationContributionsPanel({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" asChild>
-                      <Link href={`/create-event?organizationId=${encodeURIComponent(organizationId)}&eventId=${event.id}`}>
+                      <Link href={destinations.editEvent(event.id)}>
                         Edit
                       </Link>
                     </Button>
@@ -167,12 +173,12 @@ export default function OrganizationContributionsPanel({
           </section>
         )}
 
-        {canManageContent && (
+        {sectionAccess.content && (
           <section aria-labelledby="organization-content-heading" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="organization-content-heading" className="font-medium">Your organization-attributed content</h2>
               <Button variant="outline" asChild>
-                <Link href={`/create-content?organizationId=${encodeURIComponent(organizationId)}`}>
+                <Link href={destinations.createContent}>
                   Create content
                 </Link>
               </Button>
@@ -193,7 +199,7 @@ export default function OrganizationContributionsPanel({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" asChild>
-                      <Link href={`/create-content?organizationId=${encodeURIComponent(organizationId)}&contentId=${item.id}`}>
+                      <Link href={destinations.editContent(item.id)}>
                         Edit
                       </Link>
                     </Button>

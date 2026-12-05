@@ -33,8 +33,8 @@ Existing fields, constraints, memberships, and foreign-key relationships remain 
 
 ## 4. API endpoints and validation behavior
 
-- `GET /api/employer/organizations/:organizationId/profile` returns the safe profile projection and `permissions.canManageProfile` to active supported organization members.
-- `PATCH /api/employer/organizations/:organizationId/profile` performs an owner-authorized partial update.
+- `GET /api/employer/organizations/:organizationId/profile` returns the safe profile projection and `permissions.canManageProfile` to active supported members who hold at least one organization permission.
+- `PATCH /api/employer/organizations/:organizationId/profile` performs a partial update authorized by `organization.profile.manage`.
 - The strict Zod schema accepts only `name`, `website`, `description`, `industry`, `organizationType`, `headquartersCountry`, `headquartersCity`, and `logoUrl`. Unknown, immutable, evidence, membership, and audit fields are rejected.
 - Partial updates leave omitted values unchanged and update `updatedAt`. Empty optional values clear their fields to `NULL`; invalid input returns HTTP 400.
 - Missing or inaccessible organizations return the same not-found response. The read projection excludes creator IDs, membership records, and audit history.
@@ -42,17 +42,17 @@ Existing fields, constraints, memberships, and foreign-key relationships remain 
 
 ## 5. Permission enforcement
 
-The server-side policy in `server/organization-permissions.ts` remains the single role-to-permission mapping. Reads require active supported membership; edits require `organization.profile.manage`, currently granted only to legacy `owner`. The storage method revalidates input and independently enforces this permission before updating. Client visibility is not an authorization boundary.
+The server-side policy in `server/organization-permissions.ts` remains the single role-to-permission mapping. Reads require active supported membership; edits require `organization.profile.manage`, currently granted to `owner` and `administrator`. Ownership transfer remains a separate permission and is not granted to administrators. The storage method revalidates input and independently enforces the profile permission before updating. Client visibility is not an authorization boundary.
 
 Active employers can view the member-only profile but cannot edit. Missing, revoked, unsupported, or cross-organization users cannot read or update it. No ownership, membership, invitation, or role-management behavior was added.
 
 ## 6. Frontend screens and interactions
 
 - Added the authenticated `/employer/organizations/:organizationId/profile` screen.
-- The employer dashboard shows a “Manage profile” link only for owner memberships.
+- The employer dashboard shows a “Manage profile” link when the server-projected permissions include `canManageProfile` (owners and administrators under the current centralized policy).
 - The screen provides an organization selector when the current user belongs to multiple organizations.
-- Owners receive an editable, responsive form with shared design-system controls, client-side schema validation, loading/saving/success/error feedback, and preserved input on validation or save failure.
-- Other active members receive a read-only profile with a clear owner-only editing notice and no functional-looking edit controls.
+- Owners and administrators receive an editable, responsive form with shared design-system controls, client-side schema validation, loading/saving/success/error feedback, and preserved input on validation or save failure.
+- Members without profile-management permission receive a read-only profile with a clear owner/administrator editing notice and no functional-looking edit controls.
 - The screen works with existing theme tokens and does not render arbitrary logo content or imply verification.
 
 ## 7. Audit and privacy handling
@@ -97,3 +97,11 @@ These API tests use in-memory storage adapters; they do not prove PostgreSQL que
 ## 11. Change-control confirmation
 
 No database writes, migration applications, external database access, deployments, commits, or pushes occurred. The working tree contained the uncommitted M1.6.1 implementation at task start; those changes were preserved and not redone or removed. Work stops at M1.6.2.
+
+## 12. Independent-review corrections
+
+- The multi-organization profile selector now consumes the same allowlisted organization summary as the employer organization-list API and renders organization names only. It does not display or depend on internal membership roles.
+- Profile editing is available to owners and administrators through `organization.profile.manage`; ownership transfer remains a distinct permission.
+- Profile update storage performs the authorization check, organization update, and `organization_profile_updated` audit insert using the same transaction executor. Existing profile tests use an in-memory storage adapter and do not establish PostgreSQL persistence or rollback behavior. Those database-level checks remain outstanding.
+- Correction verification: `npx tsx --test server/organization-profile.test.ts server/organization-list-query.test.ts client/src/lib/organization-workspace-navigation.test.ts` passed **17/17**; `npm test` passed **89/89**; `npm run check`, `npm run build`, and `git diff --check` passed. The build retains the existing large-chunk warning. These checks do not verify PostgreSQL persistence or transaction rollback.
+- M1.6.2 remains **Implementation complete — pending broader independent acceptance**. PostgreSQL/persistence, audit rollback, membership-revocation concurrency, and browser/accessibility verification remain follow-ups.

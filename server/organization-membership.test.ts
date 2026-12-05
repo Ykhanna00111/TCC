@@ -59,6 +59,11 @@ function createMemoryMembershipStorage() {
     }],
   ]);
   const invitations = new Map<string, OrganizationInvitationView & { tokenHash: string }>();
+  const creationActorIds: string[] = [];
+  const reissueActorIds: string[] = [];
+  const revocationActorIds: string[] = [];
+  const acceptanceActorIds: string[] = [];
+  const declineActorIds: string[] = [];
   let nextInvitationId = 1;
   const storage: OrganizationMembershipStorage = {
     async listMembers(userId, organizationId) {
@@ -100,14 +105,15 @@ function createMemoryMembershipStorage() {
     async listInvitations(userId, organizationId) {
       if (organizationId !== "org-1") return undefined;
       const actor = [...members.values()].find((member) => member.userId === userId);
-      return actor && canAssignOrganizationRole(actor, "member")
-        ? {
-          invitations: [...invitations.values()].map(({ tokenHash: _tokenHash, ...invitation }) => invitation),
-          hasMore: false,
-        }
-        : undefined;
+      if (!actor || !canAssignOrganizationRole(actor, "member")) return undefined;
+      const visibleInvitations = [...invitations.values()].slice(0, 100);
+      return {
+        invitations: visibleInvitations.map(({ tokenHash: _tokenHash, ...invitation }) => invitation),
+        hasMore: invitations.size > visibleInvitations.length,
+      };
     },
     async createInvitation(actorUserId, organizationId, input): Promise<InvitationStorageResult> {
+      creationActorIds.push(actorUserId);
       if (organizationId !== "org-1") return { kind: "not_found" };
       const actor = [...members.values()].find((member) => member.userId === actorUserId);
       if (!canAssignOrganizationRole(actor, input.role)) return { kind: "not_found" };
@@ -128,7 +134,8 @@ function createMemoryMembershipStorage() {
       const { tokenHash: _tokenHash, ...safeInvitation } = invitation;
       return { kind: "ok", invitation: safeInvitation, organizationName: "Example Organization" };
     },
-    async reissueInvitation(_actorUserId, organizationId, invitationId, input) {
+    async reissueInvitation(actorUserId, organizationId, invitationId, input) {
+      reissueActorIds.push(actorUserId);
       if (organizationId !== "org-1") return { kind: "not_found" };
       const previous = invitations.get(invitationId);
       if (!previous || previous.status !== "pending") return { kind: "not_found" };
@@ -146,7 +153,8 @@ function createMemoryMembershipStorage() {
       const { tokenHash: _tokenHash, ...safeInvitation } = invitation;
       return { kind: "ok", invitation: safeInvitation, organizationName: "Example Organization" };
     },
-    async revokeInvitation(_actorUserId, organizationId, invitationId) {
+    async revokeInvitation(actorUserId, organizationId, invitationId) {
+      revocationActorIds.push(actorUserId);
       if (organizationId !== "org-1") return "not_found";
       const invitation = invitations.get(invitationId);
       if (!invitation || invitation.status !== "pending") return "not_found";
@@ -158,6 +166,7 @@ function createMemoryMembershipStorage() {
       if (invitation) invitation.status = "revoked";
     },
     async acceptInvitation(userId, tokenHash) {
+      acceptanceActorIds.push(userId);
       const invitation = [...invitations.values()].find((item) => item.tokenHash === tokenHash);
       if (!invitation || invitation.status !== "pending") return undefined;
       if (invitation.expiresAt <= new Date()) {
@@ -179,13 +188,23 @@ function createMemoryMembershipStorage() {
       return { organizationId: "org-1", role: invitation.role };
     },
     async declineInvitation(userId, tokenHash) {
+      declineActorIds.push(userId);
       const invitation = [...invitations.values()].find((item) => item.tokenHash === tokenHash);
       if (!invitation || invitation.status !== "pending" || userId !== "recipient-1") return false;
       invitation.status = "declined";
       return true;
     },
   };
-  return { storage, members, invitations };
+  return {
+    storage,
+    members,
+    invitations,
+    creationActorIds,
+    reissueActorIds,
+    revocationActorIds,
+    acceptanceActorIds,
+    declineActorIds,
+  };
 }
 
 async function withRouter(
@@ -216,6 +235,174 @@ async function withRouter(
     await once(server, "close");
   }
 }
+
+function addInvitation(
+  invitations: Map<string, OrganizationInvitationView & { tokenHash: string }>,
+  id: string,
+) {
+  invitations.set(id, {
+    id,
+    email: `${id}@example.test`,
+    role: "recruiter",
+    status: "pending",
+    expiresAt: new Date("2026-01-08T00:00:00Z"),
+    respondedAt: null,
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    tokenHash: "private-token-hash",
+  });
+}
+
+test("invitation list route returns the flat populated response without token data", async () => {
+  const memory = createMemoryMembershipStorage();
+  addInvitation(memory.invitations, "invitation-1");
+
+  await withRouter(memory.storage, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      headers: { "x-test-user": "owner-1" },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body).sort(), ["hasMore", "invitations"]);
+    assert.equal(body.hasMore, false);
+    assert.equal(body.invitations.length, 1);
+    assert.equal(body.invitations[0].email, "invitation-1@example.test");
+    assert.equal(body.invitations[0].respondedAt, null);
+    assert.equal(JSON.stringify(body).includes("tokenHash"), false);
+  });
+});
+
+test("invitation list route returns an empty list and false hasMore", async () => {
+  const memory = createMemoryMembershipStorage();
+
+  await withRouter(memory.storage, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      headers: { "x-test-user": "owner-1" },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { invitations: [], hasMore: false });
+  });
+});
+
+test("invitation list route reports hasMore and caps the first page at 100", async () => {
+  const memory = createMemoryMembershipStorage();
+  for (let index = 0; index < 101; index += 1) {
+    addInvitation(memory.invitations, `invitation-${index}`);
+  }
+
+  await withRouter(memory.storage, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      headers: { "x-test-user": "owner-1" },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.invitations.length, 100);
+    assert.equal(body.hasMore, true);
+  });
+});
+
+test("invitation list route denies unauthenticated and cross-organization requests", async () => {
+  const memory = createMemoryMembershipStorage();
+
+  await withRouter(memory.storage, async (baseUrl) => {
+    const unauthenticated = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`);
+    assert.equal(unauthenticated.status, 401);
+
+    const unauthorizedMember = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      headers: { "x-test-user": "member-1" },
+    });
+    assert.equal(unauthorizedMember.status, 404);
+    assert.deepEqual(await unauthorizedMember.json(), { message: "Organization not found" });
+
+    const inaccessibleOrganization = await fetch(`${baseUrl}/api/employer/organizations/org-2/invitations`, {
+      headers: { "x-test-user": "owner-1" },
+    });
+    assert.equal(inaccessibleOrganization.status, 404);
+    assert.deepEqual(await inaccessibleOrganization.json(), { message: "Organization not found" });
+  });
+});
+
+test("create rejects caller-supplied audit actor fields and acceptance/decline reject extras", async () => {
+  const memory = createMemoryMembershipStorage();
+
+  await withRouter(memory.storage, async (baseUrl) => {
+    const systemActor = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "owner-1" },
+      body: JSON.stringify({
+        email: "invitee@example.test",
+        role: "member",
+        actorType: "system",
+      }),
+    });
+    assert.equal(systemActor.status, 400);
+
+    const forgedActor = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "owner-1" },
+      body: JSON.stringify({
+        email: "invitee@example.test",
+        role: "member",
+        actorUserId: "another-user",
+      }),
+    });
+    assert.equal(forgedActor.status, 400);
+
+    const acceptWithActor = await fetch(`${baseUrl}/api/organization-invitations/accept`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "recipient-1" },
+      body: JSON.stringify({ token: "A".repeat(43), actorType: "system" }),
+    });
+    assert.equal(acceptWithActor.status, 404);
+    const declineWithActor = await fetch(`${baseUrl}/api/organization-invitations/decline`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "recipient-1" },
+      body: JSON.stringify({ token: "A".repeat(43), actorUserId: "another-user" }),
+    });
+    assert.equal(declineWithActor.status, 404);
+
+    assert.equal(memory.invitations.size, 0);
+    assert.deepEqual(memory.creationActorIds, []);
+    assert.deepEqual(memory.acceptanceActorIds, []);
+    assert.deepEqual(memory.declineActorIds, []);
+  });
+});
+
+test("create, reissue and manual revoke use the authenticated actor; ignored bodies cannot override it", async () => {
+  const memory = createMemoryMembershipStorage();
+  await withRouter(memory.storage, async (baseUrl) => {
+    const createdResponse = await fetch(`${baseUrl}/api/employer/organizations/org-1/invitations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "owner-1" },
+      body: JSON.stringify({ email: "invited@example.test", role: "member" }),
+    });
+    assert.equal(createdResponse.status, 201);
+    const created = await createdResponse.json();
+    assert.deepEqual(memory.creationActorIds, ["owner-1"]);
+
+    const reissuedResponse = await fetch(
+      `${baseUrl}/api/employer/organizations/org-1/invitations/${created.invitation.id}/reissue`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-test-user": "owner-1" },
+        body: JSON.stringify({ actorType: "system", actorUserId: "another-user" }),
+      },
+    );
+    assert.equal(reissuedResponse.status, 201);
+    assert.deepEqual(memory.reissueActorIds, ["owner-1"]);
+    const reissued = await reissuedResponse.json();
+
+    const revokedResponse = await fetch(
+      `${baseUrl}/api/employer/organizations/org-1/invitations/${reissued.invitation.id}`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json", "x-test-user": "owner-1" },
+        body: JSON.stringify({ actorType: "system", actorUserId: "another-user" }),
+      },
+    );
+    assert.equal(revokedResponse.status, 200);
+    assert.deepEqual(memory.revocationActorIds, ["owner-1"]);
+  });
+});
 
 test("authorized manager sends a token-free invitation response and recipient consumes its token once", async () => {
   const memory = createMemoryMembershipStorage();

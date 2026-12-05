@@ -1,0 +1,3 @@
+ALTER TABLE "opportunity_audit_events" ALTER COLUMN "actor_user_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "opportunity_audit_events" ADD COLUMN "actor_type" varchar(12) DEFAULT 'user' NOT NULL;--> statement-breakpoint
+ALTER TABLE "opportunity_audit_events" ADD CONSTRAINT "opportunity_audit_events_actor_integrity_chk" CHECK (("opportunity_audit_events"."actor_type" = 'user' AND "opportunity_audit_events"."actor_user_id" IS NOT NULL) OR ("opportunity_audit_events"."actor_type" = 'system' AND "opportunity_audit_events"."actor_user_id" IS NULL));

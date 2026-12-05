@@ -14,14 +14,9 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import OrganizationEvidencePanel from "@/components/organization-evidence-panel";
 import OrganizationContributionsPanel from "@/components/organization-contributions-panel";
-
-type Organization = {
-  id: string;
-  name: string;
-  website: string | null;
-  evidenceStatus: string;
-  role: string;
-};
+import OrganizationProfileSelector, {
+  type OrganizationProfileWorkspace,
+} from "@/components/organization-profile-selector";
 
 type OrganizationProfile = {
   id: string;
@@ -117,7 +112,7 @@ export default function OrganizationProfilePage() {
     queryFn: async () => {
       const response = await fetch("/api/employer/organizations", { credentials: "include" });
       if (!response.ok) throw new Error("Unable to load organizations");
-      return response.json() as Promise<{ organizations: Organization[] }>;
+      return response.json() as Promise<{ organizations: OrganizationProfileWorkspace[] }>;
     },
   });
 
@@ -247,7 +242,6 @@ export default function OrganizationProfilePage() {
 
   const profile = profileQuery.data.organization;
   const currentOrganization = organizations.find((organization) => organization.id === organizationId);
-
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-gutter py-8">
       <header className="space-y-2">
@@ -256,21 +250,12 @@ export default function OrganizationProfilePage() {
         <p className="text-muted-foreground">Maintain accurate organization details. Profile editing does not verify an organization.</p>
       </header>
 
-      {organizations.length > 1 && (
-        <div className="max-w-xl space-y-2">
-          <Label htmlFor="organization-selector">Organization</Label>
-          <select
-            id="organization-selector"
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            value={organizationId}
-            onChange={(event) => setLocation(`/employer/organizations/${encodeURIComponent(event.target.value)}/profile`)}
-          >
-            {organizations.map((organization) => (
-              <option key={organization.id} value={organization.id}>{organization.name} · {organization.role}</option>
-            ))}
-          </select>
-        </div>
-      )}
+      <OrganizationProfileSelector
+        organizations={organizations}
+        organizationId={organizationId}
+        onOrganizationChange={(nextOrganizationId) =>
+          setLocation(`/employer/organizations/${encodeURIComponent(nextOrganizationId)}/profile`)}
+      />
 
       <Card>
         <CardHeader>

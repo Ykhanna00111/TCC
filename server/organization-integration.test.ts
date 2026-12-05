@@ -23,9 +23,11 @@ const now = new Date("2026-03-01T10:00:00.000Z");
 function createMemoryStorage() {
   const memberships = new Map<string, { role: string; status: string }>([
     [`owner:${organizationId}`, { role: "owner", status: "active" }],
+    [`administrator:${organizationId}`, { role: "administrator", status: "active" }],
     [`event-manager:${organizationId}`, { role: "event_manager", status: "active" }],
     [`content-manager:${organizationId}`, { role: "content_manager", status: "active" }],
     [`recruiter:${organizationId}`, { role: "recruiter", status: "active" }],
+    [`member:${organizationId}`, { role: "member", status: "active" }],
     [`revoked:${organizationId}`, { role: "event_manager", status: "revoked" }],
     [`inactive:${organizationId}`, { role: "event_manager", status: "inactive" }],
     [`unsupported:${organizationId}`, { role: "unsupported", status: "active" }],
@@ -374,11 +376,17 @@ test("organization event lists and archival enforce active membership and organi
     assert.equal(allowed.events[0]?.id, event.id);
     assert.equal(allowed.hasMore, false);
 
-    for (const userId of ["recruiter", "revoked", "inactive", "unsupported"]) {
+    for (const userId of ["recruiter", "content-manager", "member", "revoked", "inactive", "unsupported"]) {
       const denied = await fetch(`${baseUrl}/api/employer/organizations/${organizationId}/events`, {
         headers: { "x-test-user": userId },
       });
       assert.equal(denied.status, 404);
+    }
+    for (const userId of ["owner", "administrator"]) {
+      const allowed = await fetch(`${baseUrl}/api/employer/organizations/${organizationId}/events`, {
+        headers: { "x-test-user": userId },
+      });
+      assert.equal(allowed.status, 200);
     }
 
     const crossOrganization = await fetch(
@@ -453,6 +461,18 @@ test("content managers retain individual authorship and cannot bypass moderation
     assert.equal(memberList.status, 200);
     const ownerContent = await memberList.json() as { content: Array<{ id: number }> };
     assert.deepEqual(ownerContent.content, []);
+    for (const userId of ["recruiter", "event-manager", "member"]) {
+      const denied = await fetch(`${baseUrl}/api/employer/organizations/${organizationId}/content`, {
+        headers: { "x-test-user": userId },
+      });
+      assert.equal(denied.status, 404);
+    }
+    for (const userId of ["owner", "administrator"]) {
+      const allowed = await fetch(`${baseUrl}/api/employer/organizations/${organizationId}/content`, {
+        headers: { "x-test-user": userId },
+      });
+      assert.equal(allowed.status, 200);
+    }
 
     const publishBeforeApproval = await fetch(
       `${baseUrl}/api/employer/organizations/${organizationId}/content/${body.content.id}/publication`,

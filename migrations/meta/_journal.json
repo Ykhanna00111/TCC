@@ -71,6 +71,13 @@
       "when": 1796470773531,
       "tag": "0009_m1_6_7_organization_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796478446352,
+      "tag": "0010_m1_6_3_system_invitation_expiry_audit",
+      "breakpoints": true
     }
   ]
 }

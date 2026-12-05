@@ -82,10 +82,12 @@ M1.6 migrations in the current implementation worktree are:
 | `0007_m1_6_4_public_organization_pages.sql` | Public-profile opt-in field | Generated offline; not applied |
 | `0008_m1_6_6_organization_evidence.sql` | Evidence lifecycle and expiry | Generated offline; not applied |
 | `0009_m1_6_7_organization_integrations.sql` | Event/content organization associations and indexes | Generated offline; not applied |
+| `0010_m1_6_3_system_invitation_expiry_audit.sql` | Explicit system actor for automatic invitation expiry | Generated offline; not applied |
 
 An offline Drizzle generation rerun reported no schema changes. No PostgreSQL catalog was queried;
-the database's externally applied migration state is not established by this report. Prior M1.4 and
-M1.5 report follow-ups about unapplied migrations and unverified database behavior remain.
+M1.6 migrations 0005–0010 are documented as generated offline and not applied in this worktree, but
+the database's actual/external applied-migration state is not independently verified. Prior M1.4
+and M1.5 report follow-ups about migration state and unverified database behavior remain.
 
 ## 6. API behavior
 
@@ -195,18 +197,22 @@ complete, but the M1.6 acceptance gate cannot be accepted because:
   database tests, transaction/locking/revocation concurrency checks, persisted audit verification,
   and migration/FK/index behavior remain unverified.
 - Browser visual/accessibility/interactions were not verified.
-- M1.6.2–M1.6.7 remain implementation-complete pending independent review; M1.6.1 retains its
-  accepted-with-follow-ups status.
+- F-01, F-02, and F-03 have been accepted at code level following independent reviews. This does not
+  constitute phase acceptance: M1.6.3 and M1.6.7 remain implementation-complete pending broader
+  independent acceptance, and the other M1.6.2–M1.6.6 phase decisions/follow-ups remain as recorded
+  in the tracker. M1.6.1 retains its accepted-with-follow-ups status.
 - M1.4/M1.5 and historical M0 runtime/database/recovery/security follow-ups remain open as recorded
   in the master tracker.
 - The production build retains a large-client-bundle warning. No lint script is configured.
 
 The read-only security reviewer reported one medium unsafe-link issue, which was fixed and regression
 tested. No critical/high issue was reported in that review. The reviewer did not independently
-review the remediation patch, so the original review finding's remediation awaits follow-up review.
+review the remediation patch, so the original review finding's remediation still awaits follow-up
+review.
 
 ## 14. Database and deployment change-control confirmation
 
-All M1.6 migrations listed above remain unapplied in this execution. No database or external service
-was accessed or written, no migration was applied, and no deployment, commit, push, or Git-history
-rewrite occurred. PostgreSQL correctness and external applied-migration state remain unverified.
+Migrations 0005–0010 are documented as generated offline and unapplied in this worktree; their actual
+database migration state was not independently verified. No database or external service was
+accessed or written, no migration was applied, and no deployment, commit, push, or Git-history rewrite
+occurred. PostgreSQL correctness remains unverified.
