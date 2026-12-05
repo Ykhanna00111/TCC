@@ -31,11 +31,15 @@ export default function UserDashboard() {
     queryKey: ['/api/news'],
   });
 
-  const { data: stats = {}, isLoading: statsLoading } = useQuery({
+  const { data: stats = {}, isLoading: statsLoading, isError: statsError } = useQuery({
     queryKey: ['/api/platform/stats'],
   });
 
   const isLoading = jobsLoading || coursesLoading || eventsLoading || contentLoading || newsLoading || statsLoading;
+  const displayPlatformStat = (value: unknown) =>
+    statsError || typeof value !== "number" || !Number.isFinite(value)
+      ? "Unavailable"
+      : value.toLocaleString();
 
   if (isLoading) {
     return (
@@ -79,22 +83,22 @@ export default function UserDashboard() {
                 and stay informed with the latest cybersecurity developments.
               </p>
 
-              {/* Live Platform Statistics */}
+              {/* Platform resource counts */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
                 <div className="rounded-lg border border-border bg-background p-4 text-center">
-                  <div className="text-2xl font-bold text-green-400">{(stats as any).totalJobs || 0}</div>
+                  <div className="text-2xl font-bold text-green-400">{displayPlatformStat((stats as any).totalJobs)}</div>
                   <div className="text-sm text-gray-400">Active Jobs</div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-4 text-center">
-                  <div className="text-2xl font-bold text-blue-400">{(stats as any).totalCourses || 0}</div>
+                  <div className="text-2xl font-bold text-blue-400">{displayPlatformStat((stats as any).totalCourses)}</div>
                   <div className="text-sm text-gray-400">Courses</div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-4 text-center">
-                  <div className="text-2xl font-bold text-purple-400">{(stats as any).activeEvents || 0}</div>
+                  <div className="text-2xl font-bold text-purple-400">{displayPlatformStat((stats as any).activeEvents)}</div>
                   <div className="text-sm text-gray-400">Active Events</div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-4 text-center">
-                  <div className="text-2xl font-bold text-yellow-400">{(stats as any).totalContent || 0}</div>
+                  <div className="text-2xl font-bold text-yellow-400">{displayPlatformStat((stats as any).totalContent)}</div>
                   <div className="text-sm text-gray-400">Content</div>
                 </div>
               </div>
@@ -139,12 +143,12 @@ export default function UserDashboard() {
             </CardContent>
           </Card>
 
-          {/* Popular Courses Preview */}
+          {/* Latest Courses Preview */}
           <Card className="bg-card">
             <CardHeader>
               <CardTitle className="text-white flex items-center">
                 <BookOpen className="w-5 h-5 mr-2 flex-shrink-0 text-blue-400" />
-                <span className="whitespace-nowrap">Popular Courses</span>
+                <span className="whitespace-nowrap">Latest Courses</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">

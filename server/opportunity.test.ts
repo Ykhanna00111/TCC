@@ -18,6 +18,7 @@ import {
   isApplicationTransitionAllowed,
   isOpportunityTransitionAllowed,
 } from "./opportunity-routes";
+import { hasOrganizationPermission } from "./organization-permissions";
 
 const now = new Date("2026-01-02T03:04:05.000Z");
 function opportunityFixture(overrides: Partial<OpportunityRecord> = {}): OpportunityRecord {
@@ -91,9 +92,22 @@ function profileFixture(userId = "candidate-1"): ProfessionalProfileWithOwner {
 
 function createMemoryStorage() {
   const organizations = new Map([
-    ["org-1", { id: "org-1", name: "Example Security", owner: "employer-1" }],
-    ["org-2", { id: "org-2", name: "Other Security", owner: "employer-2" }],
+    ["org-1", { id: "org-1", name: "Example Security" }],
+    ["org-2", { id: "org-2", name: "Other Security" }],
   ]);
+  const memberships = new Map<string, { role: string; status: string }>([
+    ["employer-1:org-1", { role: "owner", status: "active" }],
+    ["recruiter-1:org-1", { role: "employer", status: "active" }],
+    ["employer-2:org-2", { role: "owner", status: "active" }],
+    ["revoked-recruiter:org-1", { role: "employer", status: "revoked" }],
+    ["inactive-recruiter:org-1", { role: "employer", status: "inactive" }],
+    ["unsupported-recruiter:org-1", { role: "member", status: "active" }],
+  ]);
+  const canAccess = (userId: string, organizationId: string, permission:
+    "organization.opportunities.manage" |
+    "organization.applications.read" |
+    "organization.applications.manage") =>
+    hasOrganizationPermission(memberships.get(`${userId}:${organizationId}`), permission);
   const opportunities = new Map<number, OpportunityRecord>([
     [1, opportunityFixture()],
     [2, opportunityFixture({ id: 2, publicationStatus: "draft", moderationStatus: "pending", isActive: false })],
@@ -109,15 +123,24 @@ function createMemoryStorage() {
   const storage: OpportunityStorage = {
     async createOrganization(userId, input) {
       const id = `org-created-${userId}`;
-      organizations.set(id, { id, name: input.name, owner: userId });
+      organizations.set(id, { id, name: input.name });
+      memberships.set(`${userId}:${id}`, { role: "owner", status: "active" });
       return { id, name: input.name, website: input.website ?? null, evidenceStatus: "unverified" };
     },
     async listEmployerOrganizations(userId) {
-      return Array.from(organizations.values()).filter((organization) => organization.owner === userId);
+      return Array.from(memberships.entries())
+        .filter(([key, membership]) =>
+          key.startsWith(`${userId}:`) &&
+          hasOrganizationPermission(membership, "organization.opportunities.manage"),
+        )
+        .map(([key, membership]) => ({
+          ...organizations.get(key.slice(userId.length + 1))!,
+          role: membership.role,
+        }));
     },
     async createOpportunity(userId, organizationId, input: OpportunityInput) {
       const organization = organizations.get(organizationId);
-      if (!organization || organization.owner !== userId) return undefined;
+      if (!organization || !canAccess(userId, organizationId, "organization.opportunities.manage")) return undefined;
       const record = opportunityFixture({
         id: Math.max(...opportunities.keys()) + 1,
         organizationId,
@@ -142,14 +165,14 @@ function createMemoryStorage() {
     },
     async updateOpportunity(userId, id, input) {
       const current = opportunities.get(id);
-      if (!current || organizations.get(current.organizationId)?.owner !== userId) return undefined;
+      if (!current || !canAccess(userId, current.organizationId, "organization.opportunities.manage")) return undefined;
       const updated = { ...current, ...input, moderationStatus: "pending" };
       opportunities.set(id, updated);
       return updated;
     },
     async transitionOpportunity(userId, id, status) {
       const current = opportunities.get(id);
-      if (!current || organizations.get(current.organizationId)?.owner !== userId) return undefined;
+      if (!current || !canAccess(userId, current.organizationId, "organization.opportunities.manage")) return undefined;
       if (!isOpportunityTransitionAllowed(current.publicationStatus, status)) return undefined;
       const updated = { ...current, publicationStatus: status, isActive: status === "published" };
       opportunities.set(id, updated);
@@ -157,7 +180,7 @@ function createMemoryStorage() {
     },
     async listEmployerOpportunities(userId, organizationId) {
       return Array.from(opportunities.values()).filter((item) =>
-        organizations.get(item.organizationId)?.owner === userId &&
+        canAccess(userId, item.organizationId, "organization.opportunities.manage") &&
         (!organizationId || organizationId === item.organizationId),
       );
     },
@@ -232,18 +255,18 @@ function createMemoryStorage() {
     },
     async getEmployerApplications(userId, jobId) {
       const opportunity = opportunities.get(jobId);
-      if (!opportunity || organizations.get(opportunity.organizationId)?.owner !== userId) return undefined;
+      if (!opportunity || !canAccess(userId, opportunity.organizationId, "organization.applications.read")) return undefined;
       return Array.from(applications.values()).filter((application) => application.jobId === jobId);
     },
-    async getEmployerApplication(userId, id) {
+    async getEmployerApplication(userId, id, permission = "organization.applications.read") {
       const application = applications.get(id);
-      return application && organizations.get(application.organizationId)?.owner === userId
+      return application && canAccess(userId, application.organizationId, permission)
         ? { ...application, notes: application.notes ?? [] }
         : undefined;
     },
     async updateEmployerApplication(userId, id, input) {
       const application = applications.get(id);
-      if (!application || organizations.get(application.organizationId)?.owner !== userId ||
+      if (!application || !canAccess(userId, application.organizationId, "organization.applications.manage") ||
           !isApplicationTransitionAllowed(application.status as never, input.status)) return undefined;
       const updated = { ...application, status: input.status, candidateMessage: input.candidateMessage ?? null, statusUpdatedAt: now };
       applications.set(id, updated);
@@ -251,13 +274,13 @@ function createMemoryStorage() {
     },
     async addEmployerApplicationNote(userId, id, body) {
       const application = applications.get(id);
-      if (!application || organizations.get(application.organizationId)?.owner !== userId) return false;
+      if (!application || !canAccess(userId, application.organizationId, "organization.applications.manage")) return false;
       const note = { id: (application.notes?.length ?? 0) + 1, body, createdAt: now, authorUserId: userId };
       applications.set(id, { ...application, notes: [...(application.notes ?? []), note] });
       return true;
     },
   };
-  return { storage, applications, opportunities, filtersSeen };
+  return { storage, applications, opportunities, filtersSeen, memberships };
 }
 
 async function withRouter(
@@ -505,6 +528,112 @@ test("candidate consent snapshots selected profile sections, blocks duplicates, 
     assert.equal(reapplied.status, 201);
   });
 
+});
+
+test("legacy employers can recruit only through active organization membership", async () => {
+  const memory = createMemoryStorage();
+  await withRouter(memory.storage, async (baseUrl) => {
+    const submitted = await fetch(`${baseUrl}/api/opportunities/1/applications`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "candidate-1" },
+      body: JSON.stringify({ sharedSections: ["identity"], consentAccepted: true, consentVersion: "m1.5-v1" }),
+    });
+    const applicationId = (await submitted.json()).application.id;
+
+    for (const userId of [
+      "employer-2",
+      "revoked-recruiter",
+      "inactive-recruiter",
+      "unsupported-recruiter",
+      "no-membership",
+    ]) {
+      const create = await fetch(`${baseUrl}/api/employer/organizations/org-1/opportunities`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-test-user": userId },
+        body: JSON.stringify(validOpportunity),
+      });
+      assert.equal(create.status, 404, `${userId} must not create an opportunity`);
+
+      const update = await fetch(`${baseUrl}/api/employer/opportunities/1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-test-user": userId },
+        body: JSON.stringify({ title: "Unauthorized update" }),
+      });
+      assert.equal(update.status, 404, `${userId} must not update an opportunity`);
+    }
+
+    const createdOpportunity = await fetch(`${baseUrl}/api/employer/organizations/org-1/opportunities`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "recruiter-1" },
+      body: JSON.stringify(validOpportunity),
+    });
+    assert.equal(createdOpportunity.status, 201);
+
+    const listed = await fetch(`${baseUrl}/api/employer/opportunities/1/applications`, {
+      headers: { "x-test-user": "recruiter-1" },
+    });
+    assert.equal(listed.status, 200);
+    assert.equal((await listed.json()).applications.length, 1);
+
+    const accessed = await fetch(`${baseUrl}/api/employer/applications/${applicationId}`, {
+      headers: { "x-test-user": "recruiter-1" },
+    });
+    assert.equal(accessed.status, 200);
+    assert.deepEqual((await accessed.json()).application.internalNotes, []);
+
+    const updated = await fetch(`${baseUrl}/api/employer/applications/${applicationId}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-test-user": "recruiter-1" },
+      body: JSON.stringify({ status: "under_review" }),
+    });
+    assert.equal(updated.status, 200);
+
+    const note = await fetch(`${baseUrl}/api/employer/applications/${applicationId}/notes`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "recruiter-1" },
+      body: JSON.stringify({ body: "Recruitment-only note" }),
+    });
+    assert.equal(note.status, 201);
+
+    const employerView = await fetch(`${baseUrl}/api/employer/applications/${applicationId}`, {
+      headers: { "x-test-user": "recruiter-1" },
+    });
+    assert.equal((await employerView.json()).application.internalNotes[0].body, "Recruitment-only note");
+
+    for (const userId of [
+      "employer-2",
+      "revoked-recruiter",
+      "inactive-recruiter",
+      "unsupported-recruiter",
+      "no-membership",
+    ]) {
+      const read = await fetch(`${baseUrl}/api/employer/applications/${applicationId}`, {
+        headers: { "x-test-user": userId },
+      });
+      assert.equal(read.status, 404, `${userId} must not read cross-organization application data`);
+      assert.equal((await read.text()).includes("candidate-1"), false);
+
+      const status = await fetch(`${baseUrl}/api/employer/applications/${applicationId}/status`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-test-user": userId },
+        body: JSON.stringify({ status: "shortlisted" }),
+      });
+      assert.equal(status.status, 404, `${userId} must not change application status`);
+
+      const noteResponse = await fetch(`${baseUrl}/api/employer/applications/${applicationId}/notes`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-test-user": userId },
+        body: JSON.stringify({ body: "Unauthorized note" }),
+      });
+      assert.equal(noteResponse.status, 404, `${userId} must not add internal notes`);
+    }
+
+    assert.equal(memory.applications.get(applicationId)?.status, "under_review");
+    assert.equal(
+      memory.applications.get(applicationId)?.notes?.some((note) => note.body === "Unauthorized note"),
+      false,
+    );
+  });
 });
 
 test("opportunity validation rejects past application deadlines", () => {

@@ -8,7 +8,18 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
-type Organization = { id: string; name: string; website: string | null; evidenceStatus: "unverified"; role: string };
+type Organization = {
+  id: string;
+  name: string;
+  website: string | null;
+  evidenceStatus: string;
+  role: string;
+  permissions: {
+    canManageProfile: boolean;
+    canManageMembers: boolean;
+    canManageOpportunities: boolean;
+  };
+};
 type Opportunity = { id: number; organizationId: string; title: string; publicationStatus: string; moderationStatus: string; isActive: boolean };
 const nextLifecycle: Record<string, Array<{ status: string; label: string }>> = {
   draft: [{ status: "published", label: "Publish" }, { status: "archived", label: "Archive" }],
@@ -69,12 +80,15 @@ export default function EmployerDashboardPage() {
   if (organizationsQuery.isError || opportunitiesQuery.isError) return <main className="mx-auto max-w-5xl space-y-4 px-gutter py-12"><p role="alert">The employer workspace could not be loaded.</p><Button variant="outline" onClick={() => { void organizationsQuery.refetch(); void opportunitiesQuery.refetch(); }}>Try again</Button></main>;
   const organizations = organizationsQuery.data?.organizations ?? [];
   const opportunities = opportunitiesQuery.data?.opportunities ?? [];
+  const canManageOpportunities = organizations.some((organization) =>
+    organization.permissions.canManageOpportunities,
+  );
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-gutter py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-sm font-semibold text-primary">Employer workspace</p><h1 className="mt-2 text-3xl font-semibold">Opportunities and applications</h1><p className="mt-2 text-muted-foreground">Manage vacancies and review candidate information shared for each application.</p></div>
-        {organizations.length > 0 && <Button asChild><Link href="/employer/opportunities/new">Create opportunity</Link></Button>}
+        {canManageOpportunities && <Button asChild><Link href="/employer/opportunities/new">Create opportunity</Link></Button>}
       </header>
 
       {organizations.length === 0 ? (
@@ -90,12 +104,32 @@ export default function EmployerDashboardPage() {
         </Card>
       ) : (
         <section className="space-y-4" aria-labelledby="organizations-heading">
-          <div><h2 id="organizations-heading" className="text-xl font-semibold">Your organizations</h2><p className="text-sm text-muted-foreground">Organization verification is separate and is not currently performed by this workflow.</p></div>
-          <ul className="grid gap-3 md:grid-cols-2">{organizations.map((organization) => <li key={organization.id}><Card><CardContent className="flex items-center justify-between gap-3 p-4"><div><p className="font-medium">{organization.name}</p><p className="text-sm text-muted-foreground">Not verified · {organization.role}</p></div><Button size="sm" variant="outline" asChild><Link href={`/employer/opportunities/new?organizationId=${encodeURIComponent(organization.id)}`}>Create opportunity</Link></Button></CardContent></Card></li>)}</ul>
+          <div><h2 id="organizations-heading" className="text-xl font-semibold">Your organizations</h2><p className="text-sm text-muted-foreground">Evidence status reflects platform review, not profile editing or opportunity publication.</p></div>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {organizations.map((organization) => (
+              <li key={organization.id}>
+                <Card>
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div>
+                      <p className="font-medium">{organization.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        Evidence: {organization.evidenceStatus.replaceAll("_", " ")} · {organization.role}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {organization.permissions.canManageProfile && <Button size="sm" variant="outline" asChild><Link href={`/employer/organizations/${encodeURIComponent(organization.id)}/profile`}>Manage profile and evidence</Link></Button>}
+                      {organization.permissions.canManageMembers && <Button size="sm" variant="outline" asChild><Link href={`/employer/organizations/${encodeURIComponent(organization.id)}/members`}>Manage members</Link></Button>}
+                      {organization.permissions.canManageOpportunities && <Button size="sm" variant="outline" asChild><Link href={`/employer/opportunities/new?organizationId=${encodeURIComponent(organization.id)}`}>Create opportunity</Link></Button>}
+                    </div>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      <section className="space-y-4" aria-labelledby="opportunities-heading">
+      {canManageOpportunities ? <section className="space-y-4" aria-labelledby="opportunities-heading">
         <div><h2 id="opportunities-heading" className="text-xl font-semibold">Your opportunities</h2><p className="text-sm text-muted-foreground">Publishing begins platform moderation; only approved, published, active roles appear publicly.</p></div>
         {opportunities.length === 0 ? <Card><CardContent className="py-8 text-muted-foreground">No opportunities have been created in your authorized organization workspaces.</CardContent></Card> : (
           <ul className="space-y-3">{opportunities.map((opportunity) => <li key={opportunity.id}>
@@ -109,7 +143,9 @@ export default function EmployerDashboardPage() {
             </CardContent></Card>
           </li>)}</ul>
         )}
-      </section>
+      </section> : organizations.length > 0 && (
+        <p className="text-sm text-muted-foreground">Your organization memberships do not include recruitment permissions.</p>
+      )}
     </main>
   );
 }

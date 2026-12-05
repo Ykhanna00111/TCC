@@ -6,15 +6,18 @@ import { ArrowLeft, Calendar, Eye, ThumbsUp, ExternalLink } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
+import { getSafeExternalUrl } from "@/lib/safe-url";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import type { Content } from "@shared/schema";
+
+type PublicContent = Omit<Content, "organizationId"> & { organizationName: string | null };
 
 export default function ContentDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   
-  const { data: content, isLoading, isError, refetch } = useQuery<Content>({
+  const { data: content, isLoading, isError, refetch } = useQuery<PublicContent>({
     queryKey: ['/api/content', id],
     queryFn: async () => {
       const res = await fetch(`/api/content/${id}`, { credentials: "include" });
@@ -87,6 +90,7 @@ export default function ContentDetail() {
   }
 
   const c = content;
+  const safeExternalLink = getSafeExternalUrl(c.externalLink);
 
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex flex-col">
@@ -181,9 +185,9 @@ export default function ContentDetail() {
                   Your like could not be recorded. Please try again.
                 </p>
               ) : null}
-              {c.externalLink && (
+              {safeExternalLink && (
                 <Button variant="outline" className="border-gray-600 text-gray-300" asChild data-testid="button-view-external">
-                  <a href={c.externalLink} target="_blank" rel="noopener noreferrer">
+                  <a href={safeExternalLink} target="_blank" rel="noopener noreferrer">
                     <ExternalLink className="w-4 h-4 mr-2" />
                     View External Link
                   </a>

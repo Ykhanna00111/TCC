@@ -3,8 +3,14 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertCourseSchema, insertContentSchema, insertEventSchema, insertNewsSchema, insertUserSchema, loginSchema, passwordChangeSchema, profileUpdateSchema, insertAnnouncementSchema } from "@shared/schema";
 import { createProfessionalProfileRouter } from "./professional-profile-routes";
+import { createOrganizationProfileRouter } from "./organization-profile-routes";
+import { createOrganizationMembershipRouter } from "./organization-membership-routes";
+import { createOrganizationPublicRouter } from "./organization-public-routes";
+import { createOrganizationEvidenceRouter } from "./organization-evidence-routes";
+import { createOrganizationIntegrationRouter } from "./organization-integration-routes";
 import { createOpportunityRouter } from "./opportunity-routes";
 import { opportunityStorage } from "./opportunity-storage";
+import { organizationMembershipStorage } from "./organization-membership-storage";
 import {
   checkAuthRateLimits,
   generateOTP,
@@ -47,6 +53,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     "Creator or Admin access required",
   );
   app.use("/api", createProfessionalProfileRouter(storage, checkAuth));
+  app.use("/api", createOrganizationProfileRouter(opportunityStorage, checkAuth));
+  app.use("/api", createOrganizationMembershipRouter(organizationMembershipStorage, checkAuth));
+  app.use("/api", createOrganizationPublicRouter(opportunityStorage, checkAuth));
+  app.use("/api", createOrganizationEvidenceRouter(opportunityStorage, checkAuth, checkAdmin));
+  app.use("/api", createOrganizationIntegrationRouter(opportunityStorage, checkAuth));
   app.use("/api", createOpportunityRouter(opportunityStorage, checkAuth));
 
   const genericOtpMessage =
@@ -547,8 +558,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         filters.status = 'approved';
       }
 
-      const content = await storage.getContent(filters);
-      res.json(content);
+      const contentItems = await storage.getContent(filters);
+      const organizationNames = await opportunityStorage.getPublicOrganizationAttributions(
+        contentItems.flatMap((item) => item.organizationId ? [item.organizationId] : []),
+      );
+      res.json(contentItems.map((item) => {
+        const { organizationId, ...publicItem } = item;
+        return {
+          ...publicItem,
+          organizationName: organizationId ? organizationNames[organizationId] ?? null : null,
+        };
+      }));
     } catch (error) {
       console.error("Error fetching content:", error);
       res.status(500).json({ message: "Failed to fetch content" });
@@ -576,7 +596,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Increment views
       await storage.incrementContentViews(id);
       
-      res.json(content);
+      const organizationNames = content.organizationId
+        ? await opportunityStorage.getPublicOrganizationAttributions([content.organizationId])
+        : {};
+      const { organizationId, ...publicItem } = content;
+      res.json({
+        ...publicItem,
+        organizationName: organizationId ? organizationNames[organizationId] ?? null : null,
+      });
     } catch (error) {
       console.error("Error fetching content:", error);
       res.status(500).json({ message: "Failed to fetch content" });
@@ -587,7 +614,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const contentData = insertContentSchema.parse({
         ...req.body,
-        authorId: req.session.userId
+        organizationId: null,
+        authorId: req.session.userId,
+        status: "pending",
+        rejectionReason: null,
+        moderatedBy: null,
+        moderatedAt: null,
+        isPublished: false,
       });
       const content = await storage.createContent(contentData);
       res.status(201).json(content);
@@ -650,8 +683,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         filters.status = 'approved';
       }
 
-      const events = await storage.getEvents(filters);
-      res.json(events);
+      const eventItems = await storage.getEvents(filters);
+      const organizationNames = await opportunityStorage.getPublicOrganizationAttributions(
+        eventItems.flatMap((event) => event.organizationId ? [event.organizationId] : []),
+      );
+      res.json(eventItems.map((event) => {
+        const { organizationId, ...publicEvent } = event;
+        return {
+          ...publicEvent,
+          organizationName: organizationId ? organizationNames[organizationId] ?? null : null,
+        };
+      }));
     } catch (error) {
       console.error("Error fetching events:", error);
       res.status(500).json({ message: "Failed to fetch events" });
@@ -675,7 +717,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ) {
         return res.status(404).json({ message: "Event not found" });
       }
-      res.json(event);
+      const organizationNames = event.organizationId
+        ? await opportunityStorage.getPublicOrganizationAttributions([event.organizationId])
+        : {};
+      const { organizationId, ...publicEvent } = event;
+      res.json({
+        ...publicEvent,
+        organizationName: organizationId ? organizationNames[organizationId] ?? null : null,
+      });
     } catch (error) {
       console.error("Error fetching event:", error);
       res.status(500).json({ message: "Failed to fetch event" });
@@ -686,7 +735,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const eventData = insertEventSchema.parse({
         ...req.body,
-        organizerId: req.session.userId
+        organizationId: null,
+        organizerId: req.session.userId,
+        status: "pending",
+        rejectionReason: null,
+        moderatedBy: null,
+        moderatedAt: null,
       });
       const event = await storage.createEvent(eventData);
       res.status(201).json(event);

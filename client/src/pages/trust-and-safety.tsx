@@ -7,7 +7,7 @@ const principles = [
   {
     title: "Evidence before claims",
     description:
-      "Professional profile claims are self-reported. An evidence reference is marked submitted, not reviewed. CyberConnect does not currently verify member identities or organization claims, and it does not issue independent certifications or trust scores.",
+      "Professional profile claims remain self-reported, and profile evidence references are not reviewed. Authorized organization members can submit registration evidence for separate platform review; submission alone is not verification. CyberConnect does not verify member identities or issue independent certifications or trust scores.",
     Icon: FileCheck2,
   },
   {
@@ -25,7 +25,7 @@ const principles = [
   {
     title: "Opportunity evidence is distinct",
     description:
-      "Organizations created in the employer workspace are unverified by default. Published listings pass through the existing publication moderation gate, but publication does not independently verify the employer or guarantee a vacancy.",
+      "Organizations created in the employer workspace are unverified by default. Organization evidence status changes only through the separate platform review workflow. Published listings pass through the existing publication moderation gate, but publication does not independently verify the employer or guarantee a vacancy.",
     Icon: Building2,
   },
   {

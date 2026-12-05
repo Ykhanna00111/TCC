@@ -23,6 +23,7 @@ const publicPaths = new Set([
   "/news",
   "/content",
   "/professionals",
+  "/organizations",
 ]);
 
 const authenticatedPaths = new Set([
@@ -36,6 +37,8 @@ const authenticatedPaths = new Set([
   "/employer/dashboard",
   "/employer/opportunities/new",
   "/create-job",
+  "/create-content",
+  "/create-event",
 ]);
 
 const userPaths = new Set(["/user-dashboard"]);
@@ -48,12 +51,10 @@ const creatorOnlyPaths = new Set([
 
 const creatorPaths = new Set([
   "/create-course",
-  "/create-content",
   "/my-content",
-  "/create-event",
 ]);
 
-const adminPaths = new Set(["/admin", "/admin/announcements"]);
+const adminPaths = new Set(["/admin", "/admin/announcements", "/admin/organization-evidence"]);
 
 function normalizePath(path: string): string {
   const pathname = path.split(/[?#]/, 1)[0] || "/";
@@ -67,6 +68,8 @@ export function getRouteAccess(path: string): RouteAccess {
   if (/^\/(jobs|courses|events|content)\/\d+$/.test(pathname)) return "public";
   if (/^\/jobs\/\d+\/apply$/.test(pathname)) return "authenticated";
   if (/^\/professionals\/[^/]+$/.test(pathname)) return "public";
+  if (/^\/organizations\/[^/]+$/.test(pathname)) return "public";
+  if (/^\/employer\/organizations\/[^/]+\/(profile|members)$/.test(pathname)) return "authenticated";
   if (/^\/employer\/opportunities\/\d+\/(edit|applications)$/.test(pathname)) return "authenticated";
   if (authenticatedPaths.has(pathname)) return "authenticated";
   if (userPaths.has(pathname)) return "user";

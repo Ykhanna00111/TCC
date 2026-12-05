@@ -5,6 +5,7 @@ import type {
   OpportunityApplication,
 } from "@shared/schema";
 import {
+  organizationEvidenceStatuses,
   applicationNoteSchema,
   applicationStatusUpdateSchema,
   applicationSubmissionSchema,
@@ -16,6 +17,7 @@ import {
 import type { ProfessionalProfileWithOwner } from "./storage";
 import { requireAuth } from "./auth-middleware";
 import { checkAuthRateLimits } from "./otp";
+import type { OrganizationPermission } from "./organization-permissions";
 
 type OpportunityStatus = "draft" | "published" | "paused" | "closed" | "archived";
 type ApplicationStatus =
@@ -63,7 +65,7 @@ export interface OpportunityRecord {
   moderationStatus: string;
   isActive: boolean;
   publishedAt: Date | null;
-  organizationEvidenceStatus: "unverified";
+  organizationEvidenceStatus: typeof organizationEvidenceStatuses[number];
 }
 
 export interface ApplicationRecord extends OpportunityApplication {
@@ -105,7 +107,11 @@ export interface OpportunityStorage {
   }): Promise<ApplicationRecord | undefined>;
   withdrawApplication(userId: string, id: number): Promise<ApplicationRecord | undefined>;
   getEmployerApplications(userId: string, jobId: number): Promise<ApplicationRecord[] | undefined>;
-  getEmployerApplication(userId: string, id: number): Promise<ApplicationRecord | undefined>;
+  getEmployerApplication(
+    userId: string,
+    id: number,
+    permission?: OrganizationPermission,
+  ): Promise<ApplicationRecord | undefined>;
   updateEmployerApplication(
     userId: string,
     id: number,
@@ -235,7 +241,7 @@ function profileSnapshot(
   return snapshot;
 }
 
-function publicOpportunity(record: OpportunityRecord) {
+export function publicOpportunity(record: OpportunityRecord) {
   return {
     id: record.id,
     title: record.title,
@@ -539,7 +545,11 @@ export function createOpportunityRouter(
     const parsed = applicationStatusUpdateSchema.safeParse(req.body);
     if (!id || !parsed.success) return res.status(400).json({ message: "Invalid application status update" });
     try {
-      const existing = await storage.getEmployerApplication(req.authUser!.id, id);
+      const existing = await storage.getEmployerApplication(
+        req.authUser!.id,
+        id,
+        "organization.applications.manage",
+      );
       if (!existing) return res.status(404).json({ message: "Application not found" });
       if (!isApplicationTransitionAllowed(existing.status as ApplicationStatus, parsed.data.status)) {
         return res.status(409).json({ message: "Application status transition is not permitted" });

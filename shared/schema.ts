@@ -170,14 +170,22 @@ export const organizations = pgTable(
     id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
     name: varchar("name", { length: 160 }).notNull(),
     website: varchar("website", { length: 2048 }),
-    evidenceStatus: varchar("evidence_status", { length: 24 }).notNull().default("unverified"),
+    description: varchar("description", { length: 2000 }),
+    industry: varchar("industry", { length: 48 }),
+    organizationType: varchar("organization_type", { length: 32 }),
+    headquartersCountry: varchar("headquarters_country", { length: 100 }),
+    headquartersCity: varchar("headquarters_city", { length: 120 }),
+    logoUrl: varchar("logo_url", { length: 2048 }),
+    publicProfileEnabled: boolean("public_profile_enabled").notNull().default(false),
+    evidenceStatus: varchar("evidence_status", { length: 32 }).notNull().default("unverified"),
+    evidenceExpiresAt: timestamp("evidence_expires_at", { withTimezone: true }),
     createdBy: varchar("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("organizations_created_by_idx").on(table.createdBy),
-    check("organizations_evidence_status_chk", sql`${table.evidenceStatus} = 'unverified'`),
+    check("organizations_evidence_status_chk", sql`${table.evidenceStatus} IN ('unverified', 'submitted', 'under_review', 'more_information_requested', 'verified', 'rejected', 'expired')`),
   ],
 );
 
@@ -194,8 +202,102 @@ export const organizationMemberships = pgTable(
   (table) => [
     uniqueIndex("organization_memberships_org_user_uq").on(table.organizationId, table.userId),
     index("organization_memberships_user_status_idx").on(table.userId, table.status),
-    check("organization_memberships_role_chk", sql`${table.role} IN ('owner', 'employer')`),
+    check("organization_memberships_role_chk", sql`${table.role} IN ('owner', 'administrator', 'recruiter', 'event_manager', 'content_manager', 'member', 'employer')`),
     check("organization_memberships_status_chk", sql`${table.status} IN ('active', 'revoked')`),
+  ],
+);
+
+export const organizationInvitationRoles = [
+  "administrator",
+  "recruiter",
+  "event_manager",
+  "content_manager",
+  "member",
+  "employer",
+] as const;
+
+export const organizationInvitations = pgTable(
+  "organization_invitations",
+  {
+    id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
+    organizationId: varchar("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 254 }).notNull(),
+    role: varchar("role", { length: 24 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("pending"),
+    invitedBy: varchar("invited_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("organization_invitations_token_hash_uq").on(table.tokenHash),
+    uniqueIndex("organization_invitations_pending_email_uq")
+      .on(table.organizationId, table.email)
+      .where(sql`${table.status} = 'pending'`),
+    index("organization_invitations_org_status_idx").on(table.organizationId, table.status, table.createdAt),
+    index("organization_invitations_expires_idx").on(table.expiresAt),
+    check("organization_invitations_role_chk", sql`${table.role} IN ('administrator', 'recruiter', 'event_manager', 'content_manager', 'member', 'employer')`),
+    check("organization_invitations_status_chk", sql`${table.status} IN ('pending', 'accepted', 'declined', 'expired', 'revoked', 'superseded')`),
+  ],
+);
+
+export const organizationEvidenceStatuses = [
+  "unverified",
+  "submitted",
+  "under_review",
+  "more_information_requested",
+  "verified",
+  "rejected",
+  "expired",
+] as const;
+
+export const organizationEvidenceSubmissionStatuses = [
+  "submitted",
+  "under_review",
+  "more_information_requested",
+  "verified",
+  "rejected",
+  "expired",
+  "superseded",
+] as const;
+
+export const organizationEvidenceTypes = [
+  "business_registration",
+  "nonprofit_registration",
+  "government_registration",
+  "education_affiliation",
+  "other",
+] as const;
+
+export const organizationEvidenceSubmissions = pgTable(
+  "organization_evidence_submissions",
+  {
+    id: varchar("id").primaryKey().notNull().default(sql`gen_random_uuid()`),
+    organizationId: varchar("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    submittedBy: varchar("submitted_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    evidenceType: varchar("evidence_type", { length: 40 }).notNull(),
+    issuer: varchar("issuer", { length: 160 }).notNull(),
+    referenceCode: varchar("reference_code", { length: 160 }),
+    referenceUrl: varchar("reference_url", { length: 2048 }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    status: varchar("status", { length: 32 }).notNull().default("submitted"),
+    reviewerUserId: varchar("reviewer_user_id").references(() => users.id, { onDelete: "restrict" }),
+    reviewNotes: varchar("review_notes", { length: 1000 }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("organization_evidence_org_created_idx").on(table.organizationId, table.createdAt),
+    index("organization_evidence_status_created_idx").on(table.status, table.createdAt),
+    uniqueIndex("organization_evidence_active_org_uq")
+      .on(table.organizationId)
+      .where(sql`${table.status} IN ('submitted', 'under_review')`),
+    check("organization_evidence_type_chk", sql`${table.evidenceType} IN ('business_registration', 'nonprofit_registration', 'government_registration', 'education_affiliation', 'other')`),
+    check("organization_evidence_status_chk", sql`${table.status} IN ('submitted', 'under_review', 'more_information_requested', 'verified', 'rejected', 'expired', 'superseded')`),
   ],
 );
 
@@ -329,6 +431,7 @@ export const courses = pgTable("courses", {
 // Content/Articles table
 export const content = pgTable("content", {
   id: serial("id").primaryKey(),
+  organizationId: varchar("organization_id").references(() => organizations.id, { onDelete: "set null" }),
   title: varchar("title").notNull(),
   description: text("description").notNull(),
   authorId: varchar("author_id").references(() => users.id),
@@ -348,11 +451,14 @@ export const content = pgTable("content", {
   isPublished: boolean("is_published").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  index("content_organization_created_idx").on(table.organizationId, table.createdAt),
+]);
 
 // Events table
 export const events = pgTable("events", {
   id: serial("id").primaryKey(),
+  organizationId: varchar("organization_id").references(() => organizations.id, { onDelete: "set null" }),
   title: varchar("title").notNull(),
   description: text("description").notNull(),
   type: varchar("type").notNull(), // hackathon, ctf, bug-bounty, conference, webinar
@@ -371,7 +477,9 @@ export const events = pgTable("events", {
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  index("events_organization_created_idx").on(table.organizationId, table.createdAt),
+]);
 
 // News table
 export const DEFAULT_NEWS_IS_PUBLISHED = false;
@@ -786,6 +894,64 @@ export const insertEventSchema = createInsertSchema(events).omit({
   location: z.string().optional()
 });
 
+const organizationHttpsUrlSchema = z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.string().trim().max(2048).url().refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, "Use an HTTPS URL without embedded credentials").nullable().optional(),
+);
+
+const organizationEventFieldsSchema = insertEventSchema.pick({
+  title: true,
+  description: true,
+  type: true,
+  location: true,
+  startDate: true,
+  endDate: true,
+  prizePool: true,
+  registrationUrl: true,
+  imageUrl: true,
+}).extend({
+  registrationUrl: organizationHttpsUrlSchema,
+  imageUrl: organizationHttpsUrlSchema,
+}).strict();
+
+export const organizationEventCreateSchema = organizationEventFieldsSchema;
+export const organizationEventUpdateSchema = organizationEventFieldsSchema
+  .partial()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: "At least one organization event field must be provided",
+  });
+
+const organizationContentFieldsSchema = insertContentSchema.pick({
+  title: true,
+  description: true,
+  type: true,
+  category: true,
+  content: true,
+  imageUrl: true,
+  videoUrl: true,
+  promotionUrl: true,
+  externalLink: true,
+}).extend({
+  imageUrl: organizationHttpsUrlSchema,
+  videoUrl: organizationHttpsUrlSchema,
+  promotionUrl: organizationHttpsUrlSchema,
+  externalLink: organizationHttpsUrlSchema,
+}).strict();
+
+export const organizationContentCreateSchema = organizationContentFieldsSchema;
+export const organizationContentUpdateSchema = organizationContentFieldsSchema
+  .partial()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: "At least one organization content field must be provided",
+  });
+
 export const insertNewsSchema = createInsertSchema(news).omit({
   id: true,
   createdAt: true,
@@ -1116,6 +1282,130 @@ export const createOrganizationSchema = z.object({
   }, "Organization website must use HTTPS").optional(),
 }).strict();
 
+export const organizationIndustryValues = [
+  "application-security",
+  "cloud-security",
+  "cybersecurity-services",
+  "government-defense",
+  "identity-access",
+  "incident-response",
+  "network-security",
+  "security-research",
+  "security-software",
+  "training-education",
+  "other",
+] as const;
+
+export const organizationTypeValues = [
+  "company",
+  "nonprofit",
+  "government",
+  "educational-institution",
+  "community-group",
+  "other",
+] as const;
+
+const nullableOrganizationText = (max: number) => z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.string().trim().max(max).refine(
+    (value) => !value.includes("\0"),
+    "Text contains invalid characters",
+  ).nullable(),
+);
+
+const nullableHttpsOrganizationUrl = z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.string().trim().url().max(2048).refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, "Organization URLs must use HTTPS").nullable(),
+);
+
+export const organizationProfileUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(160).refine(
+    (value) => !value.includes("\0"),
+    "Organization name contains invalid characters",
+  ).optional(),
+  website: nullableHttpsOrganizationUrl.optional(),
+  description: nullableOrganizationText(2000).optional(),
+  industry: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? null : value,
+    z.enum(organizationIndustryValues).nullable(),
+  ).optional(),
+  organizationType: z.preprocess(
+    (value) => typeof value === "string" && !value.trim() ? null : value,
+    z.enum(organizationTypeValues).nullable(),
+  ).optional(),
+  headquartersCountry: nullableOrganizationText(100).optional(),
+  headquartersCity: nullableOrganizationText(120).optional(),
+  logoUrl: nullableHttpsOrganizationUrl.optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: "At least one organization profile field must be provided",
+});
+
+const nullableEvidenceUrl = z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.string().trim().url().max(2048).refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, "Evidence references must use HTTPS").nullable(),
+);
+
+const nullableEvidenceText = (max: number) => z.preprocess(
+  (value) => typeof value === "string" && !value.trim() ? null : value,
+  z.string().trim().max(max).refine(
+    (value) => !/[\u0000-\u001f\u007f]/.test(value),
+    "Text contains invalid characters",
+  ).nullable(),
+);
+
+export const organizationEvidenceSubmissionSchema = z.object({
+  evidenceType: z.enum(organizationEvidenceTypes),
+  issuer: z.string().trim().min(2).max(160).refine(
+    (value) => !/[\u0000-\u001f\u007f]/.test(value),
+    "Issuer contains invalid characters",
+  ),
+  referenceCode: nullableEvidenceText(160).optional(),
+  referenceUrl: nullableEvidenceUrl.optional(),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+}).strict();
+
+export const organizationEvidenceReviewSchema = z.object({
+  status: z.enum([
+    "under_review",
+    "more_information_requested",
+    "verified",
+    "rejected",
+    "expired",
+  ]),
+  reviewNotes: nullableEvidenceText(1000).optional(),
+}).strict().refine(
+  (input) => !["more_information_requested", "rejected"].includes(input.status) ||
+    (typeof input.reviewNotes === "string" && input.reviewNotes.length >= 5),
+  { message: "A brief review explanation is required for this decision", path: ["reviewNotes"] },
+);
+
+export const organizationInvitationCreateSchema = z.object({
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  role: z.enum(organizationInvitationRoles),
+}).strict();
+
+export const organizationMemberRoleChangeSchema = z.object({
+  role: z.enum(organizationInvitationRoles),
+}).strict();
+
+export const organizationInvitationTokenSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+}).strict();
+
 const opportunityText = (min: number, max: number) =>
   z.string().trim().min(min).max(max).refine((value) => !value.includes("\0"), "Text contains invalid characters");
 
@@ -1180,6 +1470,14 @@ export type ProfessionalProfile = typeof professionalProfiles.$inferSelect;
 export type OwnerProfessionalProfile = Omit<ProfessionalProfile, "skillSearch">;
 export type ProfessionalProfileUpdate = z.infer<typeof professionalProfileUpdateSchema>;
 export type Organization = typeof organizations.$inferSelect;
+export type OrganizationProfileUpdate = z.infer<typeof organizationProfileUpdateSchema>;
+export type OrganizationEvidenceSubmissionInput = z.infer<typeof organizationEvidenceSubmissionSchema>;
+export type OrganizationEvidenceReviewInput = z.infer<typeof organizationEvidenceReviewSchema>;
+export type OrganizationEvidenceSubmission = typeof organizationEvidenceSubmissions.$inferSelect;
+export type OrganizationEventCreate = z.infer<typeof organizationEventCreateSchema>;
+export type OrganizationEventUpdate = z.infer<typeof organizationEventUpdateSchema>;
+export type OrganizationContentCreate = z.infer<typeof organizationContentCreateSchema>;
+export type OrganizationContentUpdate = z.infer<typeof organizationContentUpdateSchema>;
 export type JobOpportunity = typeof jobs.$inferSelect;
 export type OpportunityApplication = typeof opportunityApplications.$inferSelect;
 export type OpportunityInput = z.infer<typeof opportunityInputSchema>;

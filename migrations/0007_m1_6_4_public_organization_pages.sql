@@ -1,0 +1,1 @@
+ALTER TABLE "organizations" ADD COLUMN "public_profile_enabled" boolean DEFAULT false NOT NULL;

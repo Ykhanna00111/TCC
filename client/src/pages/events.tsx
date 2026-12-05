@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+type PublicEvent = Omit<CyberEvent, "organizationId"> & { organizationName: string | null };
+
 function formatEventDate(value: Date | string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -17,7 +19,7 @@ function formatEventDate(value: Date | string) {
     : date.toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
-function getEventTiming(event: CyberEvent, now: number) {
+function getEventTiming(event: Pick<PublicEvent, "startDate" | "endDate">, now: number) {
   const start = new Date(event.startDate).getTime();
   const end = new Date(event.endDate).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "unscheduled";
@@ -28,7 +30,7 @@ export default function EventsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const { data: events, isLoading, isError, refetch } = useQuery<CyberEvent[]>({
+  const { data: events, isLoading, isError, refetch } = useQuery<PublicEvent[]>({
     queryKey: ["/api/events"],
   });
 
@@ -137,6 +139,11 @@ export default function EventsPage() {
                       <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                       {event.location || "Location not specified"}
                     </CardDescription>
+                    {event.organizationName && (
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Organization attribution: {event.organizationName}. This is not an endorsement.
+                      </p>
+                    )}
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4">
                     <p className="text-sm text-muted-foreground">

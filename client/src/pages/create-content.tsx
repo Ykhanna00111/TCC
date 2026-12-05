@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,8 @@ export default function CreateContentPage() {
   // Parse URL params
   const urlParams = new URLSearchParams(window.location.search);
   const contentType = urlParams.get('type') || 'article';
+  const organizationId = urlParams.get("organizationId");
+  const contentId = urlParams.get("contentId");
   
   const [formData, setFormData] = useState({
     title: '',
@@ -37,16 +39,69 @@ export default function CreateContentPage() {
 
   const [preview, setPreview] = useState(false);
 
+  const organizationContentQuery = useQuery({
+    queryKey: ["/api/employer/organizations", organizationId, "content"],
+    queryFn: async () => {
+      const response = await fetch(
+        `/api/employer/organizations/${encodeURIComponent(organizationId!)}/content`,
+        { credentials: "include" },
+      );
+      if (!response.ok) throw new Error("Unable to load organization content.");
+      return response.json() as Promise<{ content: Array<Record<string, unknown>> }>;
+    },
+    enabled: Boolean(organizationId && contentId),
+  });
+
+  useEffect(() => {
+    if (!contentId || !organizationContentQuery.data) return;
+    const item = organizationContentQuery.data.content.find((entry) => String(entry.id) === contentId);
+    if (!item) return;
+    setFormData((current) => ({
+      ...current,
+      title: String(item.title ?? ""),
+      description: String(item.description ?? ""),
+      content: String(item.content ?? ""),
+      type: String(item.type ?? current.type),
+      category: String(item.category ?? ""),
+      imageUrl: String(item.imageUrl ?? ""),
+      videoUrl: String(item.videoUrl ?? ""),
+      externalLink: String(item.externalLink ?? ""),
+    }));
+  }, [contentId, organizationContentQuery.data]);
+
+  const contentIsReady = !contentId || (
+    Boolean(organizationId) &&
+    !organizationContentQuery.isLoading &&
+    !organizationContentQuery.isError &&
+    Boolean(organizationContentQuery.data?.content.some((item) => String(item.id) === contentId))
+  );
+
   const createContentMutation = useMutation({
-    mutationFn: (data: any) => apiRequest("POST", "/api/content", data),
+    mutationFn: (data: any) => {
+      if (!organizationId) return apiRequest("POST", "/api/content", data);
+      const { tags: _tags, ...organizationContentData } = data;
+      return apiRequest(
+        contentId ? "PATCH" : "POST",
+        `/api/employer/organizations/${encodeURIComponent(organizationId)}/content${contentId ? `/${contentId}` : ""}`,
+        organizationContentData,
+      );
+    },
     onSuccess: () => {
       toast({
-        title: "Success!",
-        description: "Your content has been created successfully.",
+        title: contentId ? "Content updated" : "Success!",
+        description: contentId
+          ? "Your content was returned to platform moderation."
+          : "Your content has been submitted for review.",
       });
       queryClient.invalidateQueries({ queryKey: ['/api/content'] });
-      // Redirect to my content page
-      window.location.href = '/my-content';
+      if (organizationId) {
+        queryClient.invalidateQueries({
+          queryKey: [`/api/employer/organizations/${encodeURIComponent(organizationId)}`, "content"],
+        });
+      }
+      window.location.href = organizationId
+        ? `/employer/organizations/${encodeURIComponent(organizationId)}/profile`
+        : "/my-content";
     },
     onError: (error: any) => {
       toast({
@@ -63,6 +118,14 @@ export default function CreateContentPage() {
       toast({
         title: "Validation Error",
         description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (formData.content.trim().length < 100) {
+      toast({
+        title: "Content is too short",
+        description: "Write at least 100 characters before submitting.",
         variant: "destructive",
       });
       return;
@@ -106,11 +169,25 @@ export default function CreateContentPage() {
               {getTypeIcon(formData.type)}
             </div>
             <h1 className="text-3xl font-bold text-white">
-              Create {formData.type.charAt(0).toUpperCase() + formData.type.slice(1)}
+              {contentId ? "Edit" : "Create"} {formData.type.charAt(0).toUpperCase() + formData.type.slice(1)}
             </h1>
           </div>
           <p className="text-gray-400">Share your knowledge with the cybersecurity community</p>
+          {organizationId && (
+            <p className="mt-2 text-sm text-gray-400">
+              This contribution keeps you as its individual author and remains unpublished until it
+              passes platform moderation and you publish it. Editing returns it to moderation.
+            </p>
+          )}
         </div>
+
+        {contentId && organizationContentQuery.isLoading && <p role="status">Loading content…</p>}
+        {contentId && organizationContentQuery.isError && <p role="alert">This organization content could not be loaded.</p>}
+        {contentId && !organizationId && <p role="alert">Organization content must be edited from its organization workspace.</p>}
+        {contentId && !organizationContentQuery.isLoading && organizationContentQuery.data &&
+          !organizationContentQuery.data.content.some((item) => String(item.id) === contentId) && (
+            <p role="alert">This content is unavailable or not authored by you for this organization.</p>
+          )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Form */}
@@ -123,7 +200,7 @@ export default function CreateContentPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleSubmit} className="space-y-6">
+                {contentIsReady && <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="space-y-2">
                     <Label htmlFor="title" className="text-white">Title *</Label>
                     <Input
@@ -191,24 +268,26 @@ export default function CreateContentPage() {
                     <div className="space-y-4">
                       <Label className="text-white">Video</Label>
                       <div className="grid grid-cols-1 gap-4">
-                        <div>
-                          <Label className="text-white text-sm">Upload Video</Label>
-                          <Input
-                            type="file"
-                            accept="video/*"
-                            className="bg-gray-700 border-gray-600 text-white"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (event) => {
-                                  setFormData({ ...formData, videoUrl: event.target?.result as string });
-                                };
-                                reader.readAsDataURL(file);
-                              }
-                            }}
-                          />
-                        </div>
+                        {!organizationId && (
+                          <div>
+                            <Label className="text-white text-sm">Upload Video</Label>
+                            <Input
+                              type="file"
+                              accept="video/*"
+                              className="bg-gray-700 border-gray-600 text-white"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onload = (event) => {
+                                    setFormData({ ...formData, videoUrl: event.target?.result as string });
+                                  };
+                                  reader.readAsDataURL(file);
+                                }
+                              }}
+                            />
+                          </div>
+                        )}
                         <div>
                           <Label htmlFor="videoUrl" className="text-white text-sm">Or paste Video URL</Label>
                           <Input
@@ -226,24 +305,26 @@ export default function CreateContentPage() {
                   <div className="space-y-4">
                     <Label className="text-white">Cover Image</Label>
                     <div className="grid grid-cols-1 gap-4">
-                      <div>
-                        <Label className="text-white text-sm">Upload Image</Label>
-                        <Input
-                          type="file"
-                          accept="image/*"
-                          className="bg-gray-700 border-gray-600 text-white"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              const reader = new FileReader();
-                              reader.onload = (event) => {
-                                setFormData({ ...formData, imageUrl: event.target?.result as string });
-                              };
-                              reader.readAsDataURL(file);
-                            }
-                          }}
-                        />
-                      </div>
+                      {!organizationId && (
+                        <div>
+                          <Label className="text-white text-sm">Upload Image</Label>
+                          <Input
+                            type="file"
+                            accept="image/*"
+                            className="bg-gray-700 border-gray-600 text-white"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onload = (event) => {
+                                  setFormData({ ...formData, imageUrl: event.target?.result as string });
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </div>
+                      )}
                       <div>
                         <Label htmlFor="imageUrl" className="text-white text-sm">Or paste Image URL</Label>
                         <Input
@@ -307,7 +388,9 @@ export default function CreateContentPage() {
                       disabled={createContentMutation.isPending}
                     >
                       <Save className="w-4 h-4 mr-2" />
-                      {createContentMutation.isPending ? 'Publishing...' : 'Publish Content'}
+                      {createContentMutation.isPending
+                        ? (contentId ? "Saving…" : "Submitting…")
+                        : (contentId ? "Save Changes" : "Submit for Moderation")}
                     </Button>
                     
                     <Button
@@ -320,7 +403,7 @@ export default function CreateContentPage() {
                       {preview ? 'Hide Preview' : 'Preview'}
                     </Button>
                   </div>
-                </form>
+                </form>}
               </CardContent>
             </Card>
           </div>

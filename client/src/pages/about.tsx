@@ -35,7 +35,7 @@ export default function About() {
     <main className="mx-auto max-w-wide px-gutter py-section">
       <header className="max-w-3xl">
         <p className="mb-3 text-sm font-semibold text-primary">About CyberConnect</p>
-        <h1 className="text-page-title">A trusted operating network for the cybersecurity industry</h1>
+        <h1 className="text-page-title">A developing network for the cybersecurity industry</h1>
         <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
           CyberConnect is an India-first, globally accessible cybersecurity ecosystem in development.
           Its direction is to connect professionals, emerging talent, employers, organizations,

@@ -320,7 +320,7 @@ export default function CleanLogin({ initialMode = "login" }: { initialMode?: "l
           />
           <h1 className="mt-2 text-xl font-semibold tracking-tight">CyberConnect</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            The trusted operating network for the cybersecurity industry
+            A developing network for the cybersecurity industry
           </p>
         </div>
 

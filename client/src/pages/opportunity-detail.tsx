@@ -24,7 +24,7 @@ type Opportunity = {
   applicationDeadline: string | null;
   applicationInstructions: string;
   publishedAt: string;
-  organizationEvidence: "unverified";
+  organizationEvidence: string;
 };
 
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -73,7 +73,9 @@ export default function OpportunityDetailPage() {
             <Badge variant="secondary">{opportunity.employmentType}</Badge>
             <Badge variant="secondary">{opportunity.workplaceArrangement}</Badge>
             <Badge variant="secondary">{opportunity.experienceLevel}</Badge>
-            <Badge variant="outline">Organization not verified</Badge>
+            <Badge variant="outline">
+              Organization evidence: {opportunity.organizationEvidence.replaceAll("_", " ")}
+            </Badge>
             {opportunity.specialization && <Badge variant="outline">{opportunity.specialization}</Badge>}
           </div>
           {opportunity.compensation && <p className="font-medium">{opportunity.compensation}</p>}

@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import AdminAnnouncements from "@/pages/admin-announcements";
+import AdminOrganizationEvidence from "@/pages/admin-organization-evidence";
 import AdminDashboard from "@/pages/admin-dashboard";
 import About from "@/pages/about";
 import ApplicationSubmit from "@/pages/application-submit";
@@ -23,6 +24,11 @@ import EmployerApplications from "@/pages/employer-applications";
 import EmployerDashboard from "@/pages/employer-dashboard";
 import OpportunityDetail from "@/pages/opportunity-detail";
 import OpportunityEditor from "@/pages/opportunity-editor";
+import OrganizationMembers from "@/pages/organization-members";
+import OrganizationProfile from "@/pages/organization-profile";
+import OrganizationPublicProfile from "@/pages/organization-public-profile";
+import OrganizationDirectory from "@/pages/organization-directory";
+import OrganizationInvitationAcceptance from "@/pages/organization-invitation-acceptance";
 import Opportunities from "@/pages/opportunities";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
@@ -104,6 +110,9 @@ export default function App() {
       <Route path="/register">
         <AuthenticationPage initialMode="register" />
       </Route>
+      <Route path="/organization-invitations/accept">
+        <OrganizationInvitationAcceptance />
+      </Route>
       <Route path="/about"><PublicPage><About /></PublicPage></Route>
       <Route path="/trust-and-safety"><PublicPage><TrustAndSafety /></PublicPage></Route>
       <Route path="/contact"><PublicPage><Contact /></PublicPage></Route>
@@ -121,6 +130,8 @@ export default function App() {
       <Route path="/content/:id"><PublicPage><ContentDetail /></PublicPage></Route>
       <Route path="/professionals"><PublicPage><Professionals /></PublicPage></Route>
       <Route path="/professionals/:userId"><PublicPage><ProfessionalProfileDetail /></PublicPage></Route>
+      <Route path="/organizations"><PublicPage><OrganizationDirectory /></PublicPage></Route>
+      <Route path="/organizations/:organizationId"><PublicPage><OrganizationPublicProfile /></PublicPage></Route>
       <Route path="/dashboard"><WorkspaceRedirect /></Route>
       <Route path="/dashboard/user"><WorkspaceRedirect /></Route>
       <Route path="/dashboard/creator"><WorkspaceRedirect /></Route>
@@ -139,6 +150,12 @@ export default function App() {
       </Route>
       <Route path="/employer/dashboard">
         <ProtectedPage access={getRouteAccess("/employer/dashboard")}><EmployerDashboard /></ProtectedPage>
+      </Route>
+      <Route path="/employer/organizations/:organizationId/profile">
+        <ProtectedPage access={getRouteAccess("/employer/organizations/org-1/profile")}><OrganizationProfile /></ProtectedPage>
+      </Route>
+      <Route path="/employer/organizations/:organizationId/members">
+        <ProtectedPage access={getRouteAccess("/employer/organizations/org-1/members")}><OrganizationMembers /></ProtectedPage>
       </Route>
       <Route path="/employer/opportunities/new">
         <ProtectedPage access={getRouteAccess("/employer/opportunities/new")}><OpportunityEditor /></ProtectedPage>
@@ -181,6 +198,9 @@ export default function App() {
       </Route>
       <Route path="/admin/announcements">
         <ProtectedPage access={getRouteAccess("/admin/announcements")}><AdminAnnouncements /></ProtectedPage>
+      </Route>
+      <Route path="/admin/organization-evidence">
+        <ProtectedPage access={getRouteAccess("/admin/organization-evidence")}><AdminOrganizationEvidence /></ProtectedPage>
       </Route>
       <Route>
         <PublicPage><NotFound /></PublicPage>

@@ -11,7 +11,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
-type Organization = { id: string; name: string };
+type Organization = {
+  id: string;
+  name: string;
+  permissions: { canManageOpportunities: boolean };
+};
 type Opportunity = OpportunityInput & { id: number; organizationId: string; publicationStatus: string };
 type Draft = Omit<OpportunityInput, "requiredSkills" | "preferredSkills" | "salary" | "applicationDeadline" | "specialization"> & {
   requiredSkills: string;
@@ -133,8 +137,11 @@ export default function OpportunityEditorPage() {
 
   if (organizationsQuery.isLoading || (editing && opportunitiesQuery.isLoading)) return <main className="mx-auto max-w-4xl px-gutter py-12" role="status">Loading opportunity editor…</main>;
   if (organizationsQuery.isError || (editing && opportunitiesQuery.isError)) return <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12"><p role="alert">Opportunity editing data could not be loaded.</p><Button variant="outline" onClick={() => { void organizationsQuery.refetch(); void opportunitiesQuery.refetch(); }}>Try again</Button></main>;
-  const organizations = organizationsQuery.data?.organizations ?? [];
-  if (organizations.length === 0) return <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12"><p>Create or join an organization workspace before managing opportunities.</p><Button asChild><Link href="/employer/dashboard">Employer dashboard</Link></Button></main>;
+  const organizations = (organizationsQuery.data?.organizations ?? [])
+    .filter((organization) => organization.permissions.canManageOpportunities);
+  const opportunity = opportunitiesQuery.data?.opportunities.find((item) => String(item.id) === id);
+  if (editing && !opportunity) return <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12"><p role="alert">Opportunity not found or you do not have recruitment access.</p><Button asChild><Link href="/employer/dashboard">Employer dashboard</Link></Button></main>;
+  if (!editing && organizations.length === 0) return <main className="mx-auto max-w-4xl space-y-4 px-gutter py-12"><p>{(organizationsQuery.data?.organizations ?? []).length === 0 ? "Create or join an organization workspace before managing opportunities." : "Your organization memberships do not include recruitment permissions."}</p><Button asChild><Link href="/employer/dashboard">Employer dashboard</Link></Button></main>;
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-gutter py-8">

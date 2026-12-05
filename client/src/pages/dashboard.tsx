@@ -133,9 +133,9 @@ export default function Dashboard() {
           <Card className="bg-gray-800 border-gray-700">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-white"><span className="whitespace-nowrap">Popular Courses</span></CardTitle>
+                <CardTitle className="text-white"><span className="whitespace-nowrap">Latest Courses</span></CardTitle>
                 <CardDescription className="text-gray-400">
-                  Learn new cybersecurity skills
+                  Recently added learning resources
                 </CardDescription>
               </div>
               <GraduationCap className="text-green-400 w-6 h-6" />

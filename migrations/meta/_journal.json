@@ -36,6 +36,41 @@
       "when": 1795518199114,
       "tag": "0004_m1_5_active_application_index",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796467282524,
+      "tag": "0005_m1_6_2_organization_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796468716584,
+      "tag": "0006_m1_6_3_membership_and_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796469205133,
+      "tag": "0007_m1_6_4_public_organization_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796470020821,
+      "tag": "0008_m1_6_6_organization_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796470773531,
+      "tag": "0009_m1_6_7_organization_integrations",
+      "breakpoints": true
     }
   ]
 }

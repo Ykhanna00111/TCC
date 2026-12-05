@@ -75,6 +75,8 @@ test("route access keeps public destinations open and restricts workspaces by ro
   assert.equal(getRouteAccess("/my-applications"), "authenticated");
   assert.equal(getRouteAccess("/employer/dashboard"), "authenticated");
   assert.equal(getRouteAccess("/employer/opportunities/24/applications"), "authenticated");
+  assert.equal(getRouteAccess("/create-event"), "authenticated");
+  assert.equal(getRouteAccess("/create-content"), "authenticated");
   assert.equal(canAccessRoute(getRouteAccess("/jobs"), undefined), true);
   assert.equal(canAccessRoute(getRouteAccess("/jobs/24/apply"), undefined), false);
   assert.equal(canAccessRoute(getRouteAccess("/jobs/24/apply"), "user"), true);

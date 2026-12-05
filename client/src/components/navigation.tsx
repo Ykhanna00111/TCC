@@ -9,6 +9,7 @@ import { getRoleHomePath } from "@shared/auth-routing";
 const publicLinks = [
   { href: "/jobs", label: "Opportunities" },
   { href: "/professionals", label: "Professionals" },
+  { href: "/organizations", label: "Organizations" },
   { href: "/events", label: "Events" },
   { href: "/content", label: "Knowledge" },
   { href: "/about", label: "About" },

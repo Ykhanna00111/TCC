@@ -307,6 +307,12 @@ export default function AdminDashboard() {
                 Manage Announcements
               </Link>
             </Button>
+            <Button variant="outline" className="flex items-center gap-2" asChild>
+              <Link href="/admin/organization-evidence">
+                <Shield className="h-4 w-4" />
+                Organization evidence
+              </Link>
+            </Button>
             <Button 
               onClick={handleLogout}
               variant="outline" 

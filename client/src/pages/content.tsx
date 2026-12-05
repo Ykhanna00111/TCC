@@ -10,11 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+type PublicContent = Omit<Content, "organizationId"> & { organizationName: string | null };
+
 export default function ContentPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const { data: content, isLoading, isError, refetch } = useQuery<Content[]>({
+  const { data: content, isLoading, isError, refetch } = useQuery<PublicContent[]>({
     queryKey: ["/api/content"],
   });
 
@@ -121,6 +123,11 @@ export default function ContentPage() {
                   </div>
                   <CardTitle className="text-lg">{item.title}</CardTitle>
                   <CardDescription className="line-clamp-3 leading-relaxed">{item.description}</CardDescription>
+                  {item.organizationName && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Organization attribution: {item.organizationName}. This is not an endorsement.
+                    </p>
+                  )}
                 </CardHeader>
                 <CardContent>
                   {item.createdAt ? (

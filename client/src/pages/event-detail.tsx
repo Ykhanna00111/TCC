@@ -7,11 +7,14 @@ import Header from "@/components/Header";
 import Footer from "@/components/footer";
 import { Link, useParams } from "wouter";
 import type { Event as CyberEvent } from "@shared/schema";
+import { getSafeExternalUrl } from "@/lib/safe-url";
+
+type PublicEvent = Omit<CyberEvent, "organizationId"> & { organizationName: string | null };
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: event, isLoading, isError, refetch } = useQuery<CyberEvent>({
+  const { data: event, isLoading, isError, refetch } = useQuery<PublicEvent>({
     queryKey: ['/api/events', id],
     queryFn: async () => {
       const response = await fetch(`/api/events/${id}`, { credentials: "include" });
@@ -75,6 +78,7 @@ export default function EventDetail() {
   }
 
   const e = event;
+  const safeRegistrationUrl = getSafeExternalUrl(e.registrationUrl);
   const isUpcoming = new Date(e.startDate) > new Date();
   const isOngoing = new Date(e.startDate) <= new Date() && new Date(e.endDate) >= new Date();
   const durationDays = Math.ceil((new Date(e.endDate).getTime() - new Date(e.startDate).getTime()) / (1000 * 60 * 60 * 24));
@@ -97,6 +101,11 @@ export default function EventDetail() {
               <div className="flex-1">
                 <CardTitle className="text-white text-2xl mb-2">{e.title}</CardTitle>
                 <p className="text-gray-400">{e.type} - {e.location}</p>
+                {e.organizationName && (
+                  <p className="mt-2 text-sm text-gray-400">
+                    Organization attribution: {e.organizationName}. This is not an endorsement.
+                  </p>
+                )}
               </div>
               <Trophy className="w-8 h-8 text-yellow-400" />
             </div>
@@ -149,9 +158,9 @@ export default function EventDetail() {
             )}
 
             <div className="pt-4 flex flex-wrap gap-3">
-              {isUpcoming && e.registrationUrl ? (
+              {isUpcoming && safeRegistrationUrl ? (
                 <Button className="bg-green-600 hover:bg-green-700" asChild>
-                  <a href={e.registrationUrl} target="_blank" rel="noopener noreferrer" data-testid="link-registration-url">
+                  <a href={safeRegistrationUrl} target="_blank" rel="noopener noreferrer" data-testid="link-registration-url">
                     <Calendar className="w-4 h-4 mr-2" />
                     Register with organizer
                   </a>

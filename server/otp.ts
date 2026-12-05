@@ -88,7 +88,15 @@ async function consumeLimit(
 }
 
 export async function checkAuthRateLimits(
-  scope: "registration" | "verification" | "login" | "application" | "discovery",
+  scope:
+    | "registration"
+    | "verification"
+    | "login"
+    | "application"
+    | "discovery"
+    | "organization-directory"
+    | "organization-invitation"
+    | "organization-evidence",
   subject: string,
   ip: string,
 ): Promise<boolean> {
@@ -98,11 +106,17 @@ export async function checkAuthRateLimits(
     ? { email: 8, ip: 30 }
     : scope === "discovery"
       ? { email: 120, ip: 150 }
-    : scope === "login"
-    ? { email: 5, ip: 15 }
-    : scope === "verification"
-      ? { email: 10, ip: 20 }
-      : { email: 3, ip: 10 };
+      : scope === "organization-directory"
+        ? { email: 30, ip: 30 }
+        : scope === "organization-invitation"
+          ? { email: 10, ip: 20 }
+          : scope === "organization-evidence"
+            ? { email: 10, ip: 20 }
+          : scope === "login"
+            ? { email: 5, ip: 15 }
+            : scope === "verification"
+              ? { email: 10, ip: 20 }
+              : { email: 3, ip: 10 };
 
   try {
     await client.query("BEGIN");

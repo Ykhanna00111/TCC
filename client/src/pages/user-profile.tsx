@@ -10,10 +10,7 @@ import {
   FileText, 
   Eye, 
   Heart, 
-  CheckCircle,
   Clock,
-  Award,
-  TrendingUp,
   ArrowLeft,
   Mail,
   Settings,
@@ -29,6 +26,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+
+type UserProfileStats = {
+  profileViews?: number;
+  jobsApplied?: number;
+  jobsSaved?: number;
+  coursesEnrolled?: number;
+  eventsAttended?: number;
+};
 
 export default function UserProfile() {
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -48,24 +53,19 @@ export default function UserProfile() {
   });
 
   // Fetch live user statistics from the backend
-  const { data: userStats } = useQuery({
+  const userStatsQuery = useQuery<UserProfileStats>({
     queryKey: ['/api/user/profile/stats'],
-    initialData: {
-      profileViews: 0,
-      totalTimeSpent: 0,
-      jobsApplied: 0,
-      jobsSaved: 0,
-      coursesEnrolled: 0,
-      coursesCompleted: 0,
-      eventsRegistered: 0,
-      eventsAttended: 0,
-      contentViewed: 0,
-      contentLiked: 0
-    }
   });
+  const userStats = userStatsQuery.data;
+
+  const displayProfileStat = (value: number | undefined) => {
+    if (userStatsQuery.isLoading) return "Loading…";
+    if (userStatsQuery.isError || value === undefined) return "Unavailable";
+    return value.toLocaleString();
+  };
 
   // Fetch live user activities
-  const { data: recentActivity = [] } = useQuery({
+  const { data: recentActivity = [], isLoading: activityLoading, isError: activityError } = useQuery({
     queryKey: ['/api/user/activities'],
     select: (data: any) => data?.map((activity: any) => ({
       type: activity.type,
@@ -202,27 +202,6 @@ export default function UserProfile() {
     }
   };
 
-  const achievements = [
-    {
-      title: "First Login",
-      description: "Completed initial platform onboarding",
-      icon: CheckCircle,
-      color: "text-green-400"
-    },
-    {
-      title: "Profile Setup",
-      description: "Added personal information to profile",
-      icon: UserIcon,
-      color: "text-blue-400"
-    },
-    {
-      title: "Active Member",
-      description: "Regular platform engagement",
-      icon: TrendingUp,
-      color: "text-purple-400"
-    }
-  ];
-
   const dismissAnnouncement = (announcementId: number) => {
     dismissMutation.mutate(announcementId);
   };
@@ -288,19 +267,19 @@ export default function UserProfile() {
                   <h4 className="text-sm font-semibold mb-3 text-white">Profile Statistics</h4>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div className="bg-gray-700 rounded-lg p-3 text-center">
-                      <div className="text-lg font-bold text-white">{userStats?.profileViews || 0}</div>
+                      <div className="text-lg font-bold text-white">{displayProfileStat(userStats?.profileViews)}</div>
                       <div className="text-xs text-gray-400">Profile Views</div>
                     </div>
                     <div className="bg-gray-700 rounded-lg p-3 text-center">
-                      <div className="text-lg font-bold text-white">{userStats?.jobsApplied || 0}</div>
+                      <div className="text-lg font-bold text-white">{displayProfileStat(userStats?.jobsApplied)}</div>
                       <div className="text-xs text-gray-400">Jobs Applied</div>
                     </div>
                     <div className="bg-gray-700 rounded-lg p-3 text-center">
-                      <div className="text-lg font-bold text-white">{userStats?.coursesEnrolled || 0}</div>
+                      <div className="text-lg font-bold text-white">{displayProfileStat(userStats?.coursesEnrolled)}</div>
                       <div className="text-xs text-gray-400">Courses Enrolled</div>
                     </div>
                     <div className="bg-gray-700 rounded-lg p-3 text-center">
-                      <div className="text-lg font-bold text-white">{userStats?.eventsAttended || 0}</div>
+                      <div className="text-lg font-bold text-white">{displayProfileStat(userStats?.eventsAttended)}</div>
                       <div className="text-xs text-gray-400">Events Attended</div>
                     </div>
                   </div>
@@ -310,7 +289,11 @@ export default function UserProfile() {
                 <div>
                   <h4 className="text-sm font-semibold mb-3 text-white">Recent Activity</h4>
                   <div className="space-y-2">
-                    {recentActivity.length > 0 ? (
+                    {activityLoading ? (
+                      <p className="py-4 text-center text-sm text-gray-400" role="status">Loading recent activity…</p>
+                    ) : activityError ? (
+                      <p className="py-4 text-center text-sm text-gray-400" role="alert">Recent activity is unavailable.</p>
+                    ) : recentActivity.length > 0 ? (
                       recentActivity.slice(0, 5).map((activity: any, index: number) => {
                         const IconComponent = activity.icon;
                         return (
@@ -450,27 +433,6 @@ export default function UserProfile() {
 
           {/* Sidebar */}
           <div className="space-y-6">
-            {/* Achievements */}
-            <Card className="bg-gray-800 border-gray-700">
-              <CardHeader>
-                <CardTitle className="text-white text-sm">Achievements</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {achievements.map((achievement, index) => {
-                  const IconComponent = achievement.icon;
-                  return (
-                    <div key={index} className="flex items-center gap-3 p-2">
-                      <IconComponent className={`w-5 h-5 ${achievement.color}`} />
-                      <div>
-                        <div className="font-semibold text-white text-xs">{achievement.title}</div>
-                        <div className="text-xs text-gray-400">{achievement.description}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-
             {/* News & Announcements */}
             <Card className="bg-gray-800 border-gray-700">
               <CardHeader>
@@ -500,7 +462,7 @@ export default function UserProfile() {
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="text-center text-sm text-gray-400">
-                  <div className="text-lg font-bold text-white">{userStats?.jobsSaved || 0}</div>
+                  <div className="text-lg font-bold text-white">{displayProfileStat(userStats?.jobsSaved)}</div>
                   <div>Jobs Saved</div>
                 </div>
                 <Button variant="outline" size="sm" className="w-full border-gray-600 text-gray-300 text-xs">

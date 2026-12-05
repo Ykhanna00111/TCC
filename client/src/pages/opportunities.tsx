@@ -18,7 +18,7 @@ type Opportunity = {
   experienceLevel: string;
   location: string;
   compensation: string | null;
-  organizationEvidence: "unverified";
+  organizationEvidence: string;
 };
 
 const filters = [
@@ -152,7 +152,9 @@ export default function OpportunitiesPage() {
                       <Badge variant="secondary">{opportunity.employmentType}</Badge>
                       <Badge variant="secondary">{opportunity.experienceLevel}</Badge>
                       <Badge variant="secondary">{opportunity.workplaceArrangement}</Badge>
-                      <Badge variant="outline">Organization not verified</Badge>
+                      <Badge variant="outline">
+                        Organization evidence: {opportunity.organizationEvidence.replaceAll("_", " ")}
+                      </Badge>
                     </div>
                     <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{opportunity.description}</p>
                     {opportunity.compensation && <p className="text-sm font-medium">{opportunity.compensation}</p>}
