@@ -127,7 +127,9 @@ export interface DockerProvisioningAdapter extends DockerReadOnlyAdapter {
   createVolume(target: PlannedPostgresTarget): Promise<string>;
   inspectVolume(name: DockerVolumeName): Promise<DockerVolumeInspection>;
   createContainer(target: PlannedPostgresTarget): Promise<string>;
-  inspectContainer(identity: DockerContainerId): Promise<DockerContainerInspection>;
+  inspectContainer(
+    identity: DockerContainerId | DockerContainerName,
+  ): Promise<DockerContainerInspection>;
   listContainersUsingVolume(name: DockerVolumeName): Promise<string[]>;
 }
 
@@ -245,6 +247,7 @@ export interface NonSecretProvisionerManifest {
   readonly currentStage?: ProvisioningStage;
   readonly failureStage?: ProvisioningStage;
   readonly pendingResource?: PendingProvisioningResource;
+  readonly uncertain?: true;
   readonly targets: readonly [
     ProvisionerTargetManifest,
     ProvisionerTargetManifest,
@@ -306,9 +309,6 @@ export interface ProvisionerCliOptions {
   readonly docker?: DockerReadOnlyAdapter;
   readonly environment?: NodeJS.ProcessEnv;
   readonly runIdFactory?: () => string;
-  readonly confirmExclusiveDaemonControl?: (
-    daemon: DockerDaemonReport,
-  ) => Promise<boolean>;
   readonly writeOutput?: (output: string) => void;
   readonly writeError?: (output: string) => void;
 }
@@ -686,8 +686,12 @@ export class DockerCommandAdapter implements DockerReadOnlyAdapter {
     ])).trim();
   }
 
-  async inspectContainer(identity: DockerContainerId): Promise<DockerContainerInspection> {
-    const safeIdentity = parseDockerContainerId(identity);
+  async inspectContainer(
+    identity: DockerContainerId | DockerContainerName,
+  ): Promise<DockerContainerInspection> {
+    const safeIdentity = /^[a-f0-9]{64}$/i.test(identity)
+      ? parseDockerContainerId(identity)
+      : parseDockerContainerName(identity);
     return parseDockerContainerInspection(await this.execute([
       "inspect",
       "--type",
@@ -1329,11 +1333,8 @@ const postgresNetworkPort = 5432;
 export interface ProvisioningCreateOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly stateDirectory: string;
-  readonly confirmedDaemonId: string;
   readonly runIds: readonly [string, string];
-  readonly confirmExclusiveDaemonControl: (
-    daemon: DockerDaemonReport,
-  ) => Promise<boolean>;
+  readonly manifestWriteObserver?: (manifest: NonSecretProvisionerManifest) => void;
 }
 
 export interface ProvisioningCreateReport {
@@ -1399,7 +1400,7 @@ export function parseProvisionerManifest(value: unknown): NonSecretProvisionerMa
         "postgresImageReference",
         "targets",
       ],
-      ["currentStage", "failureStage", "pendingResource"],
+      ["currentStage", "failureStage", "pendingResource", "uncertain"],
     ) ||
     value.schemaVersion !== 2 ||
     value.status !== "creating" && value.status !== "complete" && value.status !== "partial" ||
@@ -1422,6 +1423,9 @@ export function parseProvisionerManifest(value: unknown): NonSecretProvisionerMa
     throw new Error("Provisioner ownership manifest is malformed");
   }
   if (value.status === "partial" && value.failureStage === undefined) {
+    throw new Error("Provisioner ownership manifest is malformed");
+  }
+  if (value.uncertain !== undefined && value.uncertain !== true) {
     throw new Error("Provisioner ownership manifest is malformed");
   }
   if (
@@ -1549,6 +1553,7 @@ export function parseProvisionerManifest(value: unknown): NonSecretProvisionerMa
       ? {}
       : { failureStage: value.failureStage as ProvisioningStage }),
     ...(pendingResource === undefined ? {} : { pendingResource }),
+    ...(value.uncertain === undefined ? {} : { uncertain: true }),
     targets: parsedTargets as unknown as NonSecretProvisionerManifest["targets"],
   };
 }
@@ -1629,7 +1634,12 @@ class ProvisionerManifestStore {
   readonly manifestPath: string;
   private initialized = false;
 
-  constructor(private readonly stateDirectory: string) {
+  constructor(
+    private readonly stateDirectory: string,
+    private readonly manifestWriteObserver?: (
+      manifest: NonSecretProvisionerManifest,
+    ) => void,
+  ) {
     this.manifestPath = resolve(stateDirectory, provisionerManifestName);
   }
 
@@ -1637,6 +1647,7 @@ class ProvisionerManifestStore {
     if (lstatOrNull(this.manifestPath) !== null) {
       throw new Error("Provisioner state directory already contains a manifest");
     }
+    this.manifestWriteObserver?.(manifest);
     this.writeAtomic(manifest);
     this.initialized = true;
   }
@@ -1655,6 +1666,7 @@ class ProvisionerManifestStore {
     ) {
       throw new Error("Provisioner ownership manifest path is unsafe");
     }
+    this.manifestWriteObserver?.(manifest);
     this.writeAtomic(manifest);
   }
 
@@ -1833,12 +1845,14 @@ function persistPartialFailure(
   manifest: NonSecretProvisionerManifest,
   stage: ProvisioningStage,
   pendingResource: PendingProvisioningResource,
+  uncertain = false,
 ): ProvisioningOperationError {
   const partialManifest = withManifestUpdate(manifest, {
     status: "partial",
     currentStage: stage,
     failureStage: stage,
     pendingResource,
+    ...(uncertain ? { uncertain: true } : {}),
   });
   try {
     store.write(partialManifest);
@@ -1846,6 +1860,39 @@ function persistPartialFailure(
     // The last durable manifest still records the current resource stage and name.
   }
   return new ProvisioningOperationError(stage, store.manifestPath, partialManifest);
+}
+
+function isUncertainMutationError(error: unknown): boolean {
+  return error instanceof DockerCommandError &&
+    (error.reason === "timeout" || error.reason === "output-limit");
+}
+
+async function attemptRecoveryInspection(
+  docker: DockerProvisioningAdapter,
+  target: PlannedPostgresTarget,
+  stage: ProvisioningStage,
+): Promise<void> {
+  try {
+    if (stage === "network-create") {
+      const network = await docker.inspectNetwork(target.networkName);
+      verifyNetworkInspection(target, network, parseDockerNetworkId(network.Id));
+    } else if (stage === "volume-create") {
+      const volume = await docker.inspectVolume(target.volumeName);
+      if (
+        volume.Name !== target.volumeName ||
+        !hasExactRecordValues(volume.Labels, target.volumeLabels)
+      ) {
+        throw new Error("Recovered PostgreSQL volume failed ownership attestation");
+      }
+    } else if (stage === "container-create") {
+      const container = await docker.inspectContainer(target.containerName);
+      if (!hasExactRecordValues(container.Config.Labels, target.containerLabels)) {
+        throw new Error("Recovered PostgreSQL container failed ownership attestation");
+      }
+    }
+  } catch {
+    // Recovery inspection is best-effort; the operation remains uncertain.
+  }
 }
 
 async function createTargetResources(
@@ -1976,28 +2023,35 @@ async function createTargetResources(
     });
     store.write(currentManifest);
     return currentManifest;
-  } catch {
+  } catch (error) {
+    const uncertain = isUncertainMutationError(error);
+    if (uncertain) {
+      await attemptRecoveryInspection(docker, target, currentStage);
+    }
     throw persistPartialFailure(
       store,
       currentManifest,
       currentStage,
       currentManifest.pendingResource ?? pendingResourceForTargetStage(target, currentStage),
+      uncertain,
     );
   }
 }
 
-async function requestExclusiveDaemonControlConfirmation(
-  daemon: DockerDaemonReport,
-): Promise<boolean> {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) {
-    return false;
+async function authorizeExclusiveDaemonControl(
+  observedDaemonId: string,
+): Promise<void> {
+  if (process.stdin.isTTY !== true || process.stderr.isTTY !== true) {
+    throw new Error("Exclusive Docker daemon control requires an interactive terminal");
   }
   const prompt = createInterface({ input: process.stdin, output: process.stderr });
   try {
     const answer = await prompt.question(
-      `Confirm exclusive trusted control of Docker daemon ${daemon.daemonId} by typing EXCLUSIVE CONTROL: `,
+      `Confirm exclusive trusted control of Docker daemon ${observedDaemonId} by typing EXCLUSIVE CONTROL: `,
     );
-    return answer === "EXCLUSIVE CONTROL";
+    if (answer !== "EXCLUSIVE CONTROL") {
+      throw new Error("Exact exclusive Docker daemon control phrase was not provided");
+    }
   } finally {
     prompt.close();
   }
@@ -2011,12 +2065,10 @@ export async function createPostgresResources(
   const targets = makePlannedPostgresTargets(options.runIds);
   const daemon = await inspectDockerDaemon(docker, options.environment);
   const daemonId = daemon.daemonId;
-  if (!daemon.suitable || !daemonId || daemonId !== options.confirmedDaemonId) {
-    throw new Error("Docker daemon is unsuitable or does not match the confirmed daemon identity");
+  if (!daemon.suitable || !daemonId) {
+    throw new Error("Docker daemon is unsuitable or its observed identity is unavailable");
   }
-  if (await options.confirmExclusiveDaemonControl(daemon) !== true) {
-    throw new Error("Trusted exclusive Docker daemon control was not confirmed");
-  }
+  await authorizeExclusiveDaemonControl(daemonId);
   const images = await verifyImages(docker);
   if (images.some((image) => image.status !== "verified")) {
     throw new Error("Both exact digest-pinned images must already be verified locally; no pull was attempted");
@@ -2027,7 +2079,10 @@ export async function createPostgresResources(
     throw new Error("One or more planned Docker resource names already exist");
   }
 
-  const store = new ProvisionerManifestStore(stateDirectory);
+  const store = new ProvisionerManifestStore(
+    stateDirectory,
+    options.manifestWriteObserver,
+  );
   let manifest = initialOwnershipManifest(targets, daemonId);
   store.initialize(manifest);
   for (const target of targets) {
@@ -2083,7 +2138,6 @@ interface ParsedCliCommand {
   readonly exclusiveDaemonControlConfirmed?: boolean;
   readonly bootstrapPasswordFileCompatibilityConfirmed?: boolean;
   readonly stateDirectory?: string;
-  readonly confirmedDaemonId?: string;
   readonly error?: string;
 }
 
@@ -2137,39 +2191,30 @@ function parseCliCommand(args: readonly string[], runIdFactory: () => string): P
   }
   if (args[0] === "create") {
     let stateDirectory: string | undefined;
-    let confirmedDaemonId: string | undefined;
     for (let index = 1; index < args.length; index += 1) {
       const option = args[index];
-      if (option !== "--state-dir" && option !== "--confirm-daemon-id") {
+      if (option !== "--state-dir") {
         return { command: "unsupported", error: "Unsupported provisioner command or option" };
       }
       const value = args[index + 1];
       if (!value) {
         return { command: "unsupported", error: "Create option is missing a value" };
       }
-      if (option === "--state-dir") {
-        if (stateDirectory !== undefined) {
-          return { command: "unsupported", error: "State directory option was repeated" };
-        }
-        stateDirectory = value;
-      } else {
-        if (confirmedDaemonId !== undefined) {
-          return { command: "unsupported", error: "Confirmed daemon ID option was repeated" };
-        }
-        confirmedDaemonId = value;
+      if (stateDirectory !== undefined) {
+        return { command: "unsupported", error: "State directory option was repeated" };
       }
+      stateDirectory = value;
       index += 1;
     }
-    if (stateDirectory === undefined || confirmedDaemonId === undefined) {
+    if (stateDirectory === undefined) {
       return {
         command: "unsupported",
-        error: "Create requires --state-dir and --confirm-daemon-id",
+        error: "Create requires --state-dir",
       };
     }
     return {
       command: "create",
       stateDirectory,
-      confirmedDaemonId,
       runIds: [runIdFactory(), runIdFactory()],
     };
   }
@@ -2208,10 +2253,7 @@ export async function runProvisionerCli(
       const report = await createPostgresResources(docker, {
         environment,
         stateDirectory: command.stateDirectory!,
-        confirmedDaemonId: command.confirmedDaemonId!,
         runIds: command.runIds!,
-        confirmExclusiveDaemonControl:
-          options.confirmExclusiveDaemonControl ?? requestExclusiveDaemonControlConfirmation,
       });
       writeOutput(JSON.stringify(report, null, 2));
       return 0;

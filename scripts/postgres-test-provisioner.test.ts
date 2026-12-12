@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import {
   chmodSync,
   lstatSync,
@@ -7,9 +8,10 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import {
   APPROVED_POSTGRES_IMAGE_DIGEST,
@@ -45,6 +47,7 @@ import {
   type DockerExecutionOptions,
   type DockerExecutionResult,
   parseProvisionerManifestText,
+  type NonSecretProvisionerManifest,
   type ResourceInventory,
 } from "./postgres-test-provisioner";
 
@@ -126,9 +129,12 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
   readonly networks = new Map<string, DockerNetworkInspection>();
   readonly volumes = new Map<string, DockerVolumeInspection>();
   readonly containers = new Map<string, DockerContainerInspection>();
+  readonly containerNames = new Map<string, DockerContainerInspection>();
   context = safeContext;
   daemon: unknown = safeDaemonInfo;
   failAt: string | undefined;
+  loseResponseAt: string | undefined;
+  failInspectionAt: string | undefined;
   manifestPathToObserve: string | undefined;
   afterMutation: ((operation: string) => void) | undefined;
   invalidContainerState = false;
@@ -193,15 +199,25 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       Containers: {},
     });
     this.afterMutation?.(operation);
+    if (this.loseResponseAt === operation) {
+      throw new DockerCommandError(1, "timeout");
+    }
     return id;
   }
 
   async inspectNetwork(identity: string): Promise<DockerNetworkInspection> {
+    this.calls.push("inspectNetwork");
     this.observeManifest();
     const network = [...this.networks.values()].find((item) =>
       item.Id === identity || item.Name === identity
     );
     if (!network) throw new Error("network not found");
+    if (
+      this.failInspectionAt === "integration:network-attestation" &&
+      network.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+    ) {
+      throw new Error("mocked network inspection failure");
+    }
     return network;
   }
 
@@ -218,13 +234,23 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       Options: {},
     });
     this.afterMutation?.(operation);
+    if (this.loseResponseAt === operation) {
+      throw new DockerCommandError(1, "timeout");
+    }
     return target.volumeName;
   }
 
   async inspectVolume(name: string): Promise<DockerVolumeInspection> {
+    this.calls.push("inspectVolume");
     this.observeManifest();
     const volume = this.volumes.get(name);
     if (!volume) throw new Error("volume not found");
+    if (
+      this.failInspectionAt === "integration:volume-attestation" &&
+      volume.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+    ) {
+      throw new Error("mocked volume inspection failure");
+    }
     return volume;
   }
 
@@ -292,15 +318,26 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       }],
     };
     this.containers.set(id, container);
+    this.containerNames.set(target.containerName, container);
     network.Containers = { [id]: { Name: target.containerName } };
     this.afterMutation?.(operation);
+    if (this.loseResponseAt === operation) {
+      throw new DockerCommandError(1, "timeout");
+    }
     return id;
   }
 
   async inspectContainer(identity: string): Promise<DockerContainerInspection> {
+    this.calls.push("inspectContainer");
     this.observeManifest();
-    const container = this.containers.get(identity);
+    const container = this.containers.get(identity) ?? this.containerNames.get(identity);
     if (!container) throw new Error("container not found");
+    if (
+      this.failInspectionAt === "integration:container-attestation" &&
+      container.Config.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+    ) {
+      throw new Error("mocked container inspection failure");
+    }
     return container;
   }
 
@@ -336,6 +373,31 @@ function createStateDirectory(): string {
   return directory;
 }
 
+function failManifestWriteOnce(
+  predicate: (manifest: NonSecretProvisionerManifest) => boolean,
+) {
+  let failed = false;
+  return (manifest: NonSecretProvisionerManifest) => {
+    if (!failed && predicate(manifest)) {
+      failed = true;
+      throw new Error("mocked manifest persistence failure");
+    }
+  };
+}
+
+function failManifestWrites(
+  predicate: (manifest: NonSecretProvisionerManifest) => boolean,
+  count: number,
+) {
+  let failures = 0;
+  return (manifest: NonSecretProvisionerManifest) => {
+    if (failures < count && predicate(manifest)) {
+      failures += 1;
+      throw new Error("mocked manifest persistence failure");
+    }
+  };
+}
+
 function fixtureRunIds(): readonly [string, string] {
   return [integrationRunId, rehearsalRunId];
 }
@@ -344,10 +406,252 @@ function createOptions(stateDirectory: string) {
   return {
     environment: safeEnvironment(),
     stateDirectory,
-    confirmedDaemonId: "daemon-identity-1234",
     runIds: fixtureRunIds(),
-    confirmExclusiveDaemonControl: async () => true,
   };
+}
+
+async function createForTest(
+  docker: FakeDockerAdapter,
+  options: Parameters<typeof createPostgresResources>[1],
+) {
+  const stdinDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  const stderrDescriptor = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(process.stderr, "isTTY", {
+    configurable: true,
+    value: true,
+  });
+  process.stdin.push("EXCLUSIVE CONTROL\n");
+  try {
+    return await createPostgresResources(docker, options);
+  } finally {
+    if (stdinDescriptor) {
+      Object.defineProperty(process.stdin, "isTTY", stdinDescriptor);
+    } else {
+      Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+    if (stderrDescriptor) {
+      Object.defineProperty(process.stderr, "isTTY", stderrDescriptor);
+    } else {
+      Reflect.deleteProperty(process.stderr, "isTTY");
+    }
+  }
+}
+
+async function withNonInteractiveTerminal<T>(
+  action: () => Promise<T>,
+): Promise<T> {
+  const stdinDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  const stderrDescriptor = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    configurable: true,
+    value: false,
+  });
+  Object.defineProperty(process.stderr, "isTTY", {
+    configurable: true,
+    value: false,
+  });
+  try {
+    return await action();
+  } finally {
+    if (stdinDescriptor) {
+      Object.defineProperty(process.stdin, "isTTY", stdinDescriptor);
+    } else {
+      Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+    if (stderrDescriptor) {
+      Object.defineProperty(process.stderr, "isTTY", stderrDescriptor);
+    } else {
+      Reflect.deleteProperty(process.stderr, "isTTY");
+    }
+  }
+}
+
+function pseudoTerminalChildScript(): string {
+    const provisionerPath = resolve(process.cwd(), "scripts/postgres-test-provisioner.ts");
+    const safetyPath = resolve(process.cwd(), "server/postgres-test-safety.ts");
+    return `
+  import { createPostgresResources, runProvisionerCli } from ${JSON.stringify(provisionerPath)};
+  import {
+    APPROVED_POSTGRES_IMAGE_DIGEST,
+    APPROVED_POSTGRES_RUNNER_IMAGE,
+  } from ${JSON.stringify(safetyPath)};
+
+  const mode = process.argv[3];
+  const stateDirectory = process.argv[2]!;
+  const integrationRunId = "0b4a1f2c-7d3e-4a56-8b90-123456789abc";
+  const rehearsalRunId = "1b4a1f2c-7d3e-4a56-8b90-123456789abc";
+  const postgresReference =
+    "docker.io/library/postgres@sha256:" + APPROVED_POSTGRES_IMAGE_DIGEST;
+  const nodeReference = APPROVED_POSTGRES_RUNNER_IMAGE;
+  const postgresEnvironment = [
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "GOSU_VERSION=1.19",
+    "LANG=C.UTF-8",
+    "PG_MAJOR=18",
+    "PG_VERSION=18.7",
+    "PGDATA=/var/lib/postgresql/18/docker",
+  ];
+  const postgresImage = {
+    Id: "sha256:" + "a".repeat(64),
+    RepoDigests: [postgresReference],
+    Os: "linux",
+    Architecture: "amd64",
+    Config: {
+      Entrypoint: ["docker-entrypoint.sh"],
+      Cmd: ["postgres"],
+      Env: postgresEnvironment,
+      Volumes: { "/var/lib/postgresql": {} },
+    },
+  };
+  const nodeImage = {
+    Id: "sha256:" + "b".repeat(64),
+    RepoDigests: [nodeReference],
+    Os: "linux",
+    Architecture: "amd64",
+    Config: {
+      Entrypoint: ["docker-entrypoint.sh"],
+      Cmd: ["node"],
+      Env: [],
+      Volumes: null,
+    },
+  };
+  const images = new Map([
+    [postgresReference, postgresImage],
+    [nodeReference, nodeImage],
+  ]);
+  const networks = new Map();
+  const safeDaemonInfo = {
+    ID: "daemon-identity-1234",
+    ServerVersion: "29.0.1",
+    OperatingSystem: "Ubuntu 24.04",
+    OSType: "linux",
+    Architecture: "x86_64",
+  };
+  const safeContext = {
+    Name: "default",
+    Endpoints: { docker: { Host: "unix:///var/run/docker.sock" } },
+  };
+  const docker = {
+    activeContext: async () => "default",
+    inspectContext: async () => safeContext,
+    inspectDaemon: async () => safeDaemonInfo,
+    inspectImage: async (reference) => {
+      console.log("INSPECT_IMAGE");
+      if (mode === "decline") {
+        throw new Error("SECRET_OUTPUT");
+      }
+      return mode === "partial-cli" ? images.get(reference) ?? null : null;
+    },
+    listContainerNames: async () => [],
+    listVolumeNames: async () => [],
+    listNetworkNames: async () => [],
+    createNetwork: async (target) => {
+      console.log("MUTATION:network");
+      const id = "c" + "0".repeat(63);
+      networks.set(target.networkName, {
+        Id: id,
+        Name: target.networkName,
+        Driver: "bridge",
+        Scope: "local",
+        Internal: true,
+        Labels: { ...target.networkLabels },
+        Containers: {},
+      });
+      return id;
+    },
+    inspectNetwork: async (identity) =>
+      [...networks.values()].find((network) =>
+        network.Id === identity || network.Name === identity
+      ),
+    createVolume: async () => {
+      console.log("MUTATION:volume");
+      throw new Error("mocked volume failure");
+    },
+    inspectVolume: async () => {
+      throw new Error("volume not found");
+    },
+    createContainer: async () => {
+      console.log("MUTATION:container");
+      return "d" + "a".repeat(63);
+    },
+    inspectContainer: async () => {
+      throw new Error("container not found");
+    },
+    listContainersUsingVolume: async () => [],
+  };
+  const environment = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/home/test",
+  };
+
+  async function main(): Promise<void> {
+    if (mode === "partial-cli") {
+    const runIds = [integrationRunId, rehearsalRunId];
+    let runIdIndex = 0;
+    const exitCode = await runProvisionerCli(
+      ["create", "--state-dir", stateDirectory],
+      {
+        docker,
+        environment,
+        runIdFactory: () => runIds[runIdIndex++ % runIds.length]!,
+        writeOutput: (value) => console.log("CLI_OUTPUT:" + value),
+        writeError: (value) => console.log("CLI_ERROR:" + value),
+      },
+    );
+    console.log("CLI_EXIT:" + exitCode);
+    } else {
+      try {
+        await createPostgresResources(docker as any, {
+          environment,
+          stateDirectory,
+          runIds: [integrationRunId, rehearsalRunId],
+          authorization: { authorize: async () => undefined },
+          confirmExclusiveDaemonControl: async () => mode !== "decline",
+          confirmedDaemonId:
+            mode === "decline" ? safeDaemonInfo.ID : "different-daemon",
+        } as any);
+      } catch (error) {
+        console.log(
+          "CHILD_ERROR:" + (error instanceof Error ? error.message : "unknown"),
+        );
+      }
+    }
+  }
+  void main();
+  `;
+}
+
+async function runPseudoTerminalChild(
+    stateDirectory: string,
+    answer: string,
+    mode: "auth" | "decline" | "partial-cli",
+  ): Promise<{ exitCode: number; output: string }> {
+    const childScriptPath = join(stateDirectory, "pseudo-terminal-child.ts");
+    writeFileSync(childScriptPath, pseudoTerminalChildScript(), "utf8");
+    const tsxPath = resolve(process.cwd(), "node_modules/.bin/tsx");
+    const command = `${tsxPath} ${childScriptPath} ${stateDirectory} ${mode}`;
+    return new Promise((resolvePromise, reject) => {
+      const child = spawn("script", ["-qec", command, "/dev/null"], {
+        cwd: process.cwd(),
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let output = "";
+      child.stdout.on("data", (chunk: Buffer) => {
+        output += chunk.toString("utf8");
+      });
+      child.stderr.on("data", (chunk: Buffer) => {
+        output += chunk.toString("utf8");
+      });
+      child.on("error", reject);
+      child.on("close", (exitCode) => {
+        resolvePromise({ exitCode: exitCode ?? -1, output });
+      });
+      child.stdin.end(`${answer}\n`);
+    });
 }
 
 test("daemon inspection accepts a suitable local Linux amd64 context without asserting exclusivity", async () => {
@@ -363,6 +667,123 @@ test("daemon inspection accepts a suitable local Linux amd64 context without ass
   assert.equal(report.operatingSystemType, "linux");
   assert.equal(report.architecture, "amd64");
   assert.equal(docker.calls.includes("inspectDaemon"), true);
+});
+
+test("non-interactive provisioning fails closed before Docker mutation", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+
+  await assert.rejects(
+    () => withNonInteractiveTerminal(
+      () => createPostgresResources(docker, createOptions(stateDirectory)),
+    ),
+    /interactive terminal/,
+  );
+  assert.deepEqual(docker.mutations, []);
+});
+
+test("exported APIs reject authorization objects, callbacks, booleans, and daemon-ID overrides", async (t) => {
+  const injections = [
+    { authorization: { authorize: async () => undefined } },
+    { confirmExclusiveDaemonControl: async () => true },
+    { authorization: true },
+    { confirmedDaemonId: "different-daemon" },
+  ] as const;
+
+  for (const [index, injection] of injections.entries()) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    await assert.rejects(
+      () => withNonInteractiveTerminal(
+        () => createPostgresResources(docker, {
+          ...createOptions(stateDirectory),
+          ...injection,
+        } as unknown as Parameters<typeof createPostgresResources>[1]),
+      ),
+      /interactive terminal/,
+    );
+    assert.deepEqual(docker.mutations, []);
+
+    const cliDocker = new FakeDockerAdapter();
+    const errors: string[] = [];
+    const exitCode = await withNonInteractiveTerminal(
+      () => runProvisionerCli([
+        "create",
+        "--state-dir",
+        join(stateDirectory, `cli-${index}`),
+      ], {
+        docker: cliDocker,
+        environment: safeEnvironment(),
+        runIdFactory: (() => {
+          const ids = fixtureRunIds();
+          let idIndex = 0;
+          return () => ids[idIndex++ % ids.length]!;
+        })(),
+        ...injection,
+        writeOutput: () => undefined,
+        writeError: (value: string) => errors.push(value),
+      } as unknown as Parameters<typeof runProvisionerCli>[1]),
+    );
+    assert.equal(exitCode, 1);
+    assert.deepEqual(cliDocker.mutations, []);
+    assert.equal(errors.join("").includes("Provisioner command failed closed"), true);
+  }
+});
+
+test("real pseudo-terminal accepts exact confirmation and rejects incorrect phrases", async (t) => {
+  const exactDirectory = createStateDirectory();
+  const wrongDirectory = createStateDirectory();
+  t.after(() => rmSync(exactDirectory, { recursive: true, force: true }));
+  t.after(() => rmSync(wrongDirectory, { recursive: true, force: true }));
+
+  const exact = await runPseudoTerminalChild(
+    exactDirectory,
+    "EXCLUSIVE CONTROL",
+    "auth",
+  );
+  assert.equal(exact.exitCode, 0, exact.output);
+  assert.equal(exact.output.includes(safeDaemonInfo.ID), true);
+  assert.equal(exact.output.includes("different-daemon"), false);
+  assert.equal(
+    exact.output.includes("CHILD_ERROR:Both exact digest-pinned images"),
+    true,
+  );
+  assert.equal(exact.output.includes("MUTATION:"), false);
+
+  const wrong = await runPseudoTerminalChild(
+    wrongDirectory,
+    "EXCLUSIVE CONTROL ",
+    "auth",
+  );
+  assert.equal(wrong.exitCode, 0);
+  assert.equal(
+    wrong.output.includes("CHILD_ERROR:Exact exclusive Docker daemon control phrase"),
+    true,
+  );
+  assert.equal(wrong.output.includes("MUTATION:"), false);
+});
+
+test("real pseudo-terminal false callback cannot bypass declined confirmation", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+
+  const declined = await runPseudoTerminalChild(
+    stateDirectory,
+    "EXCLUSIVE CONTROL ",
+    "decline",
+  );
+  assert.equal(declined.exitCode, 0, declined.output);
+  assert.equal(declined.output.includes(safeDaemonInfo.ID), true);
+  assert.equal(declined.output.includes("different-daemon"), false);
+  assert.equal(
+    declined.output.includes("CHILD_ERROR:Exact exclusive Docker daemon control phrase"),
+    true,
+  );
+  assert.equal(declined.output.includes("INSPECT_IMAGE"), false);
+  assert.equal(declined.output.includes("MUTATION:"), false);
+  assert.equal(declined.output.includes("SECRET_OUTPUT"), false);
 });
 
 test("daemon inspection rejects a remote endpoint before reading daemon details", async () => {
@@ -555,7 +976,7 @@ test("create provisions two independent stopped targets and persists each resour
   t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
   docker.manifestPathToObserve = join(stateDirectory, "manifest.json");
 
-  const report = await createPostgresResources(docker, createOptions(stateDirectory));
+  const report = await createForTest(docker, createOptions(stateDirectory));
 
   assert.equal(report.status, "complete");
   assert.equal(report.manifest.targets.length, 2);
@@ -624,11 +1045,10 @@ test("create provisions two independent stopped targets and persists each resour
   assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
 });
 
-test("create CLI requires the observed daemon ID and a separate explicit exclusivity confirmation", async (t) => {
+test("create CLI rejects caller daemon IDs and fails non-interactively", async (t) => {
   const stateDirectory = createStateDirectory();
   t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
   const docker = new FakeDockerAdapter();
-  let confirmations = 0;
   const errors: string[] = [];
   const options = {
     docker,
@@ -638,10 +1058,6 @@ test("create CLI requires the observed daemon ID and a separate explicit exclusi
       const ids = fixtureRunIds();
       return () => ids[index++ % ids.length]!;
     })(),
-    confirmExclusiveDaemonControl: async () => {
-      confirmations += 1;
-      return true;
-    },
     writeError: (value: string) => errors.push(value),
     writeOutput: () => undefined,
   };
@@ -652,25 +1068,16 @@ test("create CLI requires the observed daemon ID and a separate explicit exclusi
     stateDirectory,
     "--confirm-daemon-id",
     "different-daemon",
-  ], options), 1);
-  assert.equal(confirmations, 0);
+  ], options), 2);
   assert.deepEqual(docker.mutations, []);
   assert.equal(errors.some((error) => error.includes("different-daemon")), false);
 
-  const report: string[] = [];
   assert.equal(await runProvisionerCli([
     "create",
     "--state-dir",
     stateDirectory,
-    "--confirm-daemon-id",
-    "daemon-identity-1234",
-  ], {
-    ...options,
-    writeOutput: (value) => report.push(value),
-  }), 0);
-  assert.equal(confirmations, 1);
-  assert.equal(JSON.parse(report[0] ?? "{}").command, "create");
-  assert.equal(docker.mutations.length, 6);
+  ], options), 1);
+  assert.deepEqual(docker.mutations, []);
 });
 
 test("create rejects wrong or missing images and resource-name collisions before mutation", async (t) => {
@@ -680,7 +1087,7 @@ test("create rejects wrong or missing images and resource-name collisions before
 
   docker.images.set(postgresReference, null);
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     /exact digest-pinned images/,
   );
   assert.deepEqual(docker.mutations, []);
@@ -688,12 +1095,12 @@ test("create rejects wrong or missing images and resource-name collisions before
   docker.images.set(postgresReference, postgresImage());
   docker.images.set(nodeReference, null);
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     /exact digest-pinned images/,
   );
   docker.images.set(nodeReference, nodeImage({ Architecture: "arm64" }));
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     /exact digest-pinned images/,
   );
   assert.deepEqual(docker.mutations, []);
@@ -703,7 +1110,7 @@ test("create rejects wrong or missing images and resource-name collisions before
     RepoDigests: [`docker.io/library/postgres@sha256:${"f".repeat(64)}`],
   }));
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     /exact digest-pinned images/,
   );
   assert.deepEqual(docker.mutations, []);
@@ -717,62 +1124,38 @@ test("create rejects wrong or missing images and resource-name collisions before
       networkNames: kind === "network" ? [targets[1].networkName] : [],
     };
     await assert.rejects(
-      () => createPostgresResources(docker, createOptions(stateDirectory)),
+      () => createForTest(docker, createOptions(stateDirectory)),
       /resource names already exist/,
     );
   }
   assert.deepEqual(docker.mutations, []);
 });
 
-test("create fails closed before mutation for unsuitable daemon or declined exclusivity", async (t) => {
+test("create fails closed before mutation for an unsuitable daemon", async (t) => {
   const wrongDaemonDirectory = createStateDirectory();
-  const declinedDirectory = createStateDirectory();
   t.after(() => rmSync(wrongDaemonDirectory, { recursive: true, force: true }));
-  t.after(() => rmSync(declinedDirectory, { recursive: true, force: true }));
   const wrongDaemon = new FakeDockerAdapter();
-  wrongDaemon.daemon = { ...safeDaemonInfo, ID: "other-daemon" };
+  wrongDaemon.daemon = { ...safeDaemonInfo, ID: "" };
   await assert.rejects(
     () => createPostgresResources(wrongDaemon, createOptions(wrongDaemonDirectory)),
-    /does not match the confirmed daemon identity/,
+    /unsuitable or its observed identity/,
   );
   assert.deepEqual(wrongDaemon.mutations, []);
-
-  const declined = new FakeDockerAdapter();
-  await assert.rejects(
-    () => createPostgresResources(declined, {
-      ...createOptions(declinedDirectory),
-      confirmExclusiveDaemonControl: async () => false,
-    }),
-    /was not confirmed/,
-  );
-  assert.deepEqual(declined.mutations, []);
 });
 
 test("create CLI reports partial ownership without leaking Docker output", async (t) => {
   const stateDirectory = createStateDirectory();
   t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
-  const docker = new FakeDockerAdapter();
-  docker.failAt = "integration:volume-create";
-  const errors: string[] = [];
-  let index = 0;
-  const runIds = fixtureRunIds();
-
-  assert.equal(await runProvisionerCli([
-    "create",
-    "--state-dir",
+  const result = await runPseudoTerminalChild(
     stateDirectory,
-    "--confirm-daemon-id",
-    "daemon-identity-1234",
-  ], {
-    docker,
-    environment: safeEnvironment(),
-    runIdFactory: () => runIds[index++ % runIds.length]!,
-    confirmExclusiveDaemonControl: async () => true,
-    writeOutput: () => undefined,
-    writeError: (value) => errors.push(value),
-  }), 1);
-
-  const report = JSON.parse(errors[0] ?? "{}") as {
+    "EXCLUSIVE CONTROL",
+    "partial-cli",
+  );
+  assert.equal(result.exitCode, 0, result.output);
+  assert.equal(result.output.includes("CLI_EXIT:1"), true);
+  const errorJson = result.output.match(/CLI_ERROR:(\{.*\})/)?.[1];
+  assert.ok(errorJson);
+  const report = JSON.parse(errorJson) as {
     failureStage?: string;
     resources?: Array<{ networkId?: string }>;
     pendingResource?: { kind?: string; name?: string };
@@ -784,8 +1167,10 @@ test("create CLI reports partial ownership without leaking Docker output", async
     report.pendingResource?.name,
     "cyberconnect-postgres-0b4a1f2c-7d3e-4a56-8b90-123456789abc",
   );
-  assert.equal(errors.join("").includes("SECRET_OUTPUT"), false);
-  assert.equal(docker.mutations.length, 2);
+  assert.equal(result.output.includes("SECRET_OUTPUT"), false);
+  assert.equal(result.output.includes("MUTATION:network"), true);
+  assert.equal(result.output.includes("MUTATION:volume"), true);
+  assert.equal(result.output.includes("MUTATION:container"), false);
 });
 
 test("create rejects symlinked state paths and manifest files before Docker mutation", async (t) => {
@@ -805,7 +1190,7 @@ test("create rejects symlinked state paths and manifest files before Docker muta
   );
   symlinkSync(join(stateDirectory, "missing-manifest-target"), join(stateDirectory, "manifest.json"));
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     /already contains a manifest/,
   );
   assert.deepEqual(docker.mutations, []);
@@ -827,7 +1212,7 @@ test("every network, volume, and container creation failure preserves state with
     docker.failAt = operation;
 
     await assert.rejects(
-      () => createPostgresResources(docker, createOptions(stateDirectory)),
+      () => createForTest(docker, createOptions(stateDirectory)),
       (error: unknown) => {
         assert.ok(error instanceof ProvisioningOperationError);
         assert.equal(error.stage, operation.slice(operation.indexOf(":") + 1));
@@ -851,6 +1236,125 @@ test("every network, volume, and container creation failure preserves state with
   }
 });
 
+test("lost Docker responses preserve planned identities, record uncertainty, and inspect only read-only", async (t) => {
+  const cases = [
+    {
+      operation: "integration:network-create",
+      stage: "network-create",
+      inspectCall: "inspectNetwork",
+      pendingName: "cyberconnect-postgres-net-0b4a1f2c-7d3e-4a56-8b90-123456789abc",
+      expectedMutations: 1,
+    },
+    {
+      operation: "integration:volume-create",
+      stage: "volume-create",
+      inspectCall: "inspectVolume",
+      pendingName: "cyberconnect-postgres-0b4a1f2c-7d3e-4a56-8b90-123456789abc",
+      expectedMutations: 2,
+    },
+    {
+      operation: "integration:container-create",
+      stage: "container-create",
+      inspectCall: "inspectContainer",
+      pendingName: "cyberconnect-postgres-db-0b4a1f2c-7d3e-4a56-8b90-123456789abc",
+      expectedMutations: 3,
+    },
+  ] as const;
+
+  for (const scenario of cases) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    docker.loseResponseAt = scenario.operation;
+
+    await assert.rejects(
+      () => createForTest(docker, createOptions(stateDirectory)),
+      (error: unknown) => {
+        assert.ok(error instanceof ProvisioningOperationError);
+        assert.equal(error.stage, scenario.stage);
+        assert.equal(error.manifest.uncertain, true);
+        assert.equal(error.manifest.pendingResource?.name, scenario.pendingName);
+        if (scenario.stage === "network-create") {
+          assert.equal(error.manifest.targets[0]?.networkId, undefined);
+        } else {
+          assert.ok(error.manifest.targets[0]?.networkId);
+        }
+        if (scenario.stage === "container-create") {
+          assert.ok(error.manifest.targets[0]?.volumeCreatedAt);
+        } else {
+          assert.equal(error.manifest.targets[0]?.volumeCreatedAt, undefined);
+        }
+        assert.equal(error.manifest.targets[0]?.containerId, undefined);
+        return true;
+      },
+    );
+
+    const durable = parseProvisionerManifestText(
+      readFileSync(join(stateDirectory, "manifest.json"), "utf8"),
+    );
+    assert.equal(durable.uncertain, true);
+    assert.equal(durable.failureStage, scenario.stage);
+    assert.equal(durable.pendingResource?.name, scenario.pendingName);
+    if (scenario.stage === "network-create") {
+      assert.equal(durable.targets[0]?.networkId, undefined);
+    } else {
+      assert.ok(durable.targets[0]?.networkId);
+    }
+    if (scenario.stage === "container-create") {
+      assert.ok(durable.targets[0]?.volumeCreatedAt);
+    } else {
+      assert.equal(durable.targets[0]?.volumeCreatedAt, undefined);
+    }
+    assert.equal(durable.targets[0]?.containerId, undefined);
+    assert.equal(docker.calls.includes(scenario.inspectCall), true);
+    assert.equal(docker.mutations.length, scenario.expectedMutations);
+    assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+  }
+});
+
+test("resource inspection failures preserve known IDs and stop subsequent creation", async (t) => {
+  const cases = [
+    ["integration:network-attestation", "network-attestation"],
+    ["integration:volume-attestation", "volume-attestation"],
+    ["integration:container-attestation", "container-attestation"],
+  ] as const;
+
+  for (const [failure, stage] of cases) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    docker.failInspectionAt = failure;
+
+    await assert.rejects(
+      () => createForTest(docker, createOptions(stateDirectory)),
+      (error: unknown) => {
+        assert.ok(error instanceof ProvisioningOperationError);
+        assert.equal(error.stage, stage);
+        assert.equal(error.manifest.uncertain, undefined);
+        if (stage === "network-attestation") {
+          assert.ok(error.manifest.targets[0]?.networkId);
+        } else if (stage === "volume-attestation") {
+          assert.ok(error.manifest.targets[0]?.networkId);
+          assert.equal(error.manifest.targets[0]?.volumeCreatedAt, undefined);
+        } else {
+          assert.ok(error.manifest.targets[0]?.networkId);
+          assert.ok(error.manifest.targets[0]?.volumeCreatedAt);
+          assert.ok(error.manifest.targets[0]?.containerId);
+        }
+        return true;
+      },
+    );
+
+    const durable = parseProvisionerManifestText(
+      readFileSync(join(stateDirectory, "manifest.json"), "utf8"),
+    );
+    assert.equal(durable.failureStage, stage);
+    assert.equal(docker.mutations.length, stage === "network-attestation" ? 1 :
+      stage === "volume-attestation" ? 2 : 3);
+    assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+  }
+});
+
 test("final attestation rejects a running container and preserves its full ID", async (t) => {
   const stateDirectory = createStateDirectory();
   t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
@@ -858,7 +1362,7 @@ test("final attestation rejects a running container and preserves its full ID", 
   docker.invalidContainerState = true;
 
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     (error: unknown) => {
       assert.ok(error instanceof ProvisioningOperationError);
       assert.equal(error.stage, "container-attestation");
@@ -890,7 +1394,7 @@ test("manifest update failure preserves the pending resource evidence and perfor
   };
 
   await assert.rejects(
-    () => createPostgresResources(docker, createOptions(stateDirectory)),
+    () => createForTest(docker, createOptions(stateDirectory)),
     (error: unknown) => {
       assert.ok(error instanceof ProvisioningOperationError);
       assert.equal(error.stage, "network-create");
@@ -905,6 +1409,216 @@ test("manifest update failure preserves the pending resource evidence and perfor
   assert.equal(durable.pendingResource?.kind, "network");
   assert.equal(durable.pendingResource?.name, "cyberconnect-postgres-net-0b4a1f2c-7d3e-4a56-8b90-123456789abc");
   assert.equal(docker.mutations.length, 1);
+});
+
+test("manifest persistence failures preserve durable evidence at every mutation boundary", async (t) => {
+  const cases = [
+    {
+      name: "before Docker mutation",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.currentStage === undefined,
+      expectedStage: undefined,
+      expectedMutations: 0,
+    },
+    {
+      name: "after network creation",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.currentStage === "network-create" &&
+        manifest.targets[0]?.networkId !== undefined,
+      expectedStage: "network-create",
+      expectedMutations: 1,
+    },
+    {
+      name: "after volume creation",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.currentStage === "volume-attestation" &&
+        manifest.targets[0]?.volumeCreatedAt === undefined,
+      expectedStage: "volume-attestation",
+      expectedMutations: 2,
+    },
+    {
+      name: "after container creation",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.currentStage === "container-create" &&
+        manifest.targets[0]?.containerId !== undefined,
+      expectedStage: "container-create",
+      expectedMutations: 3,
+    },
+    {
+      name: "during final manifest finalization",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.currentStage === "manifest-finalize" &&
+        manifest.status === "creating",
+      expectedStage: "manifest-finalize",
+      expectedMutations: 6,
+    },
+    {
+      name: "during final target completion",
+      predicate: (manifest: NonSecretProvisionerManifest) =>
+        manifest.status === "complete",
+      expectedStage: "manifest-finalize",
+      expectedMutations: 6,
+    },
+  ] as const;
+
+  for (const scenario of cases) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    const options = {
+      ...createOptions(stateDirectory),
+      manifestWriteObserver: failManifestWriteOnce(scenario.predicate),
+    };
+
+    await assert.rejects(
+      () => createForTest(docker, options),
+      (error: unknown) => {
+        if (scenario.expectedStage === undefined) {
+          assert.ok(error instanceof Error);
+          assert.equal(error instanceof ProvisioningOperationError, false);
+        } else {
+          assert.ok(error instanceof ProvisioningOperationError);
+          assert.equal(error.stage, scenario.expectedStage);
+          assert.equal(error.manifest.status, "partial");
+        }
+        return true;
+      },
+    );
+
+    assert.equal(docker.mutations.length, scenario.expectedMutations);
+    assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+    if (scenario.expectedStage === undefined) {
+      assert.throws(
+        () => lstatSync(join(stateDirectory, "manifest.json")),
+        /ENOENT/,
+      );
+      continue;
+    }
+
+    const durable = parseProvisionerManifestText(
+      readFileSync(join(stateDirectory, "manifest.json"), "utf8"),
+    );
+    assert.equal(durable.status, "partial");
+    assert.equal(durable.failureStage, scenario.expectedStage);
+    if (scenario.expectedStage === "network-create") {
+      assert.ok(durable.targets[0]?.networkId);
+      assert.equal(durable.targets[0]?.volumeCreatedAt, undefined);
+    } else if (scenario.expectedStage === "volume-attestation") {
+      assert.ok(durable.targets[0]?.networkId);
+      assert.equal(durable.targets[0]?.volumeCreatedAt, undefined);
+    } else if (scenario.expectedStage === "container-create") {
+      assert.ok(durable.targets[0]?.networkId);
+      assert.ok(durable.targets[0]?.volumeCreatedAt);
+      assert.ok(durable.targets[0]?.containerId);
+    } else if (scenario.expectedStage === "manifest-finalize") {
+      assert.ok(durable.targets[0]?.containerId);
+      assert.ok(durable.targets[1]?.containerId);
+    }
+  }
+});
+
+test("failure of primary and partial manifest persistence preserves prior durable evidence", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const options = {
+    ...createOptions(stateDirectory),
+    manifestWriteObserver: failManifestWrites(
+      (manifest) =>
+        manifest.currentStage === "network-create" &&
+        manifest.targets[0]?.networkId !== undefined,
+      2,
+    ),
+  };
+
+  await assert.rejects(
+    () => createForTest(docker, options),
+    (error: unknown) => {
+      assert.ok(error instanceof ProvisioningOperationError);
+      assert.equal(error.stage, "network-create");
+      assert.equal(error.manifest.status, "partial");
+      assert.ok(error.manifest.targets[0]?.networkId);
+      assert.equal(error.manifest.targets[0]?.volumeCreatedAt, undefined);
+      assert.equal(error.manifest.targets[0]?.containerId, undefined);
+      return true;
+    },
+  );
+
+  const durable = parseProvisionerManifestText(
+    readFileSync(join(stateDirectory, "manifest.json"), "utf8"),
+  );
+  assert.equal(durable.status, "creating");
+  assert.equal(durable.currentStage, "network-create");
+  assert.equal(durable.failureStage, undefined);
+  assert.equal(durable.pendingResource?.kind, "network");
+  assert.equal(durable.pendingResource?.name, "cyberconnect-postgres-net-0b4a1f2c-7d3e-4a56-8b90-123456789abc");
+  assert.equal(durable.targets[0]?.networkId, undefined);
+  assert.equal(durable.targets[0]?.volumeCreatedAt, undefined);
+  assert.equal(durable.targets[0]?.containerId, undefined);
+  assert.equal(docker.mutations.length, 1);
+  assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+});
+
+test("partial two-target provisioning preserves both target identities and operation states", async (t) => {
+  const cases = [
+    {
+      failAt: "integration:container-create",
+      stage: "container-create",
+      pendingPurpose: "integration",
+      expectedMutations: ["integration:network-create", "integration:volume-create",
+        "integration:container-create"],
+    },
+    {
+      failAt: "rehearsal:volume-create",
+      stage: "volume-create",
+      pendingPurpose: "rehearsal",
+      expectedMutations: ["integration:network-create", "integration:volume-create",
+        "integration:container-create", "rehearsal:network-create",
+        "rehearsal:volume-create"],
+    },
+  ] as const;
+
+  for (const scenario of cases) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    docker.failAt = scenario.failAt;
+
+    await assert.rejects(
+      () => createForTest(docker, createOptions(stateDirectory)),
+      (error: unknown) => {
+        assert.ok(error instanceof ProvisioningOperationError);
+        assert.equal(error.stage, scenario.stage);
+        assert.equal(error.manifest.status, "partial");
+        assert.equal(error.manifest.pendingResource?.purpose, scenario.pendingPurpose);
+        assert.equal(error.manifest.targets[0]?.runId, integrationRunId);
+        assert.equal(error.manifest.targets[1]?.runId, rehearsalRunId);
+        assert.notEqual(
+          error.manifest.targets[0]?.containerName,
+          error.manifest.targets[1]?.containerName,
+        );
+        assert.notEqual(
+          error.manifest.targets[0]?.volumeName,
+          error.manifest.targets[1]?.volumeName,
+        );
+        assert.notEqual(
+          error.manifest.targets[0]?.networkName,
+          error.manifest.targets[1]?.networkName,
+        );
+        return true;
+      },
+    );
+
+    const durable = parseProvisionerManifestText(
+      readFileSync(join(stateDirectory, "manifest.json"), "utf8"),
+    );
+    assert.equal(durable.status, "partial");
+    assert.equal(durable.failureStage, scenario.stage);
+    assert.deepEqual(docker.mutations, [...scenario.expectedMutations]);
+    assert.equal(durable.targets[0]?.runId, integrationRunId);
+    assert.equal(durable.targets[1]?.runId, rehearsalRunId);
+    assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+  }
 });
 
 test("manifest parser rejects malformed, duplicate-run, and secret-bearing state", () => {
