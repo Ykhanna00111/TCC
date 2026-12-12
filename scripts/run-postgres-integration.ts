@@ -14,8 +14,10 @@ async function main(): Promise<number> {
   let workspace: ReturnType<typeof createPostgresRunnerWorkspace> | undefined;
   try {
     workspace = createPostgresRunnerWorkspace();
-    const integration = loadPostgresTarget("integration");
-    const rehearsal = loadPostgresTarget("rehearsal");
+    const [integration, rehearsal] = await Promise.all([
+      loadPostgresTarget("integration"),
+      loadPostgresTarget("rehearsal"),
+    ]);
     let integrationProof: DisposablePostgresContainerProof | undefined;
 
     return await runOnlyAfterSafetyPreflight(

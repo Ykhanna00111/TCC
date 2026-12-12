@@ -15,6 +15,7 @@ import {
   assertEmptyPostgresCatalog,
   assertPostgresDatabaseIdentity,
   collectApplicablePostgresRoleDatabaseSettings,
+  preflightDisposablePostgresTargets,
   assertPostgresDnsResolution,
   assertPostgresRunnerHasNoDockerAccess,
   assertPostgresRunnerDeviceIsolation,
@@ -1043,6 +1044,59 @@ test("database identity requires the verified container address and a dedicated 
       `server data directory ${String(dataDirectory)} must match the independently attested PGDATA`,
     );
   }
+});
+
+test("target preflight rejects a changed cluster identity before database preflight", async () => {
+  const rehearsalTarget = parseDisposablePostgresTarget(
+    `postgresql://cyber_test_role:${dummyPassword}@${rehearsalNetworkAlias}:5432/cyberconnect_migration_test`,
+    "CYBERCONNECT_PG_MIGRATION_DATABASE_URL",
+    rehearsalNetworkAlias,
+  );
+  const rehearsalProof: DisposablePostgresContainerProof = {
+    ...containerProof,
+    containerId: otherContainerId,
+    runId: rehearsalRunId,
+    volumeName: disposablePostgresVolumeName(rehearsalRunId),
+    networkId: "rehearsal-network-id",
+    networkName: "cyberconnect-rehearsal",
+    networkAlias: rehearsalNetworkAlias,
+    clusterIdentity: "72623859790382857",
+  };
+  let databasePreflightCalls = 0;
+  let migrationCalls = 0;
+  await assert.rejects(
+    () => runOnlyAfterSafetyPreflight(
+      async () => {
+        await preflightDisposablePostgresTargets(
+          {
+            target,
+            containerId,
+            runId,
+            expectedClusterIdentity: "72623859790382858",
+          },
+          {
+            target: rehearsalTarget,
+            containerId: otherContainerId,
+            runId: rehearsalRunId,
+            expectedClusterIdentity: rehearsalProof.clusterIdentity,
+          },
+          async () => {
+            databasePreflightCalls += 1;
+            throw new Error("database preflight must not run");
+          },
+          {},
+          (_target, _id, id) => id === runId ? containerProof : rehearsalProof,
+        );
+      },
+      async () => {
+        migrationCalls += 1;
+        return 0;
+      },
+    ),
+    /cluster identity does not match provisioned bootstrap state/,
+  );
+  assert.equal(databasePreflightCalls, 0);
+  assert.equal(migrationCalls, 0);
 });
 
 test("database boundary permits only the verified target and exact PostgreSQL built-ins", () => {

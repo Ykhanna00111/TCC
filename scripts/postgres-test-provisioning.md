@@ -98,6 +98,27 @@ file remains in the protected tmpfs directory and is referenced by
 credential file only through the approved test-runner secret-state mechanism;
 do not print or copy its contents into terminal output.
 
+On an invocation that finds complete persistent state, the provisioner
+revalidates the state directory and all three manifests, rechecks the approved
+tmpfs mount, and verifies both retained application credential files before
+reporting completion. It also read-only inspects both final containers by
+persisted full ID, checks the current Docker daemon identity, and re-attests
+the pinned image, exact resource labels, internal network, exclusive volume
+mount, running/healthy state, and absence of published ports or unsafe
+configuration. Recovery does not run temporary containers.
+
+The test runner performs the same filesystem validation before it returns
+either target for use. Its existing host preflight then inspects both live
+targets, reads each cluster identity, compares it with the identity recorded
+during bootstrap, and verifies database identity, role privileges, access
+boundaries, and (where required) catalog emptiness. Both targets must pass
+before migration or tests execute. If any resource or secret is missing or
+unsafe, or persisted and live identities disagree, recovery fails closed. It
+does not recreate credentials or bootstrap sources, adopt resources, or
+mutate Docker or PostgreSQL. Preserve the state and use a separately
+authorized recovery procedure; do not treat a failed validation as a new
+provisioning run.
+
 The current Codespaces host cannot establish the exact-image runtime
 compatibility or trusted exclusive daemon control required for execution.
 The lifecycle is implemented and tested with deterministic mock adapters.

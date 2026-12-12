@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -414,6 +415,7 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
     private nextBootstrapId = 1;
 
     async inspectEntrypointScript(reference: string): Promise<string> {
+      this.calls.push("inspectEntrypointScript");
       if (reference !== postgresReference) {
         throw new Error("unexpected entrypoint script request");
       }
@@ -620,6 +622,13 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
     ) {}
 
     async inspectMount(path: string) {
+      if (!path.startsWith("/dev/shm/") && path !== "/dev/shm") {
+        return {
+          target: "/",
+          filesystemType: "overlay",
+          options: ["rw", "nosuid", "nodev"],
+        };
+      }
       return {
         target: this.target,
         filesystemType: this.filesystemType,
@@ -630,19 +639,21 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
 
   class FakeSecretDirectoryFactory implements SecretDirectoryFactory {
     readonly paths: string[] = [];
+    readonly removals: string[] = [];
   constructor(
     readonly parent = "/dev/shm",
     private readonly mode = 0o700,
   ) {}
 
     async create(): Promise<string> {
-      const path = mkdtempSync(join(tmpdir(), "cyberconnect-pg-secret-"));
+      const path = mkdtempSync(join(this.parent, "cyberconnect-pg-secrets-"));
       chmodSync(path, this.mode);
       this.paths.push(path);
       return path;
     }
 
     async remove(path: string): Promise<void> {
+      this.removals.push(path);
       rmSync(path, { recursive: true, force: true });
     }
 }
@@ -1655,7 +1666,7 @@ test("complete existing bootstrap state requires fresh interactive authorization
   });
 
   await createForTest(docker, createOptions(stateDirectory));
-  await withExactTerminalAuthorization(
+  const report = await withExactTerminalAuthorization(
     () => bootstrapPostgresTargets(docker, {
       environment: safeEnvironment(),
       stateDirectory,
@@ -1664,6 +1675,36 @@ test("complete existing bootstrap state requires fresh interactive authorization
     }),
   );
   const mutationCount = docker.mutations.length;
+  const entrypointInspectionCount = docker.calls.filter(
+    (call) => call === "inspectEntrypointScript",
+  ).length;
+  const secretPaths = [...factory.paths];
+  const connectionFiles = report.manifest.targets.map((target) =>
+    readFileSync(join(target.secretDirectory!, "application", "connection.json")),
+  );
+
+  const recovered = await withExactTerminalAuthorization(
+    () => bootstrapPostgresTargets(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      mountInspector: new FakeSecretMountInspector(),
+      secretDirectoryFactory: factory,
+    }),
+  );
+  assert.equal(recovered.status, "complete");
+  assert.equal(recovered.manifest.targets.length, 2);
+  assert.deepEqual(factory.paths, secretPaths);
+  assert.deepEqual(
+    recovered.manifest.targets.map((target) =>
+      readFileSync(join(target.secretDirectory!, "application", "connection.json")),
+    ),
+    connectionFiles,
+  );
+  assert.equal(docker.mutations.length, mutationCount);
+  assert.equal(
+    docker.calls.filter((call) => call === "inspectEntrypointScript").length,
+    entrypointInspectionCount,
+  );
 
   await assert.rejects(
     () => withNonInteractiveTerminal(
@@ -1677,6 +1718,413 @@ test("complete existing bootstrap state requires fresh interactive authorization
     /interactive terminal/,
   );
   assert.equal(docker.mutations.length, mutationCount);
+});
+
+test("existing complete state fails closed for missing, unsafe, or inconsistent recovery material", async () => {
+  const scenarios: {
+    name: string;
+    mutate?: (
+      stateDirectory: string,
+      report: Awaited<ReturnType<typeof bootstrapPostgresTargets>>,
+      docker: FakeBootstrapAdapter,
+    ) => void;
+    options?: (
+      inspector: SecretMountInspector,
+      factory: FakeSecretDirectoryFactory,
+    ) => Partial<BootstrapProvisioningOptions>;
+  }[] = [
+    {
+      name: "integration secret directory missing",
+      mutate: (_stateDirectory, report) =>
+        rmSync(report.manifest.targets[0]!.secretDirectory!, { recursive: true }),
+    },
+    {
+      name: "rehearsal secret directory missing",
+      mutate: (_stateDirectory, report) =>
+        rmSync(report.manifest.targets[1]!.secretDirectory!, { recursive: true }),
+    },
+    {
+      name: "both tmpfs directories disappeared while manifests persist",
+      mutate: (_stateDirectory, report) => {
+        for (const target of report.manifest.targets) {
+          rmSync(target.secretDirectory!, { recursive: true });
+        }
+      },
+    },
+    {
+      name: "application directory missing",
+      mutate: (_stateDirectory, report) =>
+        rmSync(join(report.manifest.targets[0]!.secretDirectory!, "application"), {
+          recursive: true,
+        }),
+    },
+    {
+      name: "connection credential missing",
+      mutate: (_stateDirectory, report) =>
+        rmSync(join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json")),
+    },
+    {
+      name: "secret parent missing",
+      options: () => ({
+        secretDirectoryFactory: new FakeSecretDirectoryFactory(
+          `/run/user/${process.getuid?.()}`,
+        ),
+      }),
+    },
+    {
+      name: "tmpfs mount unavailable",
+      options: () => ({
+        mountInspector: {
+          inspectMount: async () => {
+            throw new Error("Protected secret mount could not be inspected");
+          },
+        },
+      }),
+    },
+    {
+      name: "wrong mount target",
+      options: () => ({
+        mountInspector: new FakeSecretMountInspector("/run/user/99999"),
+      }),
+    },
+    {
+      name: "missing tmpfs mount option",
+      options: () => ({
+        mountInspector: new FakeSecretMountInspector("/dev/shm", "tmpfs", ["rw", "nodev"]),
+      }),
+    },
+    {
+      name: "persistent state is on tmpfs",
+      options: () => ({
+        mountInspector: {
+          inspectMount: async (path: string) => path.startsWith("/dev/shm")
+            ? {
+              target: "/dev/shm",
+              filesystemType: "tmpfs",
+              options: ["rw", "nosuid", "nodev"],
+            }
+            : {
+              target: "/",
+              filesystemType: "tmpfs",
+              options: ["rw", "nosuid", "nodev"],
+            },
+        },
+      }),
+    },
+    {
+      name: "secret directory is a symbolic link",
+      mutate: (stateDirectory, report) => {
+        const path = report.manifest.targets[0]!.secretDirectory!;
+        const saved = `${path}-saved`;
+        renameSync(path, saved);
+        symlinkSync(saved, path);
+      },
+    },
+    {
+      name: "application directory is a symbolic link",
+      mutate: (stateDirectory, report) => {
+        const path = join(report.manifest.targets[0]!.secretDirectory!, "application");
+        const saved = `${path}-saved`;
+        renameSync(path, saved);
+        symlinkSync(saved, path);
+      },
+    },
+    {
+      name: "connection file is a symbolic link",
+      mutate: (stateDirectory, report) => {
+        const path = join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json");
+        const saved = `${path}.saved`;
+        renameSync(path, saved);
+        symlinkSync(saved, path);
+      },
+    },
+    {
+      name: "connection path is not a regular file",
+      mutate: (_stateDirectory, report) => {
+        const path = join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json");
+        rmSync(path);
+        mkdirSync(path, { mode: 0o700 });
+      },
+    },
+    {
+      name: "secret directory has incorrect permissions",
+      mutate: (_stateDirectory, report) =>
+        chmodSync(report.manifest.targets[0]!.secretDirectory!, 0o755),
+    },
+    {
+      name: "secret directory has incorrect owner",
+      options: (inspector) => ({
+        mountInspector: {
+          async inspectMount(path: string) {
+            const result = await inspector.inspectMount(path);
+            if (path === "/dev/shm") {
+              const actualUid = process.getuid?.() ?? 0;
+              Object.defineProperty(process, "getuid", {
+                configurable: true,
+                value: () => actualUid + 1,
+              });
+            }
+            return result;
+          },
+        },
+      }),
+    },
+    {
+      name: "application directory has incorrect permissions",
+      mutate: (_stateDirectory, report) =>
+        chmodSync(join(report.manifest.targets[0]!.secretDirectory!, "application"), 0o755),
+    },
+    {
+      name: "connection file has incorrect permissions",
+      mutate: (_stateDirectory, report) =>
+        chmodSync(join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json"), 0o600),
+    },
+    {
+      name: "connection JSON is malformed",
+      mutate: (_stateDirectory, report) => {
+        const path = join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json");
+        chmodSync(path, 0o600);
+        writeFileSync(path, "{", { mode: 0o400 });
+        chmodSync(path, 0o400);
+      },
+    },
+    {
+      name: "connection URL is empty",
+      mutate: (_stateDirectory, report) => {
+        const path = join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json");
+        const value = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+        value.databaseUrl = "";
+        chmodSync(path, 0o600);
+        writeFileSync(path, JSON.stringify(value), { mode: 0o400 });
+        chmodSync(path, 0o400);
+      },
+    },
+    {
+      name: "secret state run ID disagrees with bootstrap state",
+      mutate: (stateDirectory) => {
+        const path = join(stateDirectory, "secret-state.json");
+        const state = JSON.parse(readFileSync(path, "utf8")) as SecretStateManifest;
+        const targets = [...state.targets] as [SecretStateManifest["targets"][0], SecretStateManifest["targets"][1]];
+        targets[0] = { ...targets[0], runId: parseProvisionerRunId(rehearsalRunId) };
+        writeFileSync(path, JSON.stringify({ ...state, targets }), { mode: 0o600 });
+        chmodSync(path, 0o600);
+      },
+    },
+    {
+      name: "database identity disagrees between manifests",
+      mutate: (stateDirectory) => {
+        const path = join(stateDirectory, "secret-state.json");
+        const state = JSON.parse(readFileSync(path, "utf8")) as SecretStateManifest;
+        const targets = [...state.targets] as [SecretStateManifest["targets"][0], SecretStateManifest["targets"][1]];
+        targets[0] = { ...targets[0], roleName: "cyberconnect_app_other" };
+        writeFileSync(path, JSON.stringify({ ...state, targets }), { mode: 0o600 });
+        chmodSync(path, 0o600);
+      },
+    },
+    {
+      name: "secret directory path disagrees between manifests",
+      mutate: (stateDirectory) => {
+        const path = join(stateDirectory, "bootstrap-state.json");
+        const state = JSON.parse(readFileSync(path, "utf8")) as BootstrapStateManifest;
+        const targets = [...state.targets] as [BootstrapStateManifest["targets"][0], BootstrapStateManifest["targets"][1]];
+        targets[0] = { ...targets[0], secretDirectory: join("/dev/shm", "cyberconnect-pg-secrets-other") };
+        writeFileSync(path, JSON.stringify({ ...state, targets }), { mode: 0o600 });
+        chmodSync(path, 0o600);
+      },
+    },
+    {
+      name: "secret reference ID is inconsistent",
+      mutate: (stateDirectory) => {
+        const path = join(stateDirectory, "secret-state.json");
+        const state = JSON.parse(readFileSync(path, "utf8")) as SecretStateManifest;
+        const targets = [...state.targets] as [SecretStateManifest["targets"][0], SecretStateManifest["targets"][1]];
+        targets[0] = {
+          ...targets[0],
+          applicationCredentialReference: {
+            provider: "private-file",
+            referenceId: `connection-${rehearsalRunId}`,
+          },
+        };
+        writeFileSync(path, JSON.stringify({ ...state, targets }), { mode: 0o600 });
+        chmodSync(path, 0o600);
+      },
+    },
+    {
+      name: "bootstrap resource manifest path is inconsistent",
+      mutate: (stateDirectory) => {
+        const path = join(stateDirectory, "bootstrap-state.json");
+        const state = JSON.parse(readFileSync(path, "utf8")) as BootstrapStateManifest;
+        writeFileSync(path, JSON.stringify({
+          ...state,
+          resourceManifestPath: join(stateDirectory, "wrong-manifest.json"),
+        }), { mode: 0o600 });
+        chmodSync(path, 0o600);
+      },
+    },
+    {
+      name: "bootstrap secret source was not retired",
+      mutate: (_stateDirectory, report) => {
+        const path = report.manifest.targets[0]!.bootstrapSecretDirectory!;
+        mkdirSync(path, { mode: 0o700 });
+        writeFileSync(join(path, "bootstrap-password"), "retired-secret", { mode: 0o400 });
+      },
+    },
+    {
+      name: "integration container is missing",
+      mutate: (_stateDirectory, report, docker) =>
+        docker.containers.delete(report.manifest.targets[0]!.containerId!),
+    },
+    {
+      name: "rehearsal container is missing",
+      mutate: (_stateDirectory, report, docker) =>
+        docker.containers.delete(report.manifest.targets[1]!.containerId!),
+    },
+    {
+      name: "container ID changed",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.Id = "9".repeat(64);
+      },
+    },
+    {
+      name: "container is stopped",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.State.Running = false;
+        container.State.Status = "exited";
+      },
+    },
+    {
+      name: "container is unhealthy",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.State.Health = { Status: "unhealthy" };
+      },
+    },
+    {
+      name: "wrong pinned image",
+      mutate: (_stateDirectory, report, docker) => {
+        docker.images.set(postgresReference, postgresImage({
+          RepoDigests: [`docker.io/library/postgres@sha256:${"f".repeat(64)}`],
+        }));
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.Config.Image = "postgres:latest";
+      },
+    },
+    {
+      name: "wrong network identity",
+      mutate: (_stateDirectory, report, docker) => {
+        const target = report.manifest.targets[0]!;
+        docker.networks.get(target.networkName)!.Id = "9".repeat(64);
+      },
+    },
+    {
+      name: "wrong volume attachment",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.Mounts[0]!.Name = "unexpected-volume";
+        container.HostConfig.Mounts![0]!.Source = "unexpected-volume";
+      },
+    },
+    {
+      name: "unexpected published port",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.HostConfig.PortBindings = { "5432/tcp": [] };
+      },
+    },
+    {
+      name: "container configuration drift",
+      mutate: (_stateDirectory, report, docker) => {
+        const container = docker.containers.get(report.manifest.targets[0]!.containerId!)!;
+        container.HostConfig.Privileged = true;
+      },
+    },
+    {
+      name: "Docker daemon identity changed",
+      mutate: (_stateDirectory, _report, docker) => {
+        docker.daemon = { ...safeDaemonInfo, ID: "different-daemon-identity" };
+      },
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const stateDirectory = createStateDirectory();
+    const docker = new FakeBootstrapAdapter();
+    const factory = new FakeSecretDirectoryFactory();
+    const uidDescriptor = Object.getOwnPropertyDescriptor(process, "getuid");
+    try {
+      await createForTest(docker, createOptions(stateDirectory));
+      const report = await withExactTerminalAuthorization(
+        () => bootstrapPostgresTargets(docker, {
+          environment: safeEnvironment(),
+          stateDirectory,
+          mountInspector: new FakeSecretMountInspector(),
+          secretDirectoryFactory: factory,
+        }),
+      );
+      const mutationCount = docker.mutations.length;
+      const entrypointInspectionCount = docker.calls.filter(
+        (call) => call === "inspectEntrypointScript",
+      ).length;
+      const factoryPaths = [...factory.paths];
+      const removals = [...factory.removals];
+      const retainedCredential = readFileSync(
+        join(report.manifest.targets[0]!.secretDirectory!, "application", "connection.json"),
+        "utf8",
+      );
+      scenario.mutate?.(stateDirectory, report, docker);
+      const resourceBefore = readFileSync(join(stateDirectory, "manifest.json"));
+      const bootstrapBefore = readFileSync(join(stateDirectory, "bootstrap-state.json"));
+      const secretBefore = readFileSync(join(stateDirectory, "secret-state.json"));
+      const extraOptions = scenario.options?.(
+        new FakeSecretMountInspector(),
+        factory,
+      ) ?? {};
+      await assert.rejects(
+        () => withExactTerminalAuthorization(
+          () => bootstrapPostgresTargets(docker, {
+            environment: safeEnvironment(),
+            stateDirectory,
+            mountInspector: new FakeSecretMountInspector(),
+            secretDirectoryFactory: factory,
+            ...extraOptions,
+          }),
+        ),
+        (error: unknown) => {
+          assert.ok(error instanceof Error, scenario.name);
+          assert.equal(error.message.includes(retainedCredential), false, scenario.name);
+          assert.equal(error.message.length < 200, true, scenario.name);
+          return true;
+        },
+        scenario.name,
+      );
+      assert.equal(docker.mutations.length, mutationCount, scenario.name);
+      assert.equal(
+        docker.calls.filter((call) => call === "inspectEntrypointScript").length,
+        entrypointInspectionCount,
+        `${scenario.name}: recovery must not run a temporary Docker container`,
+      );
+      assert.deepEqual(factory.paths, factoryPaths, scenario.name);
+      assert.deepEqual(factory.removals, removals, scenario.name);
+      assert.deepEqual(readFileSync(join(stateDirectory, "manifest.json")), resourceBefore, scenario.name);
+      assert.deepEqual(readFileSync(join(stateDirectory, "bootstrap-state.json")), bootstrapBefore, scenario.name);
+      assert.deepEqual(readFileSync(join(stateDirectory, "secret-state.json")), secretBefore, scenario.name);
+    } finally {
+      if (uidDescriptor) {
+        Object.defineProperty(process, "getuid", uidDescriptor);
+      }
+      rmSync(stateDirectory, { recursive: true, force: true });
+      for (const path of factory.paths) {
+        rmSync(path, { recursive: true, force: true });
+        rmSync(`${path}-saved`, { recursive: true, force: true });
+        rmSync(join(path, "application", "connection.json.saved"), {
+          recursive: true,
+          force: true,
+        });
+      }
+    }
+  }
 });
 
 test("bootstrap failure injection preserves partial state and stops subsequent mutation", async (t) => {

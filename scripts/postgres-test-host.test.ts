@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -31,6 +33,9 @@ import {
   type VerifiedPostgresDatabase,
 } from "../server/postgres-test-safety";
 import {
+  makePlannedPostgresTargets,
+} from "./postgres-test-provisioner";
+import {
   buildPostgresRunnerCreateArguments,
   isPathWithinDirectory,
   runPostgresTestRunner,
@@ -45,7 +50,7 @@ import {
   type PostgresRunnerHostAdapter,
 } from "./postgres-test-host";
 
-test("protected target loading rejects incomplete secret and bootstrap state", (t) => {
+test("protected target loading rejects incomplete secret and bootstrap state", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "cyberconnect-pg-state-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const secretDirectory = join(directory, "protected");
@@ -118,7 +123,7 @@ test("protected target loading rejects incomplete secret and bootstrap state", (
       },
     ],
   };
-  writeFileSync(secretStatePath, JSON.stringify(secretState));
+  writeFileSync(secretStatePath, JSON.stringify(secretState), { mode: 0o600 });
   const previous = process.env.CYBERCONNECT_PG_TEST_SECRET_STATE;
   process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = secretStatePath;
   t.after(() => {
@@ -128,7 +133,7 @@ test("protected target loading rejects incomplete secret and bootstrap state", (
       process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = previous;
     }
   });
-  assert.throws(
+  await assert.rejects(
     () => loadPostgresTarget("integration"),
     /secret state is not complete/,
   );
@@ -136,7 +141,7 @@ test("protected target loading rejects incomplete secret and bootstrap state", (
   writeFileSync(secretStatePath, JSON.stringify({
     ...secretState,
     status: "complete",
-  }));
+  }), { mode: 0o600 });
   const bootstrapStatePath = join(directory, "bootstrap-state.json");
   writeFileSync(bootstrapStatePath, JSON.stringify({
     schemaVersion: 1,
@@ -181,10 +186,116 @@ test("protected target loading rejects incomplete secret and bootstrap state", (
         roleName: `cyberconnect_app_${rehearsalRunId.replace(/-/g, "")}`,
       },
     ],
-  }));
-  assert.throws(
+  }), { mode: 0o600 });
+  await assert.rejects(
     () => loadPostgresTarget("integration"),
     /bootstrap state is not complete/,
+  );
+});
+
+test("runner target loading validates persisted manifests and secret files before returning credentials", async (t) => {
+  const { stateDirectory, secretDirectories } = createCompleteProtectedFixture();
+  t.after(() => {
+    rmSync(stateDirectory, { recursive: true, force: true });
+    for (const secretDirectory of secretDirectories) {
+      rmSync(secretDirectory, { recursive: true, force: true });
+      rmSync(`${secretDirectory}/application/connection.json.saved`, {
+        force: true,
+      });
+    }
+  });
+  const secretStatePath = join(stateDirectory, "secret-state.json");
+  const previous = process.env.CYBERCONNECT_PG_TEST_SECRET_STATE;
+  const previousMigration = process.env.CYBERCONNECT_PG_MIGRATION_SECRET_STATE;
+  process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = secretStatePath;
+  process.env.CYBERCONNECT_PG_MIGRATION_SECRET_STATE = secretStatePath;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.CYBERCONNECT_PG_TEST_SECRET_STATE;
+    } else {
+      process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = previous;
+    }
+    if (previousMigration === undefined) {
+      delete process.env.CYBERCONNECT_PG_MIGRATION_SECRET_STATE;
+    } else {
+      process.env.CYBERCONNECT_PG_MIGRATION_SECRET_STATE = previousMigration;
+    }
+  });
+  const mountInspector = {
+    async inspectMount(path: string) {
+      return path.startsWith("/dev/shm")
+        ? {
+          target: "/dev/shm",
+          filesystemType: "tmpfs",
+          options: ["rw", "nosuid", "nodev"],
+        }
+        : {
+          target: "/",
+          filesystemType: "overlay",
+          options: ["rw", "nosuid", "nodev"],
+        };
+    },
+  };
+  const integration = await loadPostgresTarget("integration", mountInspector);
+  const rehearsal = await loadPostgresTarget("rehearsal", mountInspector);
+  assert.equal(integration.target.databaseName, `cyberconnect_test_${integrationRunId.replace(/-/g, "")}`);
+  assert.equal(integration.target.username, `cyberconnect_app_${integrationRunId.replace(/-/g, "")}`);
+  assert.equal(rehearsal.target.databaseName, `cyberconnect_test_${rehearsalRunId.replace(/-/g, "")}`);
+
+  const credentialPath = join(secretDirectories[0], "application", "connection.json");
+  const credentialContents = readFileSync(credentialPath, "utf8");
+  const credentialValue = JSON.parse(credentialContents) as Record<string, unknown>;
+  const restoreCredential = () => {
+    rmSync(credentialPath, { recursive: true, force: true });
+    writeFileSync(credentialPath, credentialContents, { mode: 0o400 });
+    chmodSync(credentialPath, 0o400);
+  };
+
+  rmSync(credentialPath);
+  await assert.rejects(
+    () => loadPostgresTarget("integration", mountInspector),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message.includes(password), false);
+      assert.equal(error.message.includes(credentialValue.databaseUrl as string), false);
+      return true;
+    },
+  );
+  restoreCredential();
+
+  const savedCredentialPath = `${credentialPath}.saved`;
+  renameSync(credentialPath, savedCredentialPath);
+  symlinkSync(savedCredentialPath, credentialPath);
+  await assert.rejects(
+    () => loadPostgresTarget("integration", mountInspector),
+    /credential file is missing or unsafe|unsafe ownership or permissions/,
+  );
+  rmSync(credentialPath);
+  renameSync(savedCredentialPath, credentialPath);
+
+  chmodSync(credentialPath, 0o600);
+  await assert.rejects(
+    () => loadPostgresTarget("integration", mountInspector),
+    /unsafe ownership or permissions/,
+  );
+  chmodSync(credentialPath, 0o400);
+
+  chmodSync(credentialPath, 0o600);
+  writeFileSync(credentialPath, "{", { mode: 0o400 });
+  chmodSync(credentialPath, 0o400);
+  await assert.rejects(
+    () => loadPostgresTarget("integration", mountInspector),
+    /malformed/,
+  );
+  restoreCredential();
+
+  credentialValue.databaseUrl = "postgresql://not-the-role:secret@wrong-host:1111/wrong-database";
+  chmodSync(credentialPath, 0o600);
+  writeFileSync(credentialPath, JSON.stringify(credentialValue), { mode: 0o400 });
+  chmodSync(credentialPath, 0o400);
+  await assert.rejects(
+    () => loadPostgresTarget("integration", mountInspector),
+    /malformed/,
   );
 });
 
@@ -195,6 +306,142 @@ const integrationContainerId = "a".repeat(64);
 const rehearsalContainerId = "d".repeat(64);
 const runnerContainerId = "b".repeat(64);
 const password = "runner-unit-test-password-0123456789-ABC";
+
+function createCompleteProtectedFixture() {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "cyberconnect-pg-recovery-state-"));
+  const planned = makePlannedPostgresTargets([integrationRunId, rehearsalRunId]);
+  const resourceManifestPath = join(stateDirectory, "manifest.json");
+  const updatedAt = new Date().toISOString();
+  const timestamps = {
+    compatibilityVerifiedAt: updatedAt,
+    bootstrapCreatedAt: updatedAt,
+    bootstrapStartedAt: updatedAt,
+    databaseInitializedAt: updatedAt,
+    databaseVerifiedAt: updatedAt,
+    bootstrapStoppedAt: updatedAt,
+    bootstrapRemovedAt: updatedAt,
+    secretSourceDeletedAt: updatedAt,
+    finalStartedAt: updatedAt,
+    finalAttestedAt: updatedAt,
+    readyAt: updatedAt,
+  };
+  const secretDirectories = planned.map(() =>
+    mkdtempSync(join("/dev/shm", "cyberconnect-pg-secrets-"))
+  ) as [string, string];
+  const targets = planned.map((target, index) => {
+    const secretDirectory = secretDirectories[index]!;
+    const applicationDirectory = join(secretDirectory, "application");
+    mkdirSync(applicationDirectory, { mode: 0o700 });
+    const databaseName = `cyberconnect_test_${target.runId.replace(/-/g, "")}`;
+    const roleName = `cyberconnect_app_${target.runId.replace(/-/g, "")}`;
+    const connectionPath = join(applicationDirectory, "connection.json");
+    writeFileSync(connectionPath, JSON.stringify({
+      databaseUrl:
+        `postgresql://${roleName}:${password}@${target.networkAlias}:5432/${databaseName}`,
+      databaseName,
+      roleName,
+      runId: target.runId,
+    }), { mode: 0o400 });
+    chmodSync(connectionPath, 0o400);
+    return {
+      purpose: target.purpose,
+      runId: target.runId,
+      containerName: target.containerName,
+      containerId: index === 0 ? integrationContainerId : rehearsalContainerId,
+      volumeName: target.volumeName,
+      networkName: target.networkName,
+      networkAlias: target.networkAlias,
+      databaseName,
+      roleName,
+      bootstrapContainerName: `cyberconnect-postgres-bootstrap-${target.runId}`,
+      bootstrapContainerId: `${index === 0 ? "e" : "f"}${"a".repeat(63)}`,
+      clusterIdentity: index === 0 ? "123456789012345678" : "223456789012345678",
+      secretDirectory,
+      bootstrapSecretDirectory: join(secretDirectory, "bootstrap"),
+      applicationCredentialReference: {
+        provider: "private-file",
+        referenceId: `connection-${target.runId}`,
+      },
+      ...timestamps,
+    };
+  });
+  const resourceTargets = planned.map((target, index) => ({
+    purpose: target.purpose,
+    runId: target.runId,
+    containerName: target.containerName,
+    containerId: index === 0 ? integrationContainerId : rehearsalContainerId,
+    volumeName: target.volumeName,
+    volumeCreatedAt: updatedAt,
+    networkName: target.networkName,
+    networkAlias: target.networkAlias,
+    networkId: `${index === 0 ? "c" : "d"}${"a".repeat(63)}`,
+    networkCreatedAt: updatedAt,
+    containerCreatedAt: updatedAt,
+    labels: target.containerLabels,
+    volumeLabels: target.volumeLabels,
+    networkLabels: target.networkLabels,
+  }));
+  const provisionerManifest = {
+    schemaVersion: 2,
+    status: "complete",
+    updatedAt,
+    daemonId: "daemon-identity-1234",
+    operatorConfirmedExclusiveDaemonControl: true,
+    postgresImageReference:
+      `docker.io/library/postgres@sha256:${APPROVED_POSTGRES_IMAGE_DIGEST}`,
+    targets: resourceTargets,
+  };
+  const bootstrapState = {
+    schemaVersion: 1,
+    status: "complete",
+    updatedAt,
+    resourceManifestPath,
+    daemonId: "daemon-identity-1234",
+    postgresImageReference:
+      `docker.io/library/postgres@sha256:${APPROVED_POSTGRES_IMAGE_DIGEST}`,
+    targets,
+  };
+  const secretState = {
+    schemaVersion: 1,
+    status: "complete",
+    updatedAt,
+    resourceManifestPath,
+    targets: planned.map((target, index) => ({
+      purpose: target.purpose,
+      runId: target.runId,
+      databaseName: targets[index]!.databaseName,
+      roleName: targets[index]!.roleName,
+      secretDirectory: secretDirectories[index],
+      bootstrapPasswordReference: {
+        provider: "private-file",
+        referenceId: `bootstrap-${target.runId}`,
+      },
+      applicationPasswordReference: {
+        provider: "private-file",
+        referenceId: `application-${target.runId}`,
+      },
+      bootstrapSqlReference: {
+        provider: "private-file",
+        referenceId: `sql-${target.runId}`,
+      },
+      applicationCredentialReference: {
+        provider: "private-file",
+        referenceId: `connection-${target.runId}`,
+      },
+    })),
+  };
+  for (const [name, value] of [
+    ["manifest.json", provisionerManifest],
+    ["bootstrap-state.json", bootstrapState],
+    ["secret-state.json", secretState],
+  ] as const) {
+    writeFileSync(join(stateDirectory, name), `${JSON.stringify(value, null, 2)}\n`, {
+      mode: 0o600,
+    });
+  }
+  chmodSync(stateDirectory, 0o700);
+  return { stateDirectory, secretDirectories };
+}
 
 interface WorkspaceFixture {
   parent: string;

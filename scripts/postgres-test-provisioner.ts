@@ -1,13 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import {
+  constants as fsConstants,
   chmodSync,
   closeSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -17,7 +20,7 @@ import {
 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   APPROVED_POSTGRES_IMAGE_DIGEST,
   APPROVED_POSTGRES_RUNNER_IMAGE,
@@ -28,6 +31,7 @@ import {
   assertLocalDockerEndpoint,
   assertPostgresContainerEnvironment,
   parsePostgresDataDirectory,
+  type DisposablePostgresContainerProof,
   type DisposablePostgresTarget,
   type DockerContainerInspection,
   type DockerImageInspection,
@@ -852,21 +856,15 @@ export async function createProtectedSecretDirectory(
     if (
       stat.isSymbolicLink() ||
       !stat.isDirectory() ||
-      (stat.mode & 0o777) !== 0o700 ||
+      (stat.mode & 0o7777) !== 0o700 ||
       typeof process.getuid === "function" && stat.uid !== process.getuid()
     ) {
       throw new Error("Protected secret directory permissions are unsafe");
     }
-    const mount = await mountInspector.inspectMount(path);
-    if (
-      mount.filesystemType !== "tmpfs" ||
-      mount.target !== factory.parent ||
-      !mount.options.includes("rw") ||
-      !mount.options.includes("nosuid") ||
-      !mount.options.includes("nodev")
-    ) {
-      throw new Error("Protected secret directory is not on a verified tmpfs");
-    }
+    assertVerifiedSecretMount(
+      await mountInspector.inspectMount(path),
+      factory.parent,
+    );
     return path;
   } catch (error) {
     await factory.remove(path);
@@ -2820,6 +2818,488 @@ function ensurePrivateStateDirectory(path: string): string {
   return absolutePath;
 }
 
+function assertPrivateStateDirectory(path: string): string {
+  if (!isAbsolute(path) || path.includes("\0") || path.split(sep).includes("..")) {
+    throw new Error("Provisioner state directory must be an absolute safe path");
+  }
+  const absolutePath = resolve(path);
+  if (absolutePath === sep || absolutePath !== path) {
+    throw new Error("Provisioner state directory path is not canonical or is the filesystem root");
+  }
+  let current: string = sep;
+  for (const component of absolutePath.split(sep).filter(Boolean)) {
+    current = current === sep ? `${current}${component}` : `${current}${sep}${component}`;
+    const stat = lstatOrNull(current);
+    if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error("Provisioner state directory path is unsafe or missing");
+    }
+  }
+  const stat = lstatSync(absolutePath);
+  const uid = process.getuid?.();
+  if (
+    realpathSync(absolutePath) !== absolutePath ||
+    stat.isSymbolicLink() ||
+    !stat.isDirectory() ||
+    (stat.mode & 0o7777) !== 0o700 ||
+    uid === undefined ||
+    stat.uid !== uid
+  ) {
+    throw new Error("Provisioner state directory must be canonical, owned by this user, and mode 0700");
+  }
+  return absolutePath;
+}
+
+function parsePrivateJson(text: string, description: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`${description} is malformed`);
+  }
+}
+
+function readProtectedFile(
+  path: string,
+  expectedMode: number,
+  description: string,
+): string {
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    const stat = fstatSync(descriptor);
+    const pathStat = lstatSync(path);
+    const uid = process.getuid?.();
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1 ||
+      (stat.mode & 0o7777) !== expectedMode ||
+      uid === undefined ||
+      stat.uid !== uid ||
+      pathStat.isSymbolicLink() ||
+      !pathStat.isFile() ||
+      pathStat.dev !== stat.dev ||
+      pathStat.ino !== stat.ino ||
+      realpathSync(path) !== path
+    ) {
+      throw new Error(`${description} has unsafe ownership or permissions`);
+    }
+    return readFileSync(descriptor, { encoding: "utf8" });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(description)) {
+      throw error;
+    }
+    throw new Error(`${description} is missing or unsafe`);
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+function assertProtectedDirectory(
+  path: string,
+  expectedParent: string | undefined,
+  description: string,
+): number {
+  const uid = process.getuid?.();
+  let descriptor: number | undefined;
+  try {
+    if (
+      !isAbsolute(path) ||
+      resolve(path) !== path ||
+      expectedParent !== undefined && dirname(path) !== expectedParent ||
+      realpathSync(path) !== path
+    ) {
+      throw new Error(`${description} has an unsafe path`);
+    }
+    const stat = lstatSync(path);
+    if (
+      stat.isSymbolicLink() ||
+      !stat.isDirectory() ||
+      (stat.mode & 0o7777) !== 0o700 ||
+      uid === undefined ||
+      stat.uid !== uid
+    ) {
+      throw new Error(`${description} has unsafe ownership or permissions`);
+    }
+    descriptor = openSync(
+      path,
+      fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW,
+    );
+    const openedStat = fstatSync(descriptor);
+    if (
+      !openedStat.isDirectory() ||
+      openedStat.dev !== stat.dev ||
+      openedStat.ino !== stat.ino ||
+      openedStat.uid !== uid ||
+      (openedStat.mode & 0o7777) !== 0o700
+    ) {
+      throw new Error(`${description} changed during inspection`);
+    }
+    return descriptor;
+  } catch (error) {
+    if (descriptor !== undefined) closeSync(descriptor);
+    if (error instanceof Error && error.message.startsWith(description)) {
+      throw error;
+    }
+    throw new Error(`${description} is missing or unsafe`);
+  }
+}
+
+function readApplicationCredential(
+  secretDirectory: string,
+  applicationPath: string,
+): unknown {
+  const secretDescriptor = assertProtectedDirectory(
+    secretDirectory,
+    undefined,
+    "Protected secret directory",
+  );
+  let applicationDescriptor: number | undefined;
+  let credentialDescriptor: number | undefined;
+  try {
+    const uid = process.getuid?.();
+    const applicationStat = lstatSync(applicationPath);
+    if (
+      resolve(applicationPath) !== applicationPath ||
+      dirname(applicationPath) !== secretDirectory ||
+      realpathSync(applicationPath) !== applicationPath ||
+      applicationStat.isSymbolicLink() ||
+      !applicationStat.isDirectory() ||
+      (applicationStat.mode & 0o7777) !== 0o700 ||
+      uid === undefined ||
+      applicationStat.uid !== uid
+    ) {
+      throw new Error("Application credential directory has unsafe ownership or permissions");
+    }
+    applicationDescriptor = openSync(
+      `/proc/self/fd/${secretDescriptor}/application`,
+      fsConstants.O_RDONLY | fsConstants.O_DIRECTORY | fsConstants.O_NOFOLLOW,
+    );
+    const openedApplicationStat = fstatSync(applicationDescriptor);
+    if (
+      !openedApplicationStat.isDirectory() ||
+      openedApplicationStat.dev !== applicationStat.dev ||
+      openedApplicationStat.ino !== applicationStat.ino ||
+      openedApplicationStat.uid !== uid ||
+      (openedApplicationStat.mode & 0o7777) !== 0o700
+    ) {
+      throw new Error("Application credential directory changed during inspection");
+    }
+    credentialDescriptor = openSync(
+      `/proc/self/fd/${applicationDescriptor}/connection.json`,
+      fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+    );
+    const stat = fstatSync(credentialDescriptor);
+    const credentialPath = join(applicationPath, "connection.json");
+    const pathStat = lstatSync(credentialPath);
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1 ||
+      (stat.mode & 0o7777) !== 0o400 ||
+      uid === undefined ||
+      stat.uid !== uid ||
+      pathStat.isSymbolicLink() ||
+      !pathStat.isFile() ||
+      pathStat.dev !== stat.dev ||
+      pathStat.ino !== stat.ino ||
+      realpathSync(credentialPath) !== credentialPath
+    ) {
+      throw new Error("Application credential file has unsafe ownership or permissions");
+    }
+    const contents = readFileSync(credentialDescriptor, { encoding: "utf8" });
+    const parsed = parsePrivateJson(contents, "Application credential file");
+    if (
+      readdirSync(`/proc/self/fd/${secretDescriptor}`).sort().join("\0") !== "application" ||
+      readdirSync(`/proc/self/fd/${applicationDescriptor}`).sort().join("\0") !== "connection.json"
+    ) {
+      throw new Error("Protected secret directories contain unexpected files");
+    }
+    return parsed;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Application credential")) {
+      throw error;
+    }
+    throw new Error("Application credential file is missing or unsafe");
+  } finally {
+    if (credentialDescriptor !== undefined) closeSync(credentialDescriptor);
+    if (applicationDescriptor !== undefined) closeSync(applicationDescriptor);
+    closeSync(secretDescriptor);
+  }
+}
+
+function assertVerifiedSecretMount(
+  mount: SecretMountReport,
+  expectedParent: string,
+): void {
+  if (
+    mount.filesystemType !== "tmpfs" ||
+    mount.target !== expectedParent ||
+    !mount.options.includes("rw") ||
+    !mount.options.includes("nosuid") ||
+    !mount.options.includes("nodev")
+  ) {
+    throw new Error("Protected secret directory is not on a verified tmpfs");
+  }
+}
+
+function assertExpectedConnectionCredential(
+  value: unknown,
+  target: SecretStateTarget,
+  networkAlias: string,
+): DisposablePostgresTarget {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, ["databaseUrl", "databaseName", "roleName", "runId"]) ||
+    typeof value.databaseUrl !== "string" ||
+    value.databaseName !== target.databaseName ||
+    value.roleName !== target.roleName ||
+    value.runId !== target.runId
+  ) {
+    throw new Error("Protected PostgreSQL application credential is malformed");
+  }
+  let url: URL;
+  try {
+    url = new URL(value.databaseUrl);
+  } catch {
+    throw new Error("Protected PostgreSQL application credential is malformed");
+  }
+  let username: string;
+  let password: string;
+  let databaseName: string;
+  try {
+    username = decodeURIComponent(url.username);
+    password = decodeURIComponent(url.password);
+    databaseName = decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    throw new Error("Protected PostgreSQL application credential is malformed");
+  }
+  const passwordClasses = [
+    /[a-z]/.test(password),
+    /[A-Z]/.test(password),
+    /[0-9]/.test(password),
+    /[^a-zA-Z0-9]/.test(password),
+  ].filter(Boolean).length;
+  if (
+    (url.protocol !== "postgres:" && url.protocol !== "postgresql:") ||
+    url.hostname.toLowerCase() !== networkAlias ||
+    (url.port !== "" && url.port !== String(postgresNetworkPort)) ||
+    url.pathname !== `/${target.databaseName}` ||
+    databaseName !== target.databaseName ||
+    username !== target.roleName ||
+    password.length < 32 ||
+    new Set(password).size < 16 ||
+    passwordClasses < 3 ||
+    url.search !== "" ||
+    url.hash !== ""
+  ) {
+    throw new Error("Protected PostgreSQL application credential is malformed");
+  }
+  return {
+    connectionString: value.databaseUrl,
+    hostname: url.hostname.toLowerCase(),
+    port: url.port === "" ? postgresNetworkPort : Number(url.port),
+    databaseName,
+    username,
+  };
+}
+
+export interface ValidatedPostgresRecoveryState {
+  readonly resourceManifest: NonSecretProvisionerManifest;
+  readonly bootstrapState: BootstrapStateManifest;
+  readonly secretState: SecretStateManifest;
+  readonly targetConnections: readonly [
+    DisposablePostgresTarget,
+    DisposablePostgresTarget,
+  ];
+}
+
+export async function validateExistingPostgresStateRecovery(
+  stateDirectoryPath: string,
+  mountInspector: SecretMountInspector = new FindmntMountInspector(),
+  configuredSecretParent?: string,
+): Promise<ValidatedPostgresRecoveryState> {
+  const stateDirectory = assertPrivateStateDirectory(stateDirectoryPath);
+  const resourceManifestPath = join(stateDirectory, provisionerManifestName);
+  const secretState = parseSecretStateManifest(
+    parsePrivateJson(
+      readProtectedFile(
+        join(stateDirectory, "secret-state.json"),
+        0o600,
+        "Protected secret state manifest",
+      ),
+      "Protected secret state manifest",
+    ),
+  );
+  if (secretState.status !== "complete") {
+    throw new Error("Protected PostgreSQL secret state is not complete");
+  }
+  const bootstrapState = parseBootstrapStateManifest(
+    parsePrivateJson(
+      readProtectedFile(
+        join(stateDirectory, "bootstrap-state.json"),
+        0o600,
+        "Bootstrap state manifest",
+      ),
+      "Bootstrap state manifest",
+    ),
+  );
+  if (bootstrapState.status !== "complete") {
+    throw new Error("Protected PostgreSQL bootstrap state is not complete");
+  }
+  const resourceManifest = parseProvisionerManifestText(
+    readProtectedFile(resourceManifestPath, 0o600, "Provisioner ownership manifest"),
+  );
+  if (resourceManifest.status !== "complete") {
+    throw new Error("Wave 2 resource manifest is not complete");
+  }
+  if (
+    resourceManifest.uncertain === true ||
+    bootstrapState.uncertain === true ||
+    bootstrapState.daemonId !== resourceManifest.daemonId ||
+    bootstrapState.resourceManifestPath !== resourceManifestPath ||
+    secretState.resourceManifestPath !== resourceManifestPath ||
+    !isAbsolute(bootstrapState.resourceManifestPath) ||
+    resolve(bootstrapState.resourceManifestPath) !== bootstrapState.resourceManifestPath
+  ) {
+    throw new Error("Persistent PostgreSQL manifests are incomplete or inconsistent");
+  }
+  if (
+    secretState.targets[0]!.secretDirectory ===
+    secretState.targets[1]!.secretDirectory
+  ) {
+    throw new Error("PostgreSQL targets must use independent protected secret directories");
+  }
+
+  const secretParent = configuredSecretParent ??
+    dirname(secretState.targets[0]!.secretDirectory);
+  const safeSecretParent = assertConfiguredSecretParent(secretParent);
+  if (
+    secretState.targets.some((target) =>
+      dirname(target.secretDirectory) !== safeSecretParent
+    )
+  ) {
+    throw new Error("Existing protected secret state uses a different secret parent");
+  }
+  const stateMount = await mountInspector.inspectMount(stateDirectory);
+  if (
+    stateMount.filesystemType === "tmpfs" &&
+    (stateDirectory === stateMount.target ||
+      stateDirectory.startsWith(`${stateMount.target.replace(/\/$/, "")}/`))
+  ) {
+    throw new Error("Provisioner state directory is on an ephemeral filesystem");
+  }
+  assertVerifiedSecretMount(
+    await mountInspector.inspectMount(safeSecretParent),
+    safeSecretParent,
+  );
+
+  const targetConnections: DisposablePostgresTarget[] = [];
+  for (const [index, secretTarget] of secretState.targets.entries()) {
+    const resourceTarget = resourceManifest.targets[index]!;
+    const bootstrapTarget = bootstrapState.targets[index]!;
+    const expectedTarget = createPlannedTarget(
+      secretTarget.purpose,
+      parseProvisionerRunId(secretTarget.runId),
+    );
+    const expectedReference = (prefix: string): SecretStateReference => ({
+      provider: "private-file",
+      referenceId: `${prefix}-${secretTarget.runId}`,
+    });
+    if (
+      secretTarget.purpose !== (index === 0 ? "integration" : "rehearsal") ||
+      !basename(secretTarget.secretDirectory).startsWith("cyberconnect-pg-secrets-") ||
+      resourceTarget.purpose !== secretTarget.purpose ||
+      bootstrapTarget.purpose !== secretTarget.purpose ||
+      resourceTarget.runId !== secretTarget.runId ||
+      bootstrapTarget.runId !== secretTarget.runId ||
+      resourceTarget.containerName !== bootstrapTarget.containerName ||
+      resourceTarget.containerId !== bootstrapTarget.containerId ||
+      resourceTarget.volumeName !== bootstrapTarget.volumeName ||
+      resourceTarget.networkName !== bootstrapTarget.networkName ||
+      resourceTarget.networkAlias !== bootstrapTarget.networkAlias ||
+      bootstrapTarget.databaseName !== secretTarget.databaseName ||
+      bootstrapTarget.roleName !== secretTarget.roleName ||
+      secretTarget.databaseName !== makeTargetDatabaseIdentifiers(secretTarget.runId).databaseName ||
+      secretTarget.roleName !== makeTargetDatabaseIdentifiers(secretTarget.runId).roleName ||
+      bootstrapTarget.containerName !== expectedTarget.containerName ||
+      bootstrapTarget.volumeName !== expectedTarget.volumeName ||
+      bootstrapTarget.networkName !== expectedTarget.networkName ||
+      bootstrapTarget.networkAlias !== expectedTarget.networkAlias ||
+      bootstrapTarget.secretDirectory !== secretTarget.secretDirectory ||
+      bootstrapTarget.bootstrapSecretDirectory !== join(secretTarget.secretDirectory, "bootstrap") ||
+      bootstrapTarget.applicationCredentialReference?.provider !== "private-file" ||
+      bootstrapTarget.applicationCredentialReference?.referenceId !== `connection-${secretTarget.runId}` ||
+      secretTarget.bootstrapPasswordReference.provider !== "private-file" ||
+      secretTarget.bootstrapPasswordReference.referenceId !== expectedReference("bootstrap").referenceId ||
+      secretTarget.applicationPasswordReference.provider !== "private-file" ||
+      secretTarget.applicationPasswordReference.referenceId !== expectedReference("application").referenceId ||
+      secretTarget.bootstrapSqlReference.provider !== "private-file" ||
+      secretTarget.bootstrapSqlReference.referenceId !== expectedReference("sql").referenceId ||
+      secretTarget.applicationCredentialReference.provider !== "private-file" ||
+      secretTarget.applicationCredentialReference.referenceId !== expectedReference("connection").referenceId
+    ) {
+      throw new Error("Persistent PostgreSQL manifest target identities are inconsistent");
+    }
+    const lifecycle = [
+      bootstrapTarget.compatibilityVerifiedAt,
+      bootstrapTarget.bootstrapCreatedAt,
+      bootstrapTarget.bootstrapStartedAt,
+      bootstrapTarget.databaseInitializedAt,
+      bootstrapTarget.databaseVerifiedAt,
+      bootstrapTarget.bootstrapStoppedAt,
+      bootstrapTarget.bootstrapRemovedAt,
+      bootstrapTarget.secretSourceDeletedAt,
+      bootstrapTarget.finalStartedAt,
+      bootstrapTarget.finalAttestedAt,
+      bootstrapTarget.readyAt,
+    ];
+    const lifecycleTimes = lifecycle.map((timestamp) =>
+      timestamp === undefined ? Number.NaN : Date.parse(timestamp)
+    );
+    if (
+      bootstrapTarget.containerId === undefined ||
+      bootstrapTarget.bootstrapContainerId === undefined ||
+      bootstrapTarget.clusterIdentity === undefined ||
+      lifecycleTimes.some((timestamp) => !Number.isFinite(timestamp)) ||
+      lifecycleTimes.some((timestamp, index) =>
+        index > 0 && timestamp < lifecycleTimes[index - 1]!
+      )
+    ) {
+      throw new Error("PostgreSQL bootstrap retirement evidence is incomplete");
+    }
+
+    const secretDescriptor = assertProtectedDirectory(
+      secretTarget.secretDirectory,
+      safeSecretParent,
+      "Protected secret directory",
+    );
+    closeSync(secretDescriptor);
+    assertVerifiedSecretMount(
+      await mountInspector.inspectMount(secretTarget.secretDirectory),
+      safeSecretParent,
+    );
+    if (lstatOrNull(bootstrapTarget.bootstrapSecretDirectory!) !== null) {
+      throw new Error("Retired bootstrap secret source is unexpectedly present");
+    }
+
+    const applicationPath = join(secretTarget.secretDirectory, "application");
+    const credential = readApplicationCredential(
+      secretTarget.secretDirectory,
+      applicationPath,
+    );
+    targetConnections.push(assertExpectedConnectionCredential(
+      credential,
+      secretTarget,
+      expectedTarget.networkAlias,
+    ));
+  }
+
+  return {
+    resourceManifest,
+    bootstrapState,
+    secretState,
+    targetConnections: [targetConnections[0]!, targetConnections[1]!],
+  };
+}
+
 class ProvisionerManifestStore {
   readonly manifestPath: string;
   private initialized = false;
@@ -3707,7 +4187,12 @@ async function verifyFinalStartedTarget(
   docker: DockerBootstrapAdapter,
   target: PlannedPostgresTarget,
   containerId: DockerContainerId,
-): Promise<void> {
+): Promise<{
+  readonly proof: DisposablePostgresContainerProof;
+  readonly container: DockerContainerInspection;
+  readonly network: DockerNetworkInspection;
+  readonly volume: DockerVolumeInspection;
+}> {
   const [container, image, network, volume, attachedContainerIds] =
     await Promise.all([
       docker.inspectContainer(containerId),
@@ -3720,7 +4205,7 @@ async function verifyFinalStartedTarget(
     throw new Error("Pinned PostgreSQL image disappeared during final start");
   }
   verifyPostgresImage(image);
-  assertDisposablePostgresContainer(
+  const proof = assertDisposablePostgresContainer(
     disposableTargetForAttestation(target),
     containerId,
     target.runId,
@@ -3730,6 +4215,47 @@ async function verifyFinalStartedTarget(
     [volume],
     attachedContainerIds,
   );
+  if (
+    !hasExactRecordValues(container.Config.Labels, target.containerLabels) ||
+    !hasExactRecordValues(network.Labels, target.networkLabels) ||
+    !hasExactRecordValues(volume.Labels, target.volumeLabels)
+  ) {
+    throw new Error("PostgreSQL resource labels do not match persisted ownership state");
+  }
+  return { proof, container, network, volume };
+}
+
+async function verifyRecoveredDockerResources(
+  docker: DockerBootstrapAdapter,
+  daemonId: string,
+  recovery: ValidatedPostgresRecoveryState,
+): Promise<void> {
+  if (daemonId !== recovery.resourceManifest.daemonId) {
+    throw new Error("Docker daemon identity does not match persisted PostgreSQL ownership state");
+  }
+  for (const [index, targetState] of recovery.bootstrapState.targets.entries()) {
+    const resourceState = recovery.resourceManifest.targets[index]!;
+    if (!resourceState.containerId || !resourceState.networkId) {
+      throw new Error("Persisted PostgreSQL resource identity is incomplete");
+    }
+    const target = plannedTargetFromManifest(resourceState);
+    const attestation = await verifyFinalStartedTarget(
+      docker,
+      target,
+      parseDockerContainerId(resourceState.containerId),
+    );
+    if (
+      attestation.proof.containerId !== resourceState.containerId ||
+      attestation.proof.networkId !== resourceState.networkId ||
+      attestation.proof.volumeName !== resourceState.volumeName ||
+      new Date(Date.parse(attestation.container.Created)).toISOString() !==
+        resourceState.containerCreatedAt ||
+      new Date(Date.parse(attestation.volume.CreatedAt)).toISOString() !==
+        resourceState.volumeCreatedAt
+    ) {
+      throw new Error("Live PostgreSQL resources do not match persisted ownership state");
+    }
+  }
 }
 
 async function verifyFinalTargetRole(
@@ -3860,10 +4386,14 @@ export async function bootstrapPostgresTargets(
     docker: DockerBootstrapAdapter,
     options: BootstrapProvisioningOptions,
   ): Promise<BootstrapProvisioningReport> {
-    const stateDirectory = ensurePrivateStateDirectory(options.stateDirectory);
+    const stateDirectory = assertPrivateStateDirectory(options.stateDirectory);
     const resourceManifestPath = resolve(stateDirectory, provisionerManifestName);
     const resourceManifest = parseProvisionerManifestText(
-      readFileSync(resourceManifestPath, "utf8"),
+      readProtectedFile(
+        resourceManifestPath,
+        0o600,
+        "Provisioner ownership manifest",
+      ),
     );
     if (resourceManifest.status !== "complete") {
       throw new Error("Wave 2 resource manifest is not complete");
@@ -3885,6 +4415,28 @@ export async function bootstrapPostgresTargets(
       throw new Error("Docker daemon is unsuitable or its observed identity is unavailable");
     }
     await authorizeExclusiveDaemonControl(daemonId);
+    const existingState = stateStore.read();
+    if (existingState !== null) {
+      if (existingState.status !== "complete") {
+        throw new Error("Existing bootstrap state requires explicit recovery");
+      }
+      const validated = await validateExistingPostgresStateRecovery(
+        stateDirectory,
+        options.mountInspector ?? new FindmntMountInspector(),
+        secretDirectoryFactory.parent,
+      );
+      await verifyRecoveredDockerResources(docker, daemonId, validated);
+      return {
+        command: "bootstrap",
+        status: "complete",
+        daemonId,
+        bootstrapStatePath: stateStore.manifestPath,
+        secretStatePath: secretStore.manifestPath,
+        manifest: validated.bootstrapState,
+        secretState: validated.secretState,
+      };
+    }
+
     const images = await verifyImages(docker);
     if (images.some((image) => image.status !== "verified")) {
       throw new Error("Both exact digest-pinned images must already be verified locally");
@@ -3893,37 +4445,6 @@ export async function bootstrapPostgresTargets(
       postgresImageReference,
     );
     verifyPostgresPasswordFileEntrypoint(entrypointScript);
-
-    const existingState = stateStore.read();
-    if (existingState !== null) {
-      if (existingState.status !== "complete") {
-        throw new Error("Existing bootstrap state requires explicit recovery");
-      }
-      const existingSecretState = secretStore.read();
-      if (existingSecretState?.status !== "complete") {
-        throw new Error("Existing protected secret state is incomplete");
-      }
-      if (
-        existingState.targets.some((target) =>
-          target.secretDirectory === undefined ||
-          dirname(target.secretDirectory) !== secretDirectoryFactory.parent
-        ) ||
-        existingSecretState.targets.some((target) =>
-          dirname(target.secretDirectory) !== secretDirectoryFactory.parent
-        )
-      ) {
-        throw new Error("Existing protected secret state uses a different secret parent");
-      }
-      return {
-        command: "bootstrap",
-        status: "complete",
-        daemonId,
-        bootstrapStatePath: stateStore.manifestPath,
-        secretStatePath: secretStore.manifestPath,
-        manifest: existingState,
-        secretState: existingSecretState,
-      };
-    }
 
     let state = initialBootstrapStateManifest(resourceManifest, resourceManifestPath);
     stateStore.initialize(state);

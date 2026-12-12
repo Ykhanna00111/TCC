@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -40,9 +39,9 @@ import {
   type VerifiedPostgresDatabase,
 } from "../server/postgres-test-safety";
 import {
-  parseBootstrapStateManifest,
-  parseProvisionerManifestText,
-  parseSecretStateManifest,
+  FindmntMountInspector,
+  validateExistingPostgresStateRecovery,
+  type SecretMountInspector,
 } from "./postgres-test-provisioner";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -355,50 +354,28 @@ export function clearPostgresTestEnvironment(environment: NodeJS.ProcessEnv = pr
   }
 }
 
-export function loadPostgresTarget(kind: PostgresTargetKind): DisposablePostgresPreflightTarget {
+export async function loadPostgresTarget(
+  kind: PostgresTargetKind,
+  mountInspector: SecretMountInspector = new FindmntMountInspector(),
+): Promise<DisposablePostgresPreflightTarget> {
   const prefix = kind === "integration" ? "CYBERCONNECT_PG_TEST" : "CYBERCONNECT_PG_MIGRATION";
   const secretStatePath = process.env[`${prefix}_SECRET_STATE`];
   if (secretStatePath) {
-    const secretState = parseSecretStateManifest(
-      JSON.parse(readFileSync(secretStatePath, "utf8")),
-    );
-    if (secretState.status !== "complete") {
-      throw new Error("Protected PostgreSQL secret state is not complete");
+    if (
+      !isAbsolute(secretStatePath) ||
+      resolve(secretStatePath) !== secretStatePath ||
+      secretStatePath.split(sep).at(-1) !== "secret-state.json"
+    ) {
+      throw new Error("Protected PostgreSQL secret state path is unsafe");
     }
-    const targetState = secretState.targets[
+    const validated = await validateExistingPostgresStateRecovery(
+      dirname(secretStatePath),
+      mountInspector,
+    );
+    const targetState = validated.secretState.targets[
       kind === "integration" ? 0 : 1
     ];
-    if (!targetState) {
-      throw new Error("Protected PostgreSQL secret state target is missing");
-    }
-    const applicationCredentialPath = join(
-      targetState.secretDirectory,
-      "application",
-      "connection.json",
-    );
-    const credential = JSON.parse(
-      readFileSync(applicationCredentialPath, "utf8"),
-    ) as unknown;
-    if (
-      !isRecord(credential) ||
-      typeof credential.databaseUrl !== "string" ||
-      credential.databaseName !== targetState.databaseName ||
-      credential.roleName !== targetState.roleName ||
-      credential.runId !== targetState.runId
-    ) {
-      throw new Error("Protected PostgreSQL application credential is malformed");
-    }
-    const bootstrapStatePath = join(
-      dirname(secretState.resourceManifestPath),
-      "bootstrap-state.json",
-    );
-    const bootstrapState = parseBootstrapStateManifest(
-      JSON.parse(readFileSync(bootstrapStatePath, "utf8")),
-    );
-    if (bootstrapState.status !== "complete") {
-      throw new Error("Protected PostgreSQL bootstrap state is not complete");
-    }
-    const bootstrapTarget = bootstrapState.targets[
+    const bootstrapTarget = validated.bootstrapState.targets[
       kind === "integration" ? 0 : 1
     ];
     if (
@@ -414,32 +391,28 @@ export function loadPostgresTarget(kind: PostgresTargetKind): DisposablePostgres
       targetState.runId,
       `${prefix}_RUN_ID`,
     );
-    const networkAlias = disposablePostgresNetworkAlias(runId);
-    const target = parseDisposablePostgresTarget(
-      credential.databaseUrl,
-      `${prefix}_DATABASE_URL`,
-      networkAlias,
-    );
     const containerId = parseDisposableContainerId(
       bootstrapTarget.containerId,
       `${prefix}_CONTAINER_ID`,
     );
-    const resourceManifest = parseProvisionerManifestText(
-      readFileSync(secretState.resourceManifestPath, "utf8"),
-    );
-    if (resourceManifest.status !== "complete") {
-      throw new Error("Wave 2 PostgreSQL resource manifest is not complete");
-    }
-    const resourceTarget = resourceManifest.targets[
+    const target = validated.targetConnections[
       kind === "integration" ? 0 : 1
     ];
     if (
-      resourceTarget?.runId !== targetState.runId ||
-      resourceTarget.containerId !== containerId
+      targetState.runId !== runId ||
+      targetState.databaseName !== target.databaseName ||
+      targetState.roleName !== target.username ||
+      target.port !== 5432 ||
+      target.hostname !== disposablePostgresNetworkAlias(runId)
     ) {
       throw new Error("Protected PostgreSQL target identity is inconsistent");
     }
-    return { target, containerId, runId };
+    return {
+      target,
+      containerId,
+      runId,
+      expectedClusterIdentity: bootstrapTarget.clusterIdentity,
+    };
   }
   const runId = parseDisposableRunId(
     process.env[`${prefix}_RUN_ID`],

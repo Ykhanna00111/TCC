@@ -29,6 +29,7 @@ export interface DisposablePostgresPreflightTarget {
   target: DisposablePostgresTarget;
   containerId: string;
   runId: string;
+  expectedClusterIdentity?: string;
 }
 
 export interface DockerPortBinding {
@@ -53,7 +54,11 @@ export interface DockerContainerInspection {
   Id: string;
   Image: string;
   Created: string;
-  State: { Running: boolean; Status?: string };
+  State: {
+    Running: boolean;
+    Status?: string;
+    Health?: { Status: string } | null;
+  };
   Config: {
     Image: string;
     Entrypoint: string[] | null;
@@ -1129,6 +1134,8 @@ function assertPostgresContainerState(
   if (
     containerId !== requestedContainerId.toLowerCase() ||
     container.State.Running !== (expectedState === "running") ||
+    container.State.Health != null &&
+      container.State.Health.Status !== "healthy" ||
     !Number.isFinite(containerCreatedAt) ||
     containerAge < -volumeContainerCreationToleranceMs ||
     containerAge > maxDisposableContainerAgeMs ||
@@ -1486,6 +1493,14 @@ export async function preflightDisposablePostgresTargets(
     rehearsal.containerId,
     rehearsal.runId,
   );
+  if (
+    integration.expectedClusterIdentity !== undefined &&
+      integration.expectedClusterIdentity !== integrationProof.clusterIdentity ||
+    rehearsal.expectedClusterIdentity !== undefined &&
+      rehearsal.expectedClusterIdentity !== rehearsalProof.clusterIdentity
+  ) {
+    throw new Error("PostgreSQL cluster identity does not match provisioned bootstrap state");
+  }
   if (
     integrationProof.containerId === rehearsalProof.containerId ||
     integrationProof.runId === rehearsalProof.runId ||

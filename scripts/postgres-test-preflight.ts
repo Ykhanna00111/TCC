@@ -9,8 +9,10 @@ async function main(): Promise<void> {
   let workspace: ReturnType<typeof createPostgresRunnerWorkspace> | undefined;
   try {
     workspace = createPostgresRunnerWorkspace();
-    const integration = loadPostgresTarget("integration");
-    const rehearsal = loadPostgresTarget("rehearsal");
+    const [integration, rehearsal] = await Promise.all([
+      loadPostgresTarget("integration"),
+      loadPostgresTarget("rehearsal"),
+    ]);
     await runTwoTargetDatabasePreflight(integration, rehearsal, workspace);
     console.log("PASS: both disposable PostgreSQL targets are isolated, distinct, and empty.");
   } finally {
