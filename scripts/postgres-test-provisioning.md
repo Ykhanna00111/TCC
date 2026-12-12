@@ -27,8 +27,7 @@ The explicitly authorized creation command is:
 
 ```sh
 npm run test:postgres:provision -- create \
-  --state-dir /absolute/path/to/private-state \
-  --confirm-daemon-id <observed-daemon-id>
+  --state-dir /absolute/path/to/private-state
 ```
 
 The state path must be absolute and free of symlink components. The command
@@ -37,7 +36,7 @@ creates or secures the directory to mode `0700` and writes its non-secret
 resource-name collisions, unavailable or mismatched images, an unsuitable
 daemon, or a daemon ID that differs from the observed identity.
 
-After the daemon ID matches, the command requires an interactive operator
+The command observes the daemon ID internally and requires an interactive operator
 confirmation by typing `EXCLUSIVE CONTROL`. This phrase and the daemon ID are
 operator attestations, not technical proof that a local socket is exclusively
 controlled. Proceed only when the operator has independently established
@@ -68,6 +67,42 @@ This wave does not pull images, start containers, create passwords, inject
 secrets, initialize databases or roles, run PostgreSQL, execute tests or
 migrations, or clean up resources. The commands shown here are for later
 operator use; this implementation task does not execute them.
+
+## Wave 3 bootstrap lifecycle
+
+After a complete Wave 2 manifest exists in the state directory, run:
+
+```sh
+npm run test:postgres:provision -- bootstrap \
+  --state-dir /absolute/path/to/private-state
+```
+
+The bootstrap command performs fresh daemon inspection and the same internal
+interactive `EXCLUSIVE CONTROL` authorization gate. It does not accept a
+caller-supplied daemon ID or authorization callback. It verifies the exact
+PostgreSQL image and its `POSTGRES_PASSWORD_FILE` entrypoint handling, creates
+independent protected secret directories on verified tmpfs, initializes each
+database/role independently, retires and removes only the exact bootstrap
+container, retains only the application credential reference, and starts each
+final target independently.
+
+The command writes two separate atomic state files:
+
+- `bootstrap-state.json` — nonsecret lifecycle and resource ownership state.
+- `secret-state.json` — nonsecret references to the protected temporary
+  application credential and bootstrap source files.
+
+Neither file contains passwords or database URLs. The application credential
+file remains in the protected tmpfs directory and is referenced by
+`secret-state.json`. A future authorized operator must read the protected
+credential file only through the approved test-runner secret-state mechanism;
+do not print or copy its contents into terminal output.
+
+The current Codespaces host cannot establish the exact-image runtime
+compatibility or trusted exclusive daemon control required for execution.
+The lifecycle is implemented and tested with deterministic mock adapters.
+Runtime verification remains blocked until a dedicated approved Linux host has
+the exact image and trusted exclusive daemon control.
 
 ## Database targets
 

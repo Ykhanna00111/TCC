@@ -24,14 +24,22 @@ import {
 import {
   DockerCommandAdapter,
   DockerCommandError,
+  BootstrapOperationError,
   ProvisioningOperationError,
   assertDistinctRunIds,
   createProvisioningPlan,
   createPostgresResources,
+  bootstrapPostgresTargets,
+  buildBootstrapSql,
+  createProtectedSecretDirectory,
   findResourceNameCollisions,
+  makeTargetDatabaseIdentifiers,
   makePlannedPostgresTargets,
+  quoteSqlIdentifier,
+  quoteSqlLiteral,
   parseDockerContainerId,
   parseDockerContainerName,
+  parseDockerBootstrapContainerName,
   parseDockerNetworkId,
   parseDockerNetworkName,
   parseDockerVolumeName,
@@ -41,12 +49,26 @@ import {
   verifyNodeRunnerImage,
   verifyPostgresImage,
   verifyImagesReadOnly,
+  verifyPostgresPasswordFileEntrypoint,
+  verifyBootstrapContainerInspection,
+  parseDatabaseInitializationVerification,
+  verifyDatabaseInitialization,
   type DockerCommandExecutor,
   type DockerDaemonReport,
   type DockerProvisioningAdapter,
+  type DockerBootstrapAdapter,
+  type BootstrapContainerSpec,
+  type BootstrapProvisioningOptions,
+  type BootstrapStateManifest,
+  type SecretStateManifest,
+  type SecretMountInspector,
+  type SecretDirectoryFactory,
+  type DatabaseInitializationPlan,
   type DockerExecutionOptions,
   type DockerExecutionResult,
   parseProvisionerManifestText,
+  parseBootstrapStateManifest,
+  parseSecretStateManifest,
   type NonSecretProvisionerManifest,
   type ResourceInventory,
 } from "./postgres-test-provisioner";
@@ -304,7 +326,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
         Networks: {
           [target.networkName]: {
             NetworkID: network.Id,
-            IPAddress: "",
+            IPAddress: "172.18.0.2",
             Aliases: [target.containerName, target.networkAlias],
           },
         },
@@ -347,7 +369,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       .map((container) => container.Id);
   }
 
-  private fail(operation: string): void {
+  protected fail(operation: string): void {
     if (this.failAt === operation) {
       throw new Error("mocked Docker failure containing SECRET_OUTPUT");
     }
@@ -358,6 +380,259 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       this.manifestSnapshots.push(readFileSync(this.manifestPathToObserve, "utf8"));
     }
   }
+}
+
+const compatibleEntrypointScript = `
+  file_env() {
+    local var="$1"
+    local fileVar="\${var}_FILE"
+    local def="\${2:-}"
+    if [ "\${!var:-}" ] && [ "\${!fileVar:-}" ]; then
+      echo >&2 "error: both $var and $fileVar are set (but are exclusive)"
+      exit 1
+    fi
+    local val="$def"
+    if [ "\${!var:-}" ]; then
+      val="\${!var}"
+    elif [ "\${!fileVar:-}" ]; then
+      val="$(< "\${!fileVar}")"
+    fi
+    export "$var"="$val"
+    unset "$fileVar"
+  }
+  file_env 'POSTGRES_PASSWORD'
+  `;
+
+class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapAdapter {
+    readonly bootstrapContainers = new Map<string, DockerContainerInspection>();
+    readonly bootstrapSpecs = new Map<string, BootstrapContainerSpec>();
+    readonly execCalls: string[][] = [];
+    clusterIdentity = "123456789012345678";
+    failExecAt: string | undefined;
+    private nextBootstrapId = 1;
+
+    async inspectEntrypointScript(reference: string): Promise<string> {
+      if (reference !== postgresReference) {
+        throw new Error("unexpected entrypoint script request");
+      }
+      return compatibleEntrypointScript;
+    }
+
+    async createBootstrapContainer(spec: BootstrapContainerSpec): Promise<string> {
+      const operation = `${spec.target.purpose}:bootstrap-create`;
+      this.mutations.push(operation);
+      this.fail(operation);
+      const id = `e${String(this.nextBootstrapId++).padStart(63, "0")}`;
+      const container: DockerContainerInspection = {
+        Id: id,
+        Image: `sha256:${"a".repeat(64)}`,
+        Created: new Date().toISOString(),
+        State: { Running: false, Status: "created" },
+        Config: {
+          Image: postgresReference,
+          Entrypoint: ["docker-entrypoint.sh"],
+          Cmd: ["postgres"],
+          Env: [
+            ...postgresEnvironment,
+            "POSTGRES_PASSWORD_FILE=/run/secrets/postgres/bootstrap-password",
+            "POSTGRES_DB=postgres",
+            "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust",
+          ],
+          Labels: { ...spec.labels },
+          Volumes: { "/var/lib/postgresql": {} },
+        },
+        HostConfig: {
+          Binds: null,
+          Mounts: [{
+            Type: "volume",
+            Source: spec.target.volumeName,
+            Target: "/var/lib/postgresql",
+            ReadOnly: false,
+            VolumeOptions: { NoCopy: true },
+          }, {
+            Type: "bind",
+            Source: spec.secretDirectory,
+            Target: "/run/secrets/postgres",
+            ReadOnly: true,
+          }],
+          Devices: [],
+          DeviceRequests: [],
+          DeviceCgroupRules: [],
+          CapAdd: [],
+          CapDrop: ["ALL"],
+          Privileged: false,
+          NetworkMode: "none",
+          RestartPolicy: { Name: "no" },
+          PortBindings: {},
+          ReadonlyRootfs: true,
+          SecurityOpt: ["no-new-privileges:true"],
+          PidsLimit: 128,
+          Memory: 2_147_483_648,
+          NanoCpus: 2_000_000_000,
+          ShmSize: 67_108_864,
+          PidMode: "",
+          IpcMode: "private",
+          UTSMode: "",
+          Tmpfs: {
+            "/tmp": "rw,noexec,nosuid,nodev,size=67108864,mode=1777",
+            "/var/run/postgresql":
+              "rw,noexec,nosuid,nodev,size=67108864,mode=0770",
+          },
+        },
+        NetworkSettings: {
+          Ports: {},
+          Networks: null,
+        },
+        Mounts: [{
+          Type: "volume",
+          Name: spec.target.volumeName,
+          Source: spec.target.volumeName,
+          Destination: "/var/lib/postgresql",
+          RW: true,
+        }, {
+          Type: "bind",
+          Name: "",
+          Source: spec.secretDirectory,
+          Destination: "/run/secrets/postgres",
+          RW: false,
+        }],
+      };
+      this.bootstrapContainers.set(id, container);
+      this.bootstrapSpecs.set(id, spec);
+      this.afterMutation?.(operation);
+      if (this.loseResponseAt === operation) {
+        throw new DockerCommandError(1, "timeout");
+      }
+      return id;
+    }
+
+    async inspectBootstrapContainer(
+      identity: string,
+    ): Promise<DockerContainerInspection> {
+      const container = this.bootstrapContainers.get(identity);
+      if (!container) throw new Error("bootstrap container not found");
+      return container;
+    }
+
+    async startContainer(identity: string): Promise<void> {
+      const operation = identity.startsWith("e")
+        ? "bootstrap:start"
+        : "final:start";
+      this.mutations.push(operation);
+      this.fail(operation);
+      const container = identity.startsWith("e")
+        ? this.bootstrapContainers.get(identity)
+        : this.containers.get(identity);
+      if (!container) throw new Error("container not found");
+      container.State.Running = true;
+      container.State.Status = "running";
+    }
+
+    async stopContainer(identity: string): Promise<void> {
+      const operation = "bootstrap:stop";
+      this.mutations.push(operation);
+      this.fail(operation);
+      const container = this.bootstrapContainers.get(identity);
+      if (!container) throw new Error("bootstrap container not found");
+      container.State.Running = false;
+      container.State.Status = "exited";
+    }
+
+    async removeContainer(identity: string): Promise<void> {
+      const operation = "bootstrap:remove";
+      this.mutations.push(operation);
+      this.fail(operation);
+      this.bootstrapContainers.delete(identity);
+    }
+
+    async execContainer(identity: string, args: readonly string[]): Promise<string> {
+      this.execCalls.push([...args]);
+      const command = args.join(" ");
+      const operation = command.includes("current_user || ':'")
+        ? "bootstrap:final-role"
+        : command.includes("bootstrap.sql")
+        ? "bootstrap:sql"
+        : command.includes("json_build_object")
+          ? "bootstrap:verify"
+          : command.includes("SELECT 1;") && args.includes("postgres")
+            ? "bootstrap:retire"
+            : "bootstrap:exec";
+      if (this.failExecAt === operation) {
+        throw new Error("mocked bootstrap exec failure");
+      }
+      if (command.includes("bootstrap.sql")) return "";
+      if (command.includes("rolpassword IS NULL")) {
+        return JSON.stringify({ login: false, passwordRemoved: true });
+      }
+      if (command.includes("json_build_object")) {
+        const role = command.match(/has_database_privilege\('([^']+)'/)?.[1];
+        const database = command.match(/WHERE d\.datname='([^']+)'/)?.[1];
+        if (!role || !database) throw new Error("verification query malformed");
+        return JSON.stringify({
+          clusterIdentity: this.clusterIdentity,
+          databaseName: database,
+          roleName: role,
+          ownerName: role,
+          roleAttributes: {
+            login: true,
+            superuser: false,
+            createDatabase: false,
+            createRole: false,
+            replication: false,
+            bypassRls: false,
+            inherit: false,
+          },
+          publicConnect: false,
+          roleConnect: true,
+          otherDatabaseConnect: false,
+          unrelatedDatabaseConnect: false,
+        });
+      }
+      if (command.includes("current_user || ':'")) {
+        const roleIndex = args.indexOf("-U");
+        const databaseIndex = args.indexOf("-d");
+        return `${args[roleIndex + 1]}:${args[databaseIndex + 1]}\n`;
+      }
+      if (command.includes("system_identifier")) {
+        return `${this.clusterIdentity}\n`;
+      }
+      if (command.includes("SELECT 1;") && args.includes("postgres")) {
+        throw new DockerCommandError(2, "command");
+      }
+      if (command.includes("SELECT 1;")) {
+        throw new DockerCommandError(2, "command");
+      }
+      return "";
+    }
+
+    async waitForReady(identity: string): Promise<void> {
+      this.mutations.push(identity.startsWith("e") ? "bootstrap:ready" : "final:ready");
+    }
+  }
+
+  class FakeSecretMountInspector implements SecretMountInspector {
+    async inspectMount(path: string) {
+      return {
+        target: "/dev/shm",
+        filesystemType: "tmpfs",
+        options: ["rw", "nosuid", "nodev"],
+      };
+    }
+  }
+
+  class FakeSecretDirectoryFactory implements SecretDirectoryFactory {
+    readonly paths: string[] = [];
+
+    async create(): Promise<string> {
+      const path = mkdtempSync(join(tmpdir(), "cyberconnect-pg-secret-"));
+      chmodSync(path, 0o700);
+      this.paths.push(path);
+      return path;
+    }
+
+    async remove(path: string): Promise<void> {
+      rmSync(path, { recursive: true, force: true });
+    }
 }
 
 function safeEnvironment(): NodeJS.ProcessEnv {
@@ -398,6 +673,31 @@ function failManifestWrites(
   };
 }
 
+function failSecretStateWriteOnce(
+  predicate: (manifest: SecretStateManifest) => boolean,
+) {
+  let failed = false;
+  return (manifest: SecretStateManifest) => {
+    if (!failed && predicate(manifest)) {
+      failed = true;
+      throw new Error("mocked secret-state persistence failure");
+    }
+  };
+}
+
+function failBootstrapStateWrites(
+  predicate: (manifest: BootstrapStateManifest) => boolean,
+  count: number,
+) {
+  let failures = 0;
+  return (manifest: BootstrapStateManifest) => {
+    if (failures < count && predicate(manifest)) {
+      failures += 1;
+      throw new Error("mocked bootstrap-state persistence failure");
+    }
+  };
+}
+
 function fixtureRunIds(): readonly [string, string] {
   return [integrationRunId, rehearsalRunId];
 }
@@ -414,6 +714,14 @@ async function createForTest(
   docker: FakeDockerAdapter,
   options: Parameters<typeof createPostgresResources>[1],
 ) {
+  return withExactTerminalAuthorization(
+    () => createPostgresResources(docker, options),
+  );
+}
+
+async function withExactTerminalAuthorization<T>(
+  action: () => Promise<T>,
+): Promise<T> {
   const stdinDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
   const stderrDescriptor = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
   Object.defineProperty(process.stdin, "isTTY", {
@@ -426,7 +734,7 @@ async function createForTest(
   });
   process.stdin.push("EXCLUSIVE CONTROL\n");
   try {
-    return await createPostgresResources(docker, options);
+    return await action();
   } finally {
     if (stdinDescriptor) {
       Object.defineProperty(process.stdin, "isTTY", stdinDescriptor);
@@ -846,6 +1154,146 @@ test("wrong image digest and architecture are rejected", () => {
   );
 });
 
+test("exact image entrypoint compatibility requires safe password file handling", () => {
+  assert.doesNotThrow(() =>
+    verifyPostgresPasswordFileEntrypoint(compatibleEntrypointScript)
+  );
+  assert.throws(
+    () => verifyPostgresPasswordFileEntrypoint(
+      compatibleEntrypointScript.replace("unset \"$fileVar\"", "unset \"$var\""),
+    ),
+    /POSTGRES_PASSWORD_FILE/,
+  );
+  assert.throws(
+    () => verifyPostgresPasswordFileEntrypoint("file_env 'POSTGRES_PASSWORD'"),
+    /POSTGRES_PASSWORD_FILE/,
+  );
+});
+
+test("protected secret directory requires a verified tmpfs and owner-only permissions", async (t) => {
+  const factory = new FakeSecretDirectoryFactory();
+  t.after(() => {
+    for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+  });
+  const path = await createProtectedSecretDirectory(
+    new FakeSecretMountInspector(),
+    factory,
+  );
+  assert.equal((lstatSync(path).mode & 0o777), 0o700);
+
+  await assert.rejects(
+    () => createProtectedSecretDirectory({
+      inspectMount: async () => ({
+        target: "/dev/shm",
+        filesystemType: "ext4",
+        options: ["rw", "nosuid", "nodev"],
+      }),
+    }, factory),
+    /verified tmpfs/,
+  );
+});
+
+test("bootstrap SQL uses safe identifiers, escaped literals, and restrictive role attributes", () => {
+  const identifiers = makeTargetDatabaseIdentifiers(
+    parseProvisionerRunId(integrationRunId),
+  );
+  assert.equal(quoteSqlIdentifier("safe_role"), "\"safe_role\"");
+  assert.throws(() => quoteSqlIdentifier("unsafe;role"));
+  assert.equal(quoteSqlLiteral("pa'ss"), "'pa''ss'");
+  const plan: DatabaseInitializationPlan = {
+    purpose: "integration",
+    runId: parseProvisionerRunId(integrationRunId),
+    databaseName: identifiers.databaseName,
+    roleName: identifiers.roleName,
+    password: "pa'ss",
+    bootstrapPassword: "bootstrap",
+    bootstrapSqlPath: "/tmp/bootstrap.sql",
+    applicationCredentialPath: "/tmp/application.json",
+  };
+  const sql = buildBootstrapSql(plan);
+  assert.equal(sql.includes("NOSUPERUSER"), true);
+  assert.equal(sql.includes("NOCREATEDB"), true);
+  assert.equal(sql.includes("NOCREATEROLE"), true);
+  assert.equal(sql.includes("NOREPLICATION"), true);
+  assert.equal(sql.includes("NOBYPASSRLS"), true);
+  assert.equal(sql.includes("NOINHERIT"), true);
+  assert.equal(sql.includes("pa''ss"), true);
+  assert.equal(sql.includes("REVOKE CONNECT ON DATABASE"), true);
+  assert.equal(sql.includes("ALTER ROLE postgres NOLOGIN PASSWORD NULL"), true);
+
+  const verification = parseDatabaseInitializationVerification(
+    JSON.stringify({
+      clusterIdentity: "123456789012345678",
+      databaseName: identifiers.databaseName,
+      roleName: identifiers.roleName,
+      ownerName: identifiers.roleName,
+      roleAttributes: {
+        login: true,
+        superuser: false,
+        createDatabase: false,
+        createRole: false,
+        replication: false,
+        bypassRls: false,
+        inherit: false,
+      },
+      publicConnect: false,
+      roleConnect: true,
+      otherDatabaseConnect: false,
+      unrelatedDatabaseConnect: false,
+    }),
+  );
+  assert.doesNotThrow(() => verifyDatabaseInitialization(verification, plan));
+});
+
+test("bootstrap container validator accepts the strict contract and rejects network drift", async () => {
+  const target = makePlannedPostgresTargets(fixtureRunIds())[0];
+  const secretDirectory = join(tmpdir(), "cyberconnect-bootstrap-test");
+  const spec: BootstrapContainerSpec = {
+    target,
+    containerName: parseDockerBootstrapContainerName(
+      `cyberconnect-postgres-bootstrap-${target.runId}`,
+    ),
+    labels: {
+      "com.cyberconnect.disposable-postgres.bootstrap": "true",
+      "com.cyberconnect.disposable-postgres.bootstrap.run-id": target.runId,
+      "com.cyberconnect.disposable-postgres.bootstrap.volume-name":
+        target.volumeName,
+      "com.cyberconnect.disposable-postgres.bootstrap.managed-by":
+        "cyberconnect-test-provisioner",
+    },
+    secretDirectory,
+    bootstrapPasswordFile: join(secretDirectory, "bootstrap-password"),
+    bootstrapSqlFile: join(secretDirectory, "bootstrap.sql"),
+  };
+  const docker = new FakeBootstrapAdapter();
+  const id = await docker.createBootstrapContainer(spec);
+  const container = await docker.inspectBootstrapContainer(id);
+  assert.doesNotThrow(() =>
+    verifyBootstrapContainerInspection(spec, container, postgresImage())
+  );
+  container.HostConfig.NetworkMode = "bridge";
+  assert.throws(
+    () => verifyBootstrapContainerInspection(spec, container, postgresImage()),
+    /strict configuration attestation/,
+  );
+  container.HostConfig.NetworkMode = "none";
+  container.HostConfig.CapAdd = ["NET_RAW"];
+  assert.throws(
+    () => verifyBootstrapContainerInspection(spec, container, postgresImage()),
+    /strict configuration attestation/,
+  );
+  container.HostConfig.CapAdd = [];
+  container.HostConfig.Tmpfs = {
+    "/tmp": "rw,nosuid,nodev,size=67108864,mode=1777",
+    "/var/run/postgresql":
+      "rw,noexec,nosuid,nodev,size=67108864,mode=0770",
+  };
+  assert.throws(
+    () => verifyBootstrapContainerInspection(spec, container, postgresImage()),
+    /temporary mounts are invalid/,
+  );
+});
+
 test("pinned PostgreSQL image verifies exact digest, platform, PGDATA, and volume configuration", () => {
   assert.doesNotThrow(() => verifyPostgresImage(postgresImage()));
   const invalid = postgresImage();
@@ -1043,6 +1491,293 @@ test("create provisions two independent stopped targets and persists each resour
   assert.equal((lstatSync(stateDirectory).mode & 0o777), 0o700);
   assert.equal(readFileSync(report.manifestPath, "utf8").includes("password"), false);
   assert.equal(docker.mutations.some((operation) => operation.includes("delete")), false);
+});
+
+test("bootstrap lifecycle initializes independent targets and retires bootstrap secrets", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeBootstrapAdapter();
+  const factory = new FakeSecretDirectoryFactory();
+  t.after(() => {
+    for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+  });
+
+  await createForTest(docker, createOptions(stateDirectory));
+  const report = await withExactTerminalAuthorization(
+    () => bootstrapPostgresTargets(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      mountInspector: new FakeSecretMountInspector(),
+      secretDirectoryFactory: factory,
+    }),
+  );
+
+  assert.equal(report.status, "complete");
+  assert.equal(report.manifest.targets.length, 2);
+  assert.equal(report.secretState.targets.length, 2);
+  assert.notEqual(
+    report.manifest.targets[0]?.databaseName,
+    report.manifest.targets[1]?.databaseName,
+  );
+  assert.notEqual(
+    report.manifest.targets[0]?.roleName,
+    report.manifest.targets[1]?.roleName,
+  );
+  assert.notEqual(
+    report.manifest.targets[0]?.bootstrapContainerId,
+    report.manifest.targets[1]?.bootstrapContainerId,
+  );
+  for (const target of report.manifest.targets) {
+    assert.ok(target.bootstrapContainerId);
+    assert.ok(target.clusterIdentity);
+    assert.ok(target.readyAt);
+    assert.ok(target.secretDirectory);
+    assert.ok(target.bootstrapSecretDirectory);
+    assert.throws(
+      () => lstatSync(target.bootstrapSecretDirectory!),
+      /ENOENT/,
+    );
+    assert.equal(
+      lstatSync(join(target.secretDirectory, "application", "connection.json"))
+        .isFile(),
+      true,
+    );
+  }
+  assert.equal(docker.bootstrapContainers.size, 0);
+  assert.equal(docker.mutations.some((operation) => operation.includes("cleanup")), false);
+  assert.equal(docker.mutations.includes("bootstrap:remove"), true);
+  assert.equal(docker.mutations.includes("final:start"), true);
+  assert.equal(
+    docker.execCalls.flat().some((argument) =>
+      argument.includes("postgresql://") || argument.includes("SECRET_OUTPUT")
+    ),
+    false,
+  );
+  const bootstrapStateText = readFileSync(report.bootstrapStatePath, "utf8");
+  const secretStateText = readFileSync(report.secretStatePath, "utf8");
+  assert.equal(bootstrapStateText.includes("databaseUrl"), false);
+  assert.equal(secretStateText.includes("databaseUrl"), false);
+});
+
+test("complete existing bootstrap state requires fresh interactive authorization", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeBootstrapAdapter();
+  const factory = new FakeSecretDirectoryFactory();
+  t.after(() => {
+    for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+  });
+
+  await createForTest(docker, createOptions(stateDirectory));
+  await withExactTerminalAuthorization(
+    () => bootstrapPostgresTargets(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      mountInspector: new FakeSecretMountInspector(),
+      secretDirectoryFactory: factory,
+    }),
+  );
+  const mutationCount = docker.mutations.length;
+
+  await assert.rejects(
+    () => withNonInteractiveTerminal(
+      () => bootstrapPostgresTargets(docker, {
+        environment: safeEnvironment(),
+        stateDirectory,
+        mountInspector: new FakeSecretMountInspector(),
+        secretDirectoryFactory: factory,
+      }),
+    ),
+    /interactive terminal/,
+  );
+  assert.equal(docker.mutations.length, mutationCount);
+});
+
+test("bootstrap failure injection preserves partial state and stops subsequent mutation", async (t) => {
+  const cases = [
+    {
+      name: "bootstrap create",
+      failAt: "integration:bootstrap-create",
+      stage: "bootstrap-intent",
+      uncertain: false,
+    },
+    {
+      name: "lost bootstrap response",
+      loseResponseAt: "integration:bootstrap-create",
+      stage: "bootstrap-intent",
+      uncertain: true,
+    },
+    {
+      name: "bootstrap startup",
+      failAt: "bootstrap:start",
+      stage: "bootstrap-running",
+      uncertain: false,
+    },
+    {
+      name: "database initialization",
+      failExecAt: "bootstrap:sql",
+      stage: "bootstrap-running",
+      uncertain: false,
+    },
+    {
+      name: "database verification",
+      failExecAt: "bootstrap:verify",
+      stage: "database-verified",
+      uncertain: false,
+    },
+    {
+      name: "bootstrap stop",
+      failAt: "bootstrap:stop",
+      stage: "bootstrap-retirement-intent",
+      uncertain: false,
+    },
+    {
+      name: "bootstrap removal",
+      failAt: "bootstrap:remove",
+      stage: "bootstrap-stopped",
+      uncertain: false,
+    },
+    {
+      name: "final start",
+      failAt: "final:start",
+      stage: "final-start-intent",
+      uncertain: false,
+    },
+    {
+      name: "unexpected final role execution failure",
+      failExecAt: "bootstrap:final-role",
+      stage: "final-running",
+      uncertain: false,
+    },
+  ] as const;
+
+  for (const scenario of cases) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeBootstrapAdapter();
+    await createForTest(docker, createOptions(stateDirectory));
+    if ("failAt" in scenario) docker.failAt = scenario.failAt;
+    if ("loseResponseAt" in scenario) docker.loseResponseAt = scenario.loseResponseAt;
+    if ("failExecAt" in scenario) docker.failExecAt = scenario.failExecAt;
+    const factory = new FakeSecretDirectoryFactory();
+    t.after(() => {
+      for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+    });
+
+    await assert.rejects(
+      () => withExactTerminalAuthorization(
+        () => bootstrapPostgresTargets(docker, {
+          environment: safeEnvironment(),
+          stateDirectory,
+          mountInspector: new FakeSecretMountInspector(),
+          secretDirectoryFactory: factory,
+        }),
+      ),
+      (error: unknown) => {
+        assert.ok(error instanceof BootstrapOperationError);
+        assert.equal(error.stage, scenario.stage);
+        assert.equal(error.manifest.status, "partial");
+        assert.equal(error.manifest.uncertain, scenario.uncertain ? true : undefined);
+        return true;
+      },
+    );
+
+    const durable = parseBootstrapStateManifest(
+      JSON.parse(readFileSync(join(stateDirectory, "bootstrap-state.json"), "utf8")),
+    );
+    assert.equal(durable.status, "partial");
+    assert.equal(durable.failureStage, scenario.stage);
+    assert.equal(durable.uncertain, scenario.uncertain ? true : undefined);
+    assert.equal(docker.mutations.some((operation) => operation.includes("cleanup")), false);
+    assert.equal(
+      docker.mutations.some((operation) => operation === "final:start"),
+      scenario.name === "final start" ||
+        scenario.name === "unexpected final role execution failure",
+    );
+  }
+});
+
+test("secret-state persistence failure preserves durable references and stops bootstrap creation", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeBootstrapAdapter();
+  await createForTest(docker, createOptions(stateDirectory));
+  const factory = new FakeSecretDirectoryFactory();
+  t.after(() => {
+    for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+  });
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(
+      () => bootstrapPostgresTargets(docker, {
+        environment: safeEnvironment(),
+        stateDirectory,
+        mountInspector: new FakeSecretMountInspector(),
+        secretDirectoryFactory: factory,
+        secretStateWriteObserver: failSecretStateWriteOnce(
+          (manifest) => manifest.status === "complete",
+        ),
+      }),
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof BootstrapOperationError);
+      assert.equal(error.manifest.status, "partial");
+      assert.equal(error.stage, "compatibility-verified");
+      return true;
+    },
+  );
+
+  const secretState = parseSecretStateManifest(
+    JSON.parse(readFileSync(join(stateDirectory, "secret-state.json"), "utf8")),
+  );
+  assert.equal(secretState.status, "partial");
+  assert.equal(secretState.targets[0]?.applicationCredentialReference.provider, "private-file");
+  assert.equal(secretState.targets[1]?.applicationCredentialReference.provider, "private-file");
+  assert.equal(docker.mutations.some((operation) => operation.includes("bootstrap:create")), false);
+  assert.equal(docker.mutations.some((operation) => operation.includes("cleanup")), false);
+});
+
+test("bootstrap primary and partial-state persistence failure preserves prior durable evidence", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeBootstrapAdapter();
+  await createForTest(docker, createOptions(stateDirectory));
+  const factory = new FakeSecretDirectoryFactory();
+  t.after(() => {
+    for (const path of factory.paths) rmSync(path, { recursive: true, force: true });
+  });
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(
+      () => bootstrapPostgresTargets(docker, {
+        environment: safeEnvironment(),
+        stateDirectory,
+        mountInspector: new FakeSecretMountInspector(),
+        secretDirectoryFactory: factory,
+        manifestWriteObserver: failBootstrapStateWrites(
+          (manifest) =>
+            manifest.currentStage === "compatibility-verified",
+          2,
+        ),
+      }),
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof BootstrapOperationError);
+      assert.equal(error.stage, "compatibility-verified");
+      assert.equal(error.manifest.status, "partial");
+      assert.ok(error.manifest.targets[0]?.compatibilityVerifiedAt);
+      return true;
+    },
+  );
+
+  const durable = parseBootstrapStateManifest(
+    JSON.parse(readFileSync(join(stateDirectory, "bootstrap-state.json"), "utf8")),
+  );
+  assert.equal(durable.status, "creating");
+  assert.equal(durable.currentStage, "compatibility-intent");
+  assert.equal(durable.failureStage, undefined);
+  assert.equal(durable.targets[0]?.compatibilityVerifiedAt, undefined);
+  assert.equal(docker.mutations.some((operation) => operation.includes("bootstrap:create")), false);
 });
 
 test("create CLI rejects caller daemon IDs and fails non-interactively", async (t) => {

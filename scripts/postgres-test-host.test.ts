@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import {
   APPROVED_POSTGRES_RUNNER_IMAGE,
   APPROVED_POSTGRES_RUNNER_IMAGE_DIGEST,
+  APPROVED_POSTGRES_IMAGE_DIGEST,
   disposablePostgresNetworkAlias,
   disposablePostgresVolumeName,
   parseDisposablePostgresTarget,
@@ -35,6 +36,7 @@ import {
   runPostgresTestRunner,
   resolvePostgresRunnerDependenciesRoot,
   runTwoTargetDatabasePreflight,
+  loadPostgresTarget,
   stagePostgresRunnerSource,
   type DockerCommandAdapter,
   type DockerCommandOptions,
@@ -42,6 +44,149 @@ import {
   type DisposablePostgresRunnerWorkspace,
   type PostgresRunnerHostAdapter,
 } from "./postgres-test-host";
+
+test("protected target loading rejects incomplete secret and bootstrap state", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "cyberconnect-pg-state-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const secretDirectory = join(directory, "protected");
+  mkdirSync(join(secretDirectory, "application"), { recursive: true, mode: 0o700 });
+  const credentialPath = join(secretDirectory, "application", "connection.json");
+  const integrationDatabaseName =
+    `cyberconnect_test_${integrationRunId.replace(/-/g, "")}`;
+  const integrationRoleName =
+    `cyberconnect_app_${integrationRunId.replace(/-/g, "")}`;
+  writeFileSync(credentialPath, JSON.stringify({
+    databaseUrl:
+      `postgresql://${integrationRoleName}:secret@cyberconnect-postgres-${integrationRunId}:5432/${integrationDatabaseName}`,
+    databaseName: integrationDatabaseName,
+    roleName: integrationRoleName,
+    runId: integrationRunId,
+  }));
+  const secretStatePath = join(directory, "secret-state.json");
+  const resourceManifestPath = join(directory, "manifest.json");
+  const secretState = {
+    schemaVersion: 1,
+    status: "partial",
+    updatedAt: new Date().toISOString(),
+    resourceManifestPath,
+    targets: [
+      {
+        purpose: "integration",
+        runId: integrationRunId,
+        databaseName: integrationDatabaseName,
+        roleName: integrationRoleName,
+        secretDirectory,
+        bootstrapPasswordReference: {
+          provider: "private-file",
+          referenceId: `bootstrap-${integrationRunId}`,
+        },
+        applicationPasswordReference: {
+          provider: "private-file",
+          referenceId: `application-${integrationRunId}`,
+        },
+        bootstrapSqlReference: {
+          provider: "private-file",
+          referenceId: `sql-${integrationRunId}`,
+        },
+        applicationCredentialReference: {
+          provider: "private-file",
+          referenceId: `connection-${integrationRunId}`,
+        },
+      },
+      {
+        purpose: "rehearsal",
+        runId: rehearsalRunId,
+        databaseName: `cyberconnect_test_${rehearsalRunId.replace(/-/g, "")}`,
+        roleName: `cyberconnect_app_${rehearsalRunId.replace(/-/g, "")}`,
+        secretDirectory,
+        bootstrapPasswordReference: {
+          provider: "private-file",
+          referenceId: `bootstrap-${rehearsalRunId}`,
+        },
+        applicationPasswordReference: {
+          provider: "private-file",
+          referenceId: `application-${rehearsalRunId}`,
+        },
+        bootstrapSqlReference: {
+          provider: "private-file",
+          referenceId: `sql-${rehearsalRunId}`,
+        },
+        applicationCredentialReference: {
+          provider: "private-file",
+          referenceId: `connection-${rehearsalRunId}`,
+        },
+      },
+    ],
+  };
+  writeFileSync(secretStatePath, JSON.stringify(secretState));
+  const previous = process.env.CYBERCONNECT_PG_TEST_SECRET_STATE;
+  process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = secretStatePath;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.CYBERCONNECT_PG_TEST_SECRET_STATE;
+    } else {
+      process.env.CYBERCONNECT_PG_TEST_SECRET_STATE = previous;
+    }
+  });
+  assert.throws(
+    () => loadPostgresTarget("integration"),
+    /secret state is not complete/,
+  );
+
+  writeFileSync(secretStatePath, JSON.stringify({
+    ...secretState,
+    status: "complete",
+  }));
+  const bootstrapStatePath = join(directory, "bootstrap-state.json");
+  writeFileSync(bootstrapStatePath, JSON.stringify({
+    schemaVersion: 1,
+    status: "partial",
+    updatedAt: new Date().toISOString(),
+    resourceManifestPath,
+    daemonId: "daemon-identity-1234",
+    postgresImageReference:
+      `docker.io/library/postgres@sha256:${APPROVED_POSTGRES_IMAGE_DIGEST}`,
+    currentStage: "compatibility-intent",
+    failureStage: "compatibility-intent",
+    pendingResource: {
+      purpose: "integration",
+      kind: "manifest",
+      name: "bootstrap-state.json",
+    },
+    targets: [
+      {
+        purpose: "integration",
+        runId: integrationRunId,
+        containerName: `cyberconnect-postgres-db-${integrationRunId}`,
+        containerId: integrationContainerId,
+        volumeName: `cyberconnect-postgres-${integrationRunId}`,
+        networkName: `cyberconnect-postgres-net-${integrationRunId}`,
+        networkAlias: `cyberconnect-postgres-${integrationRunId}`,
+        bootstrapContainerName:
+          `cyberconnect-postgres-bootstrap-${integrationRunId}`,
+        databaseName: integrationDatabaseName,
+        roleName: integrationRoleName,
+      },
+      {
+        purpose: "rehearsal",
+        runId: rehearsalRunId,
+        containerName: `cyberconnect-postgres-db-${rehearsalRunId}`,
+        containerId: rehearsalContainerId,
+        volumeName: `cyberconnect-postgres-${rehearsalRunId}`,
+        networkName: `cyberconnect-postgres-net-${rehearsalRunId}`,
+        networkAlias: `cyberconnect-postgres-${rehearsalRunId}`,
+        bootstrapContainerName:
+          `cyberconnect-postgres-bootstrap-${rehearsalRunId}`,
+        databaseName: `cyberconnect_test_${rehearsalRunId.replace(/-/g, "")}`,
+        roleName: `cyberconnect_app_${rehearsalRunId.replace(/-/g, "")}`,
+      },
+    ],
+  }));
+  assert.throws(
+    () => loadPostgresTarget("integration"),
+    /bootstrap state is not complete/,
+  );
+});
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const integrationRunId = "0b4a1f2c-7d3e-4a56-8b90-123456789abc";

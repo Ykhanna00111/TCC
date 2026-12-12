@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import {
   chmodSync,
@@ -6,20 +6,24 @@ import {
   fsyncSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
+  readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
   type Stats,
 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import {
   APPROVED_POSTGRES_IMAGE_DIGEST,
   APPROVED_POSTGRES_RUNNER_IMAGE,
   APPROVED_POSTGRES_RUNNER_IMAGE_DIGEST,
   assertApprovedPostgresRunnerImage,
   assertCreatedDisposablePostgresContainer,
+  assertDisposablePostgresContainer,
   assertLocalDockerEndpoint,
   assertPostgresContainerEnvironment,
   parsePostgresDataDirectory,
@@ -68,6 +72,7 @@ declare const networkIdBrand: unique symbol;
 declare const volumeNameBrand: unique symbol;
 declare const containerNameBrand: unique symbol;
 declare const networkNameBrand: unique symbol;
+declare const bootstrapContainerNameBrand: unique symbol;
 
 export type ProvisionerRunId = string & { readonly [runIdBrand]: true };
 export type DockerContainerId = string & { readonly [containerIdBrand]: true };
@@ -75,6 +80,8 @@ export type DockerNetworkId = string & { readonly [networkIdBrand]: true };
 export type DockerVolumeName = string & { readonly [volumeNameBrand]: true };
 export type DockerContainerName = string & { readonly [containerNameBrand]: true };
 export type DockerNetworkName = string & { readonly [networkNameBrand]: true };
+export type DockerBootstrapContainerName = string &
+  { readonly [bootstrapContainerNameBrand]: true };
 
 export interface DockerExecutionOptions {
   readonly encoding: "utf8";
@@ -133,6 +140,17 @@ export interface DockerProvisioningAdapter extends DockerReadOnlyAdapter {
   listContainersUsingVolume(name: DockerVolumeName): Promise<string[]>;
 }
 
+export interface DockerBootstrapAdapter extends DockerProvisioningAdapter {
+  inspectEntrypointScript(reference: string): Promise<string>;
+  createBootstrapContainer(spec: BootstrapContainerSpec): Promise<string>;
+  inspectBootstrapContainer(identity: DockerContainerId): Promise<DockerContainerInspection>;
+  startContainer(identity: DockerContainerId): Promise<void>;
+  stopContainer(identity: DockerContainerId): Promise<void>;
+  removeContainer(identity: DockerContainerId): Promise<void>;
+  execContainer(identity: DockerContainerId, args: readonly string[]): Promise<string>;
+  waitForReady(identity: DockerContainerId): Promise<void>;
+}
+
 function isDockerProvisioningAdapter(
   adapter: DockerReadOnlyAdapter,
 ): adapter is DockerProvisioningAdapter {
@@ -150,6 +168,28 @@ function isDockerProvisioningAdapter(
     typeof adapter.inspectContainer === "function" &&
     "listContainersUsingVolume" in adapter &&
     typeof adapter.listContainersUsingVolume === "function";
+}
+
+export function isDockerBootstrapAdapter(
+  adapter: DockerReadOnlyAdapter,
+): adapter is DockerBootstrapAdapter {
+  return isDockerProvisioningAdapter(adapter) &&
+    "inspectEntrypointScript" in adapter &&
+    typeof adapter.inspectEntrypointScript === "function" &&
+    "createBootstrapContainer" in adapter &&
+    typeof adapter.createBootstrapContainer === "function" &&
+    "inspectBootstrapContainer" in adapter &&
+    typeof adapter.inspectBootstrapContainer === "function" &&
+    "startContainer" in adapter &&
+    typeof adapter.startContainer === "function" &&
+    "stopContainer" in adapter &&
+    typeof adapter.stopContainer === "function" &&
+    "removeContainer" in adapter &&
+    typeof adapter.removeContainer === "function" &&
+    "execContainer" in adapter &&
+    typeof adapter.execContainer === "function" &&
+    "waitForReady" in adapter &&
+    typeof adapter.waitForReady === "function";
 }
 
 export interface DockerDaemonReport {
@@ -200,6 +240,23 @@ export interface PlannedPostgresTarget {
   readonly networkLabels: PostgresNetworkLabels;
 }
 
+export interface BootstrapContainerLabels {
+  readonly "com.cyberconnect.disposable-postgres.bootstrap": "true";
+  readonly "com.cyberconnect.disposable-postgres.bootstrap.run-id": ProvisionerRunId;
+  readonly "com.cyberconnect.disposable-postgres.bootstrap.volume-name": DockerVolumeName;
+  readonly "com.cyberconnect.disposable-postgres.bootstrap.managed-by":
+    "cyberconnect-test-provisioner";
+}
+
+export interface BootstrapContainerSpec {
+  readonly target: PlannedPostgresTarget;
+  readonly containerName: DockerBootstrapContainerName;
+  readonly labels: BootstrapContainerLabels;
+  readonly secretDirectory: string;
+  readonly bootstrapPasswordFile: string;
+  readonly bootstrapSqlFile: string;
+}
+
 export interface SecretStateReference {
   readonly provider: "private-file" | "external-secret-store";
   readonly referenceId: string;
@@ -231,9 +288,33 @@ export type ProvisioningStage =
   | "container-attestation"
   | "manifest-finalize";
 
+export type BootstrapStage =
+  | "compatibility-intent"
+  | "compatibility-verified"
+  | "bootstrap-intent"
+  | "bootstrap-created"
+  | "bootstrap-running"
+  | "database-initialized"
+  | "database-verified"
+  | "bootstrap-retirement-intent"
+  | "bootstrap-stopped"
+  | "bootstrap-removed"
+  | "secret-source-deleted"
+  | "final-start-intent"
+  | "final-running"
+  | "final-attested"
+  | "ready";
+
 export interface PendingProvisioningResource {
   readonly purpose: PostgresTargetPurpose;
-  readonly kind: "network" | "volume" | "container" | "manifest";
+  readonly kind:
+    | "network"
+    | "volume"
+    | "container"
+    | "manifest"
+    | "bootstrap-container"
+    | "secret-source"
+    | "final-container";
   readonly name: string;
 }
 
@@ -252,6 +333,134 @@ export interface NonSecretProvisionerManifest {
     ProvisionerTargetManifest,
     ProvisionerTargetManifest,
   ];
+}
+
+export interface BootstrapTargetState {
+  readonly purpose: PostgresTargetPurpose;
+  readonly runId: ProvisionerRunId;
+  readonly containerName: DockerContainerName;
+  readonly containerId: DockerContainerId;
+  readonly volumeName: DockerVolumeName;
+  readonly networkName: DockerNetworkName;
+  readonly networkAlias: string;
+  readonly bootstrapContainerName: DockerBootstrapContainerName;
+  readonly bootstrapContainerId?: DockerContainerId;
+  readonly databaseName: string;
+  readonly roleName: string;
+  readonly clusterIdentity?: string;
+  readonly secretDirectory?: string;
+  readonly bootstrapSecretDirectory?: string;
+  readonly applicationCredentialReference?: SecretStateReference;
+  readonly compatibilityVerifiedAt?: string;
+  readonly bootstrapCreatedAt?: string;
+  readonly bootstrapStartedAt?: string;
+  readonly databaseInitializedAt?: string;
+  readonly databaseVerifiedAt?: string;
+  readonly bootstrapStoppedAt?: string;
+  readonly bootstrapRemovedAt?: string;
+  readonly secretSourceDeletedAt?: string;
+  readonly finalStartedAt?: string;
+  readonly finalAttestedAt?: string;
+  readonly readyAt?: string;
+}
+
+export interface BootstrapStateManifest {
+  readonly schemaVersion: 1;
+  readonly status: "creating" | "complete" | "partial";
+  readonly updatedAt: string;
+  readonly resourceManifestPath: string;
+  readonly daemonId: string;
+  readonly postgresImageReference: string;
+  readonly currentStage?: BootstrapStage;
+  readonly failureStage?: BootstrapStage;
+  readonly pendingResource?: PendingProvisioningResource;
+  readonly uncertain?: true;
+  readonly targets: readonly [BootstrapTargetState, BootstrapTargetState];
+}
+
+export interface SecretStateTarget {
+  readonly purpose: PostgresTargetPurpose;
+  readonly runId: ProvisionerRunId;
+  readonly databaseName: string;
+  readonly roleName: string;
+  readonly secretDirectory: string;
+  readonly bootstrapPasswordReference: SecretStateReference;
+  readonly applicationPasswordReference: SecretStateReference;
+  readonly bootstrapSqlReference: SecretStateReference;
+  readonly applicationCredentialReference: SecretStateReference;
+}
+
+export interface SecretStateManifest {
+  readonly schemaVersion: 1;
+  readonly status: "creating" | "complete" | "partial";
+  readonly updatedAt: string;
+  readonly resourceManifestPath: string;
+  readonly targets: readonly [SecretStateTarget, SecretStateTarget];
+}
+
+export interface DatabaseInitializationPlan {
+  readonly purpose: PostgresTargetPurpose;
+  readonly runId: ProvisionerRunId;
+  readonly databaseName: string;
+  readonly roleName: string;
+  readonly password: string;
+  readonly bootstrapPassword: string;
+  readonly bootstrapSqlPath: string;
+  readonly applicationCredentialPath: string;
+}
+
+export interface DatabaseInitializationVerification {
+  readonly clusterIdentity: string;
+  readonly databaseName: string;
+  readonly roleName: string;
+  readonly ownerName: string;
+  readonly roleAttributes: {
+    readonly login: boolean;
+    readonly superuser: boolean;
+    readonly createDatabase: boolean;
+    readonly createRole: boolean;
+    readonly replication: boolean;
+    readonly bypassRls: boolean;
+    readonly inherit: boolean;
+  };
+  readonly publicConnect: boolean;
+  readonly roleConnect: boolean;
+  readonly otherDatabaseConnect: boolean;
+  readonly unrelatedDatabaseConnect: boolean;
+}
+
+export interface SecretMountReport {
+  readonly target: string;
+  readonly filesystemType: string;
+  readonly options: readonly string[];
+}
+
+export interface SecretMountInspector {
+  inspectMount(path: string): Promise<SecretMountReport>;
+}
+
+export interface SecretDirectoryFactory {
+  create(): Promise<string>;
+  remove(path: string): Promise<void>;
+}
+
+export interface BootstrapProvisioningOptions {
+  readonly environment: NodeJS.ProcessEnv;
+  readonly stateDirectory: string;
+  readonly mountInspector?: SecretMountInspector;
+  readonly secretDirectoryFactory?: SecretDirectoryFactory;
+  readonly manifestWriteObserver?: (manifest: BootstrapStateManifest) => void;
+  readonly secretStateWriteObserver?: (manifest: SecretStateManifest) => void;
+}
+
+export interface BootstrapProvisioningReport {
+  readonly command: "bootstrap";
+  readonly status: "complete";
+  readonly daemonId: string;
+  readonly bootstrapStatePath: string;
+  readonly secretStatePath: string;
+  readonly manifest: BootstrapStateManifest;
+  readonly secretState: SecretStateManifest;
 }
 
 export interface ResourceInventory {
@@ -344,6 +553,20 @@ export function parseDockerContainerName(value: string): DockerContainerName {
     throw new Error("Docker container name is invalid");
   }
   return value as DockerContainerName;
+}
+
+export function parseDockerBootstrapContainerName(
+  value: string,
+): DockerBootstrapContainerName {
+  const prefix = "cyberconnect-postgres-bootstrap-";
+  if (!resourceNamePattern.test(value) || !value.startsWith(prefix)) {
+    throw new Error("Docker bootstrap container name is invalid");
+  }
+  const runId = parseProvisionerRunId(value.slice(prefix.length));
+  if (value !== `${prefix}${runId}`) {
+    throw new Error("Docker bootstrap container name is invalid");
+  }
+  return value as DockerBootstrapContainerName;
 }
 
 export function parseDockerNetworkName(value: string): DockerNetworkName {
@@ -453,6 +676,15 @@ function assertExpectedPlannedTarget(target: PlannedPostgresTarget): void {
   }
 }
 
+function plannedTargetFromManifest(
+  target: ProvisionerTargetManifest,
+): PlannedPostgresTarget {
+  return createPlannedTarget(
+    target.purpose,
+    parseProvisionerRunId(target.runId),
+  );
+}
+
 export function findResourceNameCollisions(
   targets: readonly PlannedPostgresTarget[],
   inventory: ResourceInventory,
@@ -484,6 +716,329 @@ export function assertValidSecretStateReference(
     throw new Error("Secret state reference is malformed");
   }
   return reference;
+}
+
+export class FindmntMountInspector implements SecretMountInspector {
+  async inspectMount(path: string): Promise<SecretMountReport> {
+    const safePath = assertSafeBootstrapSecretPath(path);
+    return new Promise((resolveInspection, reject) => {
+      execFile(
+        "findmnt",
+        [
+          "--target",
+          safePath,
+          "--output",
+          "TARGET,FSTYPE,OPTIONS",
+          "--json",
+        ],
+        {
+          encoding: "utf8",
+          shell: false,
+          timeout: 5_000,
+          maxBuffer: dockerMaxBufferBytes,
+          env: dockerEnvironment(process.env),
+          windowsHide: true,
+        },
+        (error, stdout) => {
+          if (error) {
+            reject(new Error("Protected secret mount could not be inspected"));
+            return;
+          }
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(stdout);
+          } catch {
+            reject(new Error("Protected secret mount response is malformed"));
+            return;
+          }
+          if (
+            !isRecord(parsed) ||
+            !Array.isArray(parsed.filesystems) ||
+            parsed.filesystems.length !== 1 ||
+            !isRecord(parsed.filesystems[0])
+          ) {
+            reject(new Error("Protected secret mount response is malformed"));
+            return;
+          }
+          const filesystem = parsed.filesystems[0];
+          if (
+            typeof filesystem.target !== "string" ||
+            typeof filesystem.fstype !== "string" ||
+            typeof filesystem.options !== "string"
+          ) {
+            reject(new Error("Protected secret mount response is malformed"));
+            return;
+          }
+          resolveInspection({
+            target: filesystem.target,
+            filesystemType: filesystem.fstype,
+            options: filesystem.options.split(",").filter(Boolean),
+          });
+        },
+      );
+    });
+  }
+}
+
+export const defaultSecretDirectoryFactory: SecretDirectoryFactory = {
+  async create(): Promise<string> {
+    const parent = "/dev/shm";
+    const parentStat = lstatSync(parent);
+    if (
+      parentStat.isSymbolicLink() ||
+      !parentStat.isDirectory() ||
+      typeof process.getuid === "function" && parentStat.uid !== process.getuid()
+    ) {
+      throw new Error("Protected secret parent directory is unsafe");
+    }
+    const path = mkdtempSync(join(parent, "cyberconnect-pg-secrets-"));
+    chmodSync(path, 0o700);
+    return path;
+  },
+  async remove(path: string): Promise<void> {
+    const safePath = assertSafeBootstrapSecretPath(path);
+    if (!safePath.startsWith("/dev/shm/cyberconnect-pg-secrets-")) {
+      throw new Error("Refusing to remove an unexpected protected secret directory");
+    }
+    rmSync(safePath, { recursive: true, force: true });
+  },
+};
+
+export async function createProtectedSecretDirectory(
+  mountInspector: SecretMountInspector,
+  factory: SecretDirectoryFactory = defaultSecretDirectoryFactory,
+): Promise<string> {
+  const path = await factory.create();
+  try {
+    const stat = lstatSync(path);
+    if (
+      stat.isSymbolicLink() ||
+      !stat.isDirectory() ||
+      (stat.mode & 0o777) !== 0o700 ||
+      typeof process.getuid === "function" && stat.uid !== process.getuid()
+    ) {
+      throw new Error("Protected secret directory permissions are unsafe");
+    }
+    const mount = await mountInspector.inspectMount(path);
+    if (
+      mount.filesystemType !== "tmpfs" ||
+      mount.target !== "/dev/shm" ||
+      !mount.options.includes("rw") ||
+      !mount.options.includes("nosuid") ||
+      !mount.options.includes("nodev")
+    ) {
+      throw new Error("Protected secret directory is not on a verified tmpfs");
+    }
+    return path;
+  } catch (error) {
+    await factory.remove(path);
+    throw error;
+  }
+}
+
+export function writeProtectedSecretFile(
+  directory: string,
+  name: string,
+  value: string,
+): string {
+  const safeDirectory = assertSafeBootstrapSecretPath(directory);
+  if (!/^[a-z0-9][a-z0-9.-]{0,63}$/.test(name)) {
+    throw new Error("Protected secret file name is invalid");
+  }
+  const path = join(safeDirectory, name);
+  writeFileSync(path, value, { encoding: "utf8", mode: 0o400, flag: "wx" });
+  chmodSync(path, 0o400);
+  return path;
+}
+
+export async function removeProtectedSecretDirectory(
+  path: string,
+  factory: SecretDirectoryFactory = defaultSecretDirectoryFactory,
+): Promise<void> {
+  await factory.remove(path);
+}
+
+export function generateProtectedCredential(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function quoteSqlIdentifier(value: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_$]{0,63}$/.test(value)) {
+    throw new Error("PostgreSQL SQL identifier is invalid");
+  }
+  return `"${value.replace(/"/g, "\"\"")}"`;
+}
+
+export function quoteSqlLiteral(value: string): string {
+  if (value.includes("\0")) {
+    throw new Error("PostgreSQL SQL literal is invalid");
+  }
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+export function makeTargetDatabaseIdentifiers(
+  runId: ProvisionerRunId,
+): { readonly databaseName: string; readonly roleName: string } {
+  const suffix = runId.replace(/-/g, "");
+  const databaseName = `cyberconnect_test_${suffix}`;
+  const roleName = `cyberconnect_app_${suffix}`;
+  if (
+    !/^[A-Za-z_][A-Za-z0-9_$]{0,63}$/.test(databaseName) ||
+    !/^[A-Za-z_][A-Za-z0-9_$]{0,63}$/.test(roleName)
+  ) {
+    throw new Error("Generated PostgreSQL identifiers are invalid");
+  }
+  return { databaseName, roleName };
+}
+
+export function buildBootstrapSql(plan: DatabaseInitializationPlan): string {
+  const database = quoteSqlIdentifier(plan.databaseName);
+  const role = quoteSqlIdentifier(plan.roleName);
+  const password = quoteSqlLiteral(plan.password);
+  return [
+    "SET password_encryption='scram-sha-256';",
+    `CREATE ROLE ${role} LOGIN PASSWORD ${password} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;`,
+    `CREATE DATABASE ${database} OWNER ${role};`,
+    `REVOKE CONNECT ON DATABASE ${database} FROM PUBLIC;`,
+    `GRANT CONNECT ON DATABASE ${database} TO ${role};`,
+    "ALTER ROLE postgres NOLOGIN PASSWORD NULL;",
+    "",
+  ].join("\n");
+}
+
+export function buildDatabaseVerificationSql(
+  plan: DatabaseInitializationPlan,
+  otherDatabaseName: string,
+): string {
+  const database = quoteSqlLiteral(plan.databaseName);
+  const role = quoteSqlLiteral(plan.roleName);
+  const otherDatabase = quoteSqlLiteral(otherDatabaseName);
+  const roleIdentifier = quoteSqlIdentifier(plan.roleName);
+  const databaseIdentifier = quoteSqlIdentifier(plan.databaseName);
+  const otherDatabaseIdentifier = quoteSqlIdentifier(otherDatabaseName);
+  return [
+    "SELECT json_build_object(",
+    "'clusterIdentity', (SELECT system_identifier::text FROM pg_control_system()),",
+    "'databaseName', current_database(),",
+    "'roleName', current_user,",
+    `'ownerName', (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=${database}),`,
+    "'roleAttributes', json_build_object(",
+    "'login', rolcanlogin, 'superuser', rolsuper, 'createDatabase', rolcreatedb,",
+    "'createRole', rolcreaterole, 'replication', rolreplication,",
+    "'bypassRls', rolbypassrls, 'inherit', rolinherit",
+    `) FROM pg_roles WHERE rolname=${role},`,
+    `'publicConnect', COALESCE((SELECT bool_or(grantee=0 AND privilege_type='CONNECT') FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a WHERE d.datname=${database}), false),`,
+    `'roleConnect', has_database_privilege(${role}, ${database}, 'CONNECT'),`,
+    `'otherDatabaseConnect', has_database_privilege(${role}, ${otherDatabase}, 'CONNECT'),`,
+    `'unrelatedDatabaseConnect', COALESCE((SELECT bool_or(has_database_privilege(${role}, datname, 'CONNECT')) FROM pg_database WHERE datname NOT IN (${database}, ${otherDatabase})), false)`,
+    ")::text;",
+  ].join("\n");
+}
+
+export function parseDatabaseInitializationVerification(
+  output: string,
+): DatabaseInitializationVerification {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim());
+  } catch {
+    throw new Error("Database initialization verification response is malformed");
+  }
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.clusterIdentity !== "string" ||
+    typeof parsed.databaseName !== "string" ||
+    typeof parsed.roleName !== "string" ||
+    typeof parsed.ownerName !== "string" ||
+    !isRecord(parsed.roleAttributes) ||
+    typeof parsed.publicConnect !== "boolean" ||
+    typeof parsed.roleConnect !== "boolean" ||
+    typeof parsed.otherDatabaseConnect !== "boolean" ||
+    typeof parsed.unrelatedDatabaseConnect !== "boolean"
+  ) {
+    throw new Error("Database initialization verification response is malformed");
+  }
+  const attributes = parsed.roleAttributes;
+  const attributeKeys = [
+    "login",
+    "superuser",
+    "createDatabase",
+    "createRole",
+    "replication",
+    "bypassRls",
+    "inherit",
+  ] as const;
+  if (attributeKeys.some((key) => typeof attributes[key] !== "boolean")) {
+    throw new Error("Database initialization verification response is malformed");
+  }
+  return {
+    clusterIdentity: parsed.clusterIdentity,
+    databaseName: parsed.databaseName,
+    roleName: parsed.roleName,
+    ownerName: parsed.ownerName,
+    roleAttributes: {
+      login: attributes.login as boolean,
+      superuser: attributes.superuser as boolean,
+      createDatabase: attributes.createDatabase as boolean,
+      createRole: attributes.createRole as boolean,
+      replication: attributes.replication as boolean,
+      bypassRls: attributes.bypassRls as boolean,
+      inherit: attributes.inherit as boolean,
+    },
+    publicConnect: parsed.publicConnect,
+    roleConnect: parsed.roleConnect,
+    otherDatabaseConnect: parsed.otherDatabaseConnect,
+    unrelatedDatabaseConnect: parsed.unrelatedDatabaseConnect,
+  };
+}
+
+export function verifyDatabaseInitialization(
+  verification: DatabaseInitializationVerification,
+  plan: DatabaseInitializationPlan,
+): void {
+  if (
+    verification.databaseName !== plan.databaseName ||
+    verification.roleName !== plan.roleName ||
+    verification.ownerName !== plan.roleName ||
+    verification.roleAttributes.login !== true ||
+    verification.roleAttributes.superuser !== false ||
+    verification.roleAttributes.createDatabase !== false ||
+    verification.roleAttributes.createRole !== false ||
+    verification.roleAttributes.replication !== false ||
+    verification.roleAttributes.bypassRls !== false ||
+    verification.roleAttributes.inherit !== false ||
+    verification.publicConnect !== false ||
+    verification.roleConnect !== true ||
+    verification.otherDatabaseConnect !== false ||
+    verification.unrelatedDatabaseConnect !== false
+  ) {
+    throw new Error("Database initialization verification failed");
+  }
+}
+
+export function buildBootstrapRetirementVerificationSql(): string {
+  return [
+    "SELECT json_build_object(",
+    "'login', rolcanlogin,",
+    "'passwordRemoved', rolpassword IS NULL",
+    ")::text FROM pg_roles WHERE rolname='postgres';",
+  ].join("\n");
+}
+
+export function verifyBootstrapRetirement(output: string): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim());
+  } catch {
+    throw new Error("Bootstrap retirement verification response is malformed");
+  }
+  if (
+    !isRecord(parsed) ||
+    parsed.login !== false ||
+    parsed.passwordRemoved !== true
+  ) {
+    throw new Error("Bootstrap superuser login retirement verification failed");
+  }
 }
 
 function defaultDockerExecutor(
@@ -537,7 +1092,7 @@ function dockerEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return environment;
 }
 
-export class DockerCommandAdapter implements DockerReadOnlyAdapter {
+export class DockerCommandAdapter implements DockerBootstrapAdapter {
   constructor(
     private readonly executor: DockerCommandExecutor = defaultDockerExecutor,
     private readonly sourceEnvironment: NodeJS.ProcessEnv = process.env,
@@ -686,6 +1241,151 @@ export class DockerCommandAdapter implements DockerReadOnlyAdapter {
     ])).trim();
   }
 
+  async inspectEntrypointScript(reference: string): Promise<string> {
+    if (reference !== postgresImageReference) {
+      throw new Error("Only the approved PostgreSQL image may be inspected");
+    }
+    return (await this.execute([
+      "run",
+      "--rm",
+      "--pull",
+      "never",
+      "--platform",
+      "linux/amd64",
+      "--network",
+      "none",
+      "--read-only",
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges:true",
+      "--entrypoint",
+      "/bin/sh",
+      postgresImageReference,
+      "-c",
+      "cat /usr/local/bin/docker-entrypoint.sh",
+    ])).trim();
+  }
+
+  async createBootstrapContainer(spec: BootstrapContainerSpec): Promise<string> {
+    assertExpectedPlannedTarget(spec.target);
+    const safeContainerName = parseDockerBootstrapContainerName(spec.containerName);
+    const safeSecretDirectory = assertSafeBootstrapSecretPath(spec.secretDirectory);
+    const safePasswordFile = assertSafeBootstrapSecretPath(spec.bootstrapPasswordFile);
+    const safeSqlFile = assertSafeBootstrapSecretPath(spec.bootstrapSqlFile);
+    if (
+      safePasswordFile !== `${safeSecretDirectory}/bootstrap-password` ||
+      safeSqlFile !== `${safeSecretDirectory}/bootstrap.sql`
+    ) {
+      throw new Error("Bootstrap secret paths are malformed");
+    }
+    return (await this.execute([
+      "create",
+      "--pull",
+      "never",
+      "--platform",
+      "linux/amd64",
+      "--name",
+      safeContainerName,
+      "--network",
+      "none",
+      "--restart",
+      "no",
+      "--read-only",
+      "--tmpfs",
+      "/tmp:rw,noexec,nosuid,nodev,size=67108864,mode=1777",
+      "--tmpfs",
+      "/var/run/postgresql:rw,noexec,nosuid,nodev,size=67108864,mode=0770",
+      "--shm-size",
+      "64m",
+      "--mount",
+      `type=volume,source=${spec.target.volumeName},target=${postgresVolumeDirectory},volume-nocopy`,
+      "--mount",
+      `type=bind,source=${safeSecretDirectory},target=/run/secrets/postgres,readonly`,
+      "--env",
+      "POSTGRES_PASSWORD_FILE=/run/secrets/postgres/bootstrap-password",
+      "--env",
+      "POSTGRES_DB=postgres",
+      "--env",
+      "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust",
+      "--env",
+      `PGDATA=${postgresDataDirectory}`,
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges:true",
+      "--pids-limit",
+      "128",
+      "--memory",
+      "2g",
+      "--cpus",
+      "2",
+      ...labelArguments(spec.labels),
+      postgresImageReference,
+      "postgres",
+    ])).trim();
+  }
+
+  async inspectBootstrapContainer(
+    identity: DockerContainerId,
+  ): Promise<DockerContainerInspection> {
+    return this.inspectContainer(parseDockerContainerId(identity));
+  }
+
+  async startContainer(identity: DockerContainerId): Promise<void> {
+    await this.execute([
+      "start",
+      parseDockerContainerId(identity),
+    ]);
+  }
+
+  async stopContainer(identity: DockerContainerId): Promise<void> {
+    await this.execute([
+      "stop",
+      "--time",
+      "10",
+      parseDockerContainerId(identity),
+    ]);
+  }
+
+  async removeContainer(identity: DockerContainerId): Promise<void> {
+    await this.execute([
+      "rm",
+      parseDockerContainerId(identity),
+    ]);
+  }
+
+  async execContainer(
+    identity: DockerContainerId,
+    args: readonly string[],
+  ): Promise<string> {
+    return this.execute([
+      "exec",
+      parseDockerContainerId(identity),
+      ...args,
+    ]);
+  }
+
+  async waitForReady(identity: DockerContainerId): Promise<void> {
+    const safeIdentity = parseDockerContainerId(identity);
+    const deadline = Date.now() + dockerTimeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        await this.execContainer(safeIdentity, [
+          "pg_isready",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+        ]);
+        return;
+      } catch {
+        await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+      }
+    }
+    throw new Error("PostgreSQL bootstrap container readiness timed out");
+  }
+
   async inspectContainer(
     identity: DockerContainerId | DockerContainerName,
   ): Promise<DockerContainerInspection> {
@@ -736,6 +1436,13 @@ export class DockerCommandAdapter implements DockerReadOnlyAdapter {
     }
     return result.stdout;
   }
+}
+
+function assertSafeBootstrapSecretPath(path: string): string {
+  if (!isAbsolute(path) || path.includes("\0") || path.split(sep).includes("..")) {
+    throw new Error("Bootstrap secret path is unsafe");
+  }
+  return resolve(path);
 }
 
 function parseDockerNameLines(output: string): string[] {
@@ -1143,6 +1850,129 @@ export function verifyPostgresImage(image: DockerImageInspection): void {
   assertPostgresImageConfiguration(image);
 }
 
+export function verifyPostgresPasswordFileEntrypoint(script: string): void {
+  if (
+    script.length === 0 ||
+    script.length > dockerMaxBufferBytes ||
+    !script.includes("file_env()") ||
+    !script.includes("file_env 'POSTGRES_PASSWORD'") ||
+    !script.includes('local fileVar="${var}_FILE"') ||
+    !script.includes('if [ "${!var:-}" ] && [ "${!fileVar:-}" ]') ||
+    !script.includes('val="$(< "${!fileVar}")"') ||
+    !script.includes('export "$var"="$val"') ||
+    !script.includes('unset "$fileVar"')
+  ) {
+    throw new Error("Pinned PostgreSQL entrypoint does not implement safe POSTGRES_PASSWORD_FILE handling");
+  }
+}
+
+export function verifyBootstrapContainerInspection(
+  spec: BootstrapContainerSpec,
+  container: DockerContainerInspection,
+  image: DockerImageInspection,
+): void {
+  verifyPostgresImage(image);
+  const containerId = parseDockerContainerId(container.Id);
+  if (
+    containerId !== container.Id.toLowerCase() ||
+    container.Image !== image.Id ||
+    container.Config.Image !== postgresImageReference ||
+    container.State.Running ||
+    !sameArguments(container.Config.Entrypoint, postgresEntrypoint) ||
+    !sameArguments(container.Config.Cmd, postgresCommand) ||
+    container.Config.Labels === null ||
+    !hasExactRecordValues(container.Config.Labels, spec.labels) ||
+    container.HostConfig.NetworkMode !== "none" ||
+    container.HostConfig.Privileged ||
+    container.HostConfig.ReadonlyRootfs !== true ||
+    container.HostConfig.CapAdd === null ||
+    container.HostConfig.CapAdd.length !== 0 ||
+    container.HostConfig.CapDrop?.includes("ALL") !== true ||
+    container.HostConfig.SecurityOpt?.includes("no-new-privileges:true") !== true ||
+    container.HostConfig.Devices === null ||
+    container.HostConfig.Devices.length !== 0 ||
+    (container.HostConfig.DeviceRequests?.length ?? 0) !== 0 ||
+    (container.HostConfig.DeviceCgroupRules?.length ?? 0) !== 0 ||
+    container.HostConfig.PidMode !== "" ||
+    container.HostConfig.IpcMode !== "private" ||
+    container.HostConfig.UTSMode !== "" ||
+    container.HostConfig.PidsLimit !== 128 ||
+    container.HostConfig.Memory !== 2_147_483_648 ||
+    container.HostConfig.NanoCpus !== 2_000_000_000 ||
+    container.HostConfig.ShmSize !== 67_108_864 ||
+    container.HostConfig.PortBindings === null ||
+    Object.keys(container.HostConfig.PortBindings).length !== 0 ||
+    container.NetworkSettings.Networks !== null &&
+      Object.keys(container.NetworkSettings.Networks).length !== 0 ||
+    container.HostConfig.Mounts === null ||
+    container.HostConfig.Mounts.length !== 2 ||
+    container.Mounts.length !== 2
+  ) {
+    throw new Error("Bootstrap PostgreSQL container failed strict configuration attestation");
+  }
+
+  const env = container.Config.Env;
+  if (
+    env === null ||
+    env.some((entry) => entry.startsWith("POSTGRES_PASSWORD=")) ||
+    !env.includes("POSTGRES_PASSWORD_FILE=/run/secrets/postgres/bootstrap-password") ||
+    !env.includes("POSTGRES_DB=postgres") ||
+    !env.includes("POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust") ||
+    !env.includes(`PGDATA=${postgresDataDirectory}`)
+  ) {
+    throw new Error("Bootstrap PostgreSQL container environment is invalid");
+  }
+  const allowedEnv = new Set([
+    "PATH",
+    "GOSU_VERSION",
+    "LANG",
+    "PG_MAJOR",
+    "PG_VERSION",
+    "PGDATA",
+    "POSTGRES_PASSWORD_FILE",
+    "POSTGRES_DB",
+    "POSTGRES_INITDB_ARGS",
+  ]);
+  if (
+    env.some((entry) => {
+      const key = entry.split("=", 1)[0] ?? "";
+      return !allowedEnv.has(key);
+    })
+  ) {
+    throw new Error("Bootstrap PostgreSQL container has unexpected environment variables");
+  }
+
+  const volumeMount = container.HostConfig.Mounts.find((mount) =>
+    mount.Type === "volume" && mount.Target === postgresVolumeDirectory
+  );
+  const secretMount = container.HostConfig.Mounts.find((mount) =>
+    mount.Type === "bind" && mount.Target === "/run/secrets/postgres"
+  );
+  if (
+    volumeMount === undefined ||
+    volumeMount.Source !== spec.target.volumeName ||
+    volumeMount.ReadOnly === true ||
+    volumeMount.VolumeOptions?.NoCopy !== true ||
+    secretMount === undefined ||
+    secretMount.Source !== spec.secretDirectory ||
+    secretMount.ReadOnly !== true
+  ) {
+    throw new Error("Bootstrap PostgreSQL container mounts are invalid");
+  }
+  const tmpfs = container.HostConfig.Tmpfs;
+  if (
+    tmpfs === null ||
+    tmpfs === undefined ||
+    Object.keys(tmpfs).length !== 2 ||
+    tmpfs["/tmp"] !==
+      "rw,noexec,nosuid,nodev,size=67108864,mode=1777" ||
+    tmpfs["/var/run/postgresql"] !==
+      "rw,noexec,nosuid,nodev,size=67108864,mode=0770"
+  ) {
+    throw new Error("Bootstrap PostgreSQL container temporary mounts are invalid");
+  }
+}
+
 export function verifyNodeRunnerImage(image: DockerImageInspection): void {
   try {
     assertApprovedPostgresRunnerImage(image);
@@ -1327,6 +2157,23 @@ const provisioningStages = new Set<ProvisioningStage>([
   "container-attestation",
   "manifest-finalize",
 ]);
+const bootstrapStages = new Set<BootstrapStage>([
+  "compatibility-intent",
+  "compatibility-verified",
+  "bootstrap-intent",
+  "bootstrap-created",
+  "bootstrap-running",
+  "database-initialized",
+  "database-verified",
+  "bootstrap-retirement-intent",
+  "bootstrap-stopped",
+  "bootstrap-removed",
+  "secret-source-deleted",
+  "final-start-intent",
+  "final-running",
+  "final-attested",
+  "ready",
+]);
 const provisionerManifestName = "manifest.json";
 const postgresNetworkPort = 5432;
 
@@ -1353,6 +2200,17 @@ export class ProvisioningOperationError extends Error {
   ) {
     super("PostgreSQL resource creation failed closed; created resources were not removed");
     this.name = "ProvisioningOperationError";
+  }
+}
+
+export class BootstrapOperationError extends Error {
+  constructor(
+    readonly stage: BootstrapStage,
+    readonly statePath: string,
+    readonly manifest: BootstrapStateManifest,
+  ) {
+    super("PostgreSQL bootstrap failed closed; ambiguous resources were not removed");
+    this.name = "BootstrapOperationError";
   }
 }
 
@@ -1575,6 +2433,300 @@ export function parseProvisionerManifestText(text: string): NonSecretProvisioner
   return manifest;
 }
 
+function parsePendingResource(value: unknown): PendingProvisioningResource | undefined {
+  if (value === undefined) return undefined;
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, ["purpose", "kind", "name"]) ||
+    (value.purpose !== "integration" && value.purpose !== "rehearsal") ||
+    ![
+      "network",
+      "volume",
+      "container",
+      "manifest",
+      "bootstrap-container",
+      "secret-source",
+      "final-container",
+    ].includes(value.kind as string) ||
+    typeof value.name !== "string" ||
+    !resourceNamePattern.test(value.name)
+  ) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  return value as unknown as PendingProvisioningResource;
+}
+
+export function parseBootstrapStateManifest(
+  value: unknown,
+): BootstrapStateManifest {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(
+      value,
+      [
+        "schemaVersion",
+        "status",
+        "updatedAt",
+        "resourceManifestPath",
+        "daemonId",
+        "postgresImageReference",
+        "targets",
+      ],
+      ["currentStage", "failureStage", "pendingResource", "uncertain"],
+    ) ||
+    value.schemaVersion !== 1 ||
+    value.status !== "creating" && value.status !== "complete" && value.status !== "partial" ||
+    !isValidManifestTimestamp(value.updatedAt) ||
+    typeof value.resourceManifestPath !== "string" ||
+    typeof value.daemonId !== "string" ||
+    value.postgresImageReference !== postgresImageReference ||
+    !Array.isArray(value.targets) ||
+    value.targets.length !== 2
+  ) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  if (
+    value.currentStage !== undefined &&
+    !bootstrapStages.has(value.currentStage as BootstrapStage) ||
+    value.failureStage !== undefined &&
+    !bootstrapStages.has(value.failureStage as BootstrapStage)
+  ) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  if (value.uncertain !== undefined && value.uncertain !== true) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  if (value.status === "partial" && value.failureStage === undefined) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  if (
+    value.status === "partial" &&
+      (value.currentStage === undefined || value.pendingResource === undefined) ||
+    value.status === "complete" &&
+      (value.currentStage !== undefined ||
+        value.failureStage !== undefined ||
+        value.pendingResource !== undefined)
+  ) {
+    throw new Error("Bootstrap ownership manifest is malformed");
+  }
+  const parsedTargets = value.targets.map((targetValue, index) => {
+    if (!isRecord(targetValue)) {
+      throw new Error("Bootstrap ownership manifest is malformed");
+    }
+    const requiredKeys = [
+      "purpose",
+      "runId",
+      "containerName",
+      "containerId",
+      "volumeName",
+      "networkName",
+      "networkAlias",
+      "bootstrapContainerName",
+      "databaseName",
+      "roleName",
+    ];
+    const optionalKeys = [
+      "bootstrapContainerId",
+      "secretDirectory",
+      "bootstrapSecretDirectory",
+      "applicationCredentialReference",
+      "clusterIdentity",
+      "compatibilityVerifiedAt",
+      "bootstrapCreatedAt",
+      "bootstrapStartedAt",
+      "databaseInitializedAt",
+      "databaseVerifiedAt",
+      "bootstrapStoppedAt",
+      "bootstrapRemovedAt",
+      "secretSourceDeletedAt",
+      "finalStartedAt",
+      "finalAttestedAt",
+      "readyAt",
+    ];
+    if (!hasOnlyKeys(targetValue, requiredKeys, optionalKeys)) {
+      throw new Error("Bootstrap ownership manifest is malformed");
+    }
+    const expectedPurpose = index === 0 ? "integration" : "rehearsal";
+    if (
+      targetValue.purpose !== expectedPurpose ||
+      typeof targetValue.runId !== "string" ||
+      typeof targetValue.containerName !== "string" ||
+      typeof targetValue.containerId !== "string" ||
+      typeof targetValue.volumeName !== "string" ||
+      typeof targetValue.networkName !== "string" ||
+      typeof targetValue.networkAlias !== "string" ||
+      typeof targetValue.bootstrapContainerName !== "string" ||
+      typeof targetValue.databaseName !== "string" ||
+      typeof targetValue.roleName !== "string"
+    ) {
+      throw new Error("Bootstrap ownership manifest is malformed");
+    }
+    const runId = parseProvisionerRunId(targetValue.runId);
+    const target = createPlannedTarget(expectedPurpose, runId);
+    if (
+      targetValue.containerName !== target.containerName ||
+      targetValue.containerId !== parseDockerContainerId(targetValue.containerId) ||
+      targetValue.volumeName !== target.volumeName ||
+      targetValue.networkName !== target.networkName ||
+      targetValue.networkAlias !== target.networkAlias ||
+      targetValue.bootstrapContainerName !==
+        parseDockerBootstrapContainerName(targetValue.bootstrapContainerName) ||
+      targetValue.databaseName !== makeTargetDatabaseIdentifiers(runId).databaseName ||
+      targetValue.roleName !== makeTargetDatabaseIdentifiers(runId).roleName
+    ) {
+      throw new Error("Bootstrap ownership manifest is malformed");
+    }
+    if (
+      targetValue.bootstrapContainerId !== undefined &&
+        (typeof targetValue.bootstrapContainerId !== "string" ||
+          parseDockerContainerId(targetValue.bootstrapContainerId) !==
+            targetValue.bootstrapContainerId) ||
+      targetValue.secretDirectory !== undefined &&
+        (typeof targetValue.secretDirectory !== "string" ||
+          assertSafeBootstrapSecretPath(targetValue.secretDirectory) !==
+            targetValue.secretDirectory) ||
+      targetValue.bootstrapSecretDirectory !== undefined &&
+        (typeof targetValue.bootstrapSecretDirectory !== "string" ||
+          assertSafeBootstrapSecretPath(targetValue.bootstrapSecretDirectory) !==
+            targetValue.bootstrapSecretDirectory)
+      ||
+      targetValue.clusterIdentity !== undefined &&
+        (typeof targetValue.clusterIdentity !== "string" ||
+          !/^[0-9]+$/.test(targetValue.clusterIdentity))
+    ) {
+      throw new Error("Bootstrap ownership manifest is malformed");
+    }
+    for (const key of [
+      "compatibilityVerifiedAt",
+      "bootstrapCreatedAt",
+      "bootstrapStartedAt",
+      "databaseInitializedAt",
+      "databaseVerifiedAt",
+      "bootstrapStoppedAt",
+      "bootstrapRemovedAt",
+      "secretSourceDeletedAt",
+      "finalStartedAt",
+      "finalAttestedAt",
+      "readyAt",
+    ] as const) {
+      if (
+        targetValue[key] !== undefined &&
+        !isValidManifestTimestamp(targetValue[key])
+      ) {
+        throw new Error("Bootstrap ownership manifest is malformed");
+      }
+    }
+    if (targetValue.applicationCredentialReference !== undefined) {
+      assertValidSecretStateReference(
+        targetValue.applicationCredentialReference as SecretStateReference,
+      );
+    }
+    return targetValue as unknown as BootstrapTargetState;
+  });
+  if (parsedTargets[0]?.runId === parsedTargets[1]?.runId) {
+    throw new Error("Bootstrap ownership manifest contains duplicate run IDs");
+  }
+  if (
+    value.status === "complete" &&
+    parsedTargets.some((target) =>
+      target.readyAt === undefined ||
+      target.bootstrapContainerId === undefined ||
+      target.clusterIdentity === undefined
+    )
+  ) {
+    throw new Error("Bootstrap ownership manifest is incomplete");
+  }
+  return {
+    schemaVersion: 1,
+    status: value.status,
+    updatedAt: value.updatedAt,
+    resourceManifestPath: value.resourceManifestPath,
+    daemonId: value.daemonId,
+    postgresImageReference,
+    ...(value.currentStage === undefined
+      ? {}
+      : { currentStage: value.currentStage as BootstrapStage }),
+    ...(value.failureStage === undefined
+      ? {}
+      : { failureStage: value.failureStage as BootstrapStage }),
+    ...(value.pendingResource === undefined
+      ? {}
+      : { pendingResource: parsePendingResource(value.pendingResource) }),
+    ...(value.uncertain === undefined ? {} : { uncertain: true }),
+    targets: parsedTargets as unknown as BootstrapStateManifest["targets"],
+  };
+}
+
+export function parseSecretStateManifest(value: unknown): SecretStateManifest {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(
+      value,
+      ["schemaVersion", "status", "updatedAt", "resourceManifestPath", "targets"],
+    ) ||
+    value.schemaVersion !== 1 ||
+    value.status !== "creating" && value.status !== "complete" && value.status !== "partial" ||
+    !isValidManifestTimestamp(value.updatedAt) ||
+    typeof value.resourceManifestPath !== "string" ||
+    !Array.isArray(value.targets) ||
+    value.targets.length !== 2
+  ) {
+    throw new Error("Protected secret state manifest is malformed");
+  }
+  const targets = value.targets.map((targetValue, index) => {
+    if (
+      !isRecord(targetValue) ||
+      !hasOnlyKeys(
+        targetValue,
+        [
+          "purpose",
+          "runId",
+          "databaseName",
+          "roleName",
+          "secretDirectory",
+          "bootstrapPasswordReference",
+          "applicationPasswordReference",
+          "bootstrapSqlReference",
+          "applicationCredentialReference",
+        ],
+      ) ||
+      targetValue.purpose !== (index === 0 ? "integration" : "rehearsal") ||
+      typeof targetValue.runId !== "string" ||
+      typeof targetValue.databaseName !== "string" ||
+      typeof targetValue.roleName !== "string" ||
+      typeof targetValue.secretDirectory !== "string"
+    ) {
+      throw new Error("Protected secret state manifest is malformed");
+    }
+    const runId = parseProvisionerRunId(targetValue.runId);
+    const identifiers = makeTargetDatabaseIdentifiers(runId);
+    if (
+      targetValue.databaseName !== identifiers.databaseName ||
+      targetValue.roleName !== identifiers.roleName ||
+      assertSafeBootstrapSecretPath(targetValue.secretDirectory) !==
+        targetValue.secretDirectory
+    ) {
+      throw new Error("Protected secret state manifest is malformed");
+    }
+    for (const key of [
+      "bootstrapPasswordReference",
+      "applicationPasswordReference",
+      "bootstrapSqlReference",
+      "applicationCredentialReference",
+    ] as const) {
+      assertValidSecretStateReference(targetValue[key] as SecretStateReference);
+    }
+    return targetValue as unknown as SecretStateTarget;
+  });
+  return {
+    schemaVersion: 1,
+    status: value.status,
+    updatedAt: value.updatedAt,
+    resourceManifestPath: value.resourceManifestPath,
+    targets: targets as unknown as SecretStateManifest["targets"],
+  };
+}
+
 function lstatOrNull(path: string): Stats | null {
   try {
     return lstatSync(path, { bigint: false });
@@ -1708,6 +2860,166 @@ class ProvisionerManifestStore {
   }
 }
 
+function writeAtomicStateFile(
+      stateDirectory: string,
+      manifestPath: string,
+      value: unknown,
+    ): void {
+      const directoryStat = lstatSync(stateDirectory);
+      if (
+        directoryStat.isSymbolicLink() ||
+        !directoryStat.isDirectory() ||
+        (directoryStat.mode & 0o777) !== 0o700
+      ) {
+        throw new Error("Provisioner state directory is unsafe");
+      }
+      const temporaryPath = `${manifestPath}.tmp-${randomUUID()}`;
+      let fileDescriptor: number | undefined;
+      try {
+        fileDescriptor = openSync(temporaryPath, "wx", 0o600);
+        chmodSync(temporaryPath, 0o600);
+        writeFileSync(
+          fileDescriptor,
+          `${JSON.stringify(value, null, 2)}\n`,
+          "utf8",
+        );
+        fsyncSync(fileDescriptor);
+        closeSync(fileDescriptor);
+        fileDescriptor = undefined;
+        renameSync(temporaryPath, manifestPath);
+        const directoryDescriptor = openSync(stateDirectory, "r");
+        try {
+          fsyncSync(directoryDescriptor);
+        } finally {
+          closeSync(directoryDescriptor);
+        }
+      } finally {
+        if (fileDescriptor !== undefined) {
+          closeSync(fileDescriptor);
+        }
+      }
+    }
+
+class BootstrapStateStore {
+      readonly manifestPath: string;
+      private initialized = false;
+
+      constructor(
+        private readonly stateDirectory: string,
+        private readonly observer?: (manifest: BootstrapStateManifest) => void,
+      ) {
+        this.manifestPath = resolve(stateDirectory, "bootstrap-state.json");
+      }
+
+      initialize(manifest: BootstrapStateManifest): void {
+        if (lstatOrNull(this.manifestPath) !== null) {
+          throw new Error("Bootstrap state directory already contains a state manifest");
+        }
+        this.observer?.(manifest);
+        writeAtomicStateFile(
+          this.stateDirectory,
+          this.manifestPath,
+          parseBootstrapStateManifest(manifest),
+        );
+        this.initialized = true;
+      }
+
+      read(): BootstrapStateManifest | null {
+        const path = lstatOrNull(this.manifestPath);
+        if (path === null) return null;
+        if (
+          path.isSymbolicLink() ||
+          !path.isFile() ||
+          path.nlink !== 1 ||
+          (path.mode & 0o777) !== 0o600
+        ) {
+          throw new Error("Bootstrap state manifest path is unsafe");
+        }
+        return parseBootstrapStateManifest(
+          JSON.parse(readFileSync(this.manifestPath, "utf8")),
+        );
+      }
+
+      write(manifest: BootstrapStateManifest): void {
+        if (!this.initialized) {
+          throw new Error("Bootstrap state manifest has not been initialized");
+        }
+        const current = lstatOrNull(this.manifestPath);
+        if (
+          current === null ||
+          current.isSymbolicLink() ||
+          !current.isFile() ||
+          current.nlink !== 1 ||
+          (current.mode & 0o777) !== 0o600
+        ) {
+          throw new Error("Bootstrap state manifest path is unsafe");
+        }
+        const validated = parseBootstrapStateManifest(manifest);
+        this.observer?.(validated);
+        writeAtomicStateFile(this.stateDirectory, this.manifestPath, validated);
+      }
+    }
+
+class SecretStateStore {
+      readonly manifestPath: string;
+      private initialized = false;
+
+      constructor(
+        private readonly stateDirectory: string,
+        private readonly observer?: (manifest: SecretStateManifest) => void,
+      ) {
+        this.manifestPath = resolve(stateDirectory, "secret-state.json");
+      }
+
+      initialize(manifest: SecretStateManifest): void {
+        if (lstatOrNull(this.manifestPath) !== null) {
+          throw new Error("Provisioner state directory already contains secret state");
+        }
+        this.observer?.(manifest);
+        writeAtomicStateFile(
+          this.stateDirectory,
+          this.manifestPath,
+          parseSecretStateManifest(manifest),
+        );
+        this.initialized = true;
+      }
+
+      read(): SecretStateManifest | null {
+        const path = lstatOrNull(this.manifestPath);
+        if (path === null) return null;
+        if (
+          path.isSymbolicLink() ||
+          !path.isFile() ||
+          path.nlink !== 1 ||
+          (path.mode & 0o777) !== 0o600
+        ) {
+          throw new Error("Protected secret state manifest path is unsafe");
+        }
+        return parseSecretStateManifest(
+          JSON.parse(readFileSync(this.manifestPath, "utf8")),
+        );
+      }
+
+      write(manifest: SecretStateManifest): void {
+        if (!this.initialized) {
+          throw new Error("Protected secret state manifest has not been initialized");
+        }
+        const current = lstatOrNull(this.manifestPath);
+        if (
+          current === null ||
+          current.isSymbolicLink() ||
+          !current.isFile() ||
+          current.nlink !== 1 ||
+          (current.mode & 0o777) !== 0o600
+        ) {
+          throw new Error("Protected secret state manifest path is unsafe");
+        }
+        const validated = parseSecretStateManifest(manifest);
+        this.observer?.(validated);
+        writeAtomicStateFile(this.stateDirectory, this.manifestPath, validated);
+      }
+  }
+
 function initialOwnershipManifest(
   targets: readonly [PlannedPostgresTarget, PlannedPostgresTarget],
   daemonId: string,
@@ -1732,6 +3044,126 @@ function initialOwnershipManifest(
     postgresImageReference,
     targets: manifestTargets,
   };
+}
+
+function initialBootstrapStateManifest(
+  resourceManifest: NonSecretProvisionerManifest,
+  resourceManifestPath: string,
+): BootstrapStateManifest {
+  const targets = resourceManifest.targets.map((target): BootstrapTargetState => {
+    const identifiers = makeTargetDatabaseIdentifiers(target.runId);
+    const bootstrapContainerName = parseDockerBootstrapContainerName(
+      `cyberconnect-postgres-bootstrap-${target.runId}`,
+    );
+    return {
+      purpose: target.purpose,
+      runId: target.runId,
+      containerName: target.containerName,
+      containerId: target.containerId!,
+      volumeName: target.volumeName,
+      networkName: target.networkName,
+      networkAlias: target.networkAlias,
+      bootstrapContainerName,
+      databaseName: identifiers.databaseName,
+      roleName: identifiers.roleName,
+    };
+  }) as unknown as BootstrapStateManifest["targets"];
+  return {
+    schemaVersion: 1,
+    status: "creating",
+    updatedAt: new Date().toISOString(),
+    resourceManifestPath: resolve(resourceManifestPath),
+    daemonId: resourceManifest.daemonId,
+    postgresImageReference,
+    currentStage: "compatibility-intent",
+    pendingResource: {
+      purpose: "integration",
+      kind: "manifest",
+      name: "bootstrap-state.json",
+    },
+    targets,
+  };
+}
+
+function withBootstrapStateUpdate(
+  manifest: BootstrapStateManifest,
+  patch: Partial<BootstrapStateManifest>,
+): BootstrapStateManifest {
+  return parseBootstrapStateManifest({
+    ...manifest,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+function updateBootstrapTarget(
+  manifest: BootstrapStateManifest,
+  purpose: PostgresTargetPurpose,
+  patch: Partial<BootstrapTargetState>,
+): BootstrapStateManifest {
+  const targets = manifest.targets.map((target) =>
+    target.purpose === purpose ? { ...target, ...patch } : target
+  ) as unknown as BootstrapStateManifest["targets"];
+  return withBootstrapStateUpdate(manifest, { targets });
+}
+
+function initialSecretStateManifest(
+  resourceManifestPath: string,
+  targets: readonly [BootstrapTargetState, BootstrapTargetState],
+  secretDirectories: readonly [string, string],
+): SecretStateManifest {
+  const secretTargets = targets.map((target, index): SecretStateTarget => ({
+    purpose: target.purpose,
+    runId: target.runId,
+    databaseName: target.databaseName,
+    roleName: target.roleName,
+    secretDirectory: secretDirectories[index]!,
+    bootstrapPasswordReference: {
+      provider: "private-file",
+      referenceId: `bootstrap-${target.runId}`,
+    },
+    applicationPasswordReference: {
+      provider: "private-file",
+      referenceId: `application-${target.runId}`,
+    },
+    bootstrapSqlReference: {
+      provider: "private-file",
+      referenceId: `sql-${target.runId}`,
+    },
+    applicationCredentialReference: {
+      provider: "private-file",
+      referenceId: `connection-${target.runId}`,
+    },
+  })) as unknown as SecretStateManifest["targets"];
+  return {
+    schemaVersion: 1,
+    status: "creating",
+    updatedAt: new Date().toISOString(),
+    resourceManifestPath,
+    targets: secretTargets,
+  };
+}
+
+function withSecretStateUpdate(
+  manifest: SecretStateManifest,
+  patch: Partial<SecretStateManifest>,
+): SecretStateManifest {
+  return parseSecretStateManifest({
+    ...manifest,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+function updateSecretTarget(
+  manifest: SecretStateManifest,
+  purpose: PostgresTargetPurpose,
+  patch: Partial<SecretStateTarget>,
+): SecretStateManifest {
+  const targets = manifest.targets.map((target) =>
+    target.purpose === purpose ? { ...target, ...patch } : target
+  ) as unknown as SecretStateManifest["targets"];
+  return withSecretStateUpdate(manifest, { targets });
 }
 
 function withManifestUpdate(
@@ -1824,6 +3256,26 @@ function safeResourceSummary(
     ...(target.networkId === undefined ? {} : { networkId: target.networkId }),
     ...(target.volumeCreatedAt === undefined ? {} : { volumeName: target.volumeName }),
     ...(target.containerId === undefined ? {} : { containerId: target.containerId }),
+  }));
+}
+
+function safeBootstrapSummary(
+  manifest: BootstrapStateManifest,
+): Array<{
+  purpose: PostgresTargetPurpose;
+  bootstrapContainerId?: DockerContainerId;
+  clusterIdentity?: string;
+  readyAt?: string;
+}> {
+  return manifest.targets.map((target) => ({
+    purpose: target.purpose,
+    ...(target.bootstrapContainerId === undefined
+      ? {}
+      : { bootstrapContainerId: target.bootstrapContainerId }),
+    ...(target.clusterIdentity === undefined
+      ? {}
+      : { clusterIdentity: target.clusterIdentity }),
+    ...(target.readyAt === undefined ? {} : { readyAt: target.readyAt }),
   }));
 }
 
@@ -2132,8 +3584,660 @@ export async function createPostgresResources(
   };
 }
 
+function bootstrapContainerLabels(
+  target: PlannedPostgresTarget,
+): BootstrapContainerLabels {
+  return {
+    "com.cyberconnect.disposable-postgres.bootstrap": "true",
+    "com.cyberconnect.disposable-postgres.bootstrap.run-id": target.runId,
+    "com.cyberconnect.disposable-postgres.bootstrap.volume-name":
+      target.volumeName,
+    "com.cyberconnect.disposable-postgres.bootstrap.managed-by":
+      "cyberconnect-test-provisioner",
+  };
+}
+
+function bootstrapContainerSpec(
+  target: PlannedPostgresTarget,
+  state: BootstrapTargetState,
+): BootstrapContainerSpec {
+  if (!state.bootstrapSecretDirectory) {
+    throw new Error("Bootstrap secret directory is missing");
+  }
+  return {
+    target,
+    containerName: state.bootstrapContainerName,
+    labels: bootstrapContainerLabels(target),
+    secretDirectory: state.bootstrapSecretDirectory,
+    bootstrapPasswordFile: join(state.bootstrapSecretDirectory, "bootstrap-password"),
+    bootstrapSqlFile: join(state.bootstrapSecretDirectory, "bootstrap.sql"),
+  };
+}
+
+function createDatabaseInitializationPlan(
+  target: BootstrapTargetState,
+  bootstrapPassword: string,
+  applicationPassword: string,
+): DatabaseInitializationPlan {
+  return {
+    purpose: target.purpose,
+    runId: target.runId,
+    databaseName: target.databaseName,
+    roleName: target.roleName,
+    password: applicationPassword,
+    bootstrapPassword,
+    bootstrapSqlPath: join(target.bootstrapSecretDirectory!, "bootstrap.sql"),
+    applicationCredentialPath: join(
+      target.secretDirectory!,
+      "application",
+      "connection.json",
+    ),
+  };
+}
+
+function persistBootstrapFailure(
+  store: BootstrapStateStore,
+  manifest: BootstrapStateManifest,
+  stage: BootstrapStage,
+  pendingResource: PendingProvisioningResource,
+  uncertain = false,
+): BootstrapOperationError {
+  const partialManifest = withBootstrapStateUpdate(manifest, {
+    status: "partial",
+    currentStage: stage,
+    failureStage: stage,
+    pendingResource,
+    ...(uncertain ? { uncertain: true } : {}),
+  });
+  try {
+    store.write(partialManifest);
+  } catch {
+    // The prior durable state remains available for manual recovery.
+  }
+  return new BootstrapOperationError(stage, store.manifestPath, partialManifest);
+}
+
+function removeBootstrapSecretSource(path: string): void {
+  const safePath = assertSafeBootstrapSecretPath(path);
+  if (!safePath.endsWith("/bootstrap")) {
+    throw new Error("Refusing to remove an unexpected bootstrap secret source");
+  }
+  rmSync(safePath, { recursive: true, force: true });
+}
+
+async function verifyFinalStartedTarget(
+  docker: DockerBootstrapAdapter,
+  target: PlannedPostgresTarget,
+  containerId: DockerContainerId,
+): Promise<void> {
+  const [container, image, network, volume, attachedContainerIds] =
+    await Promise.all([
+      docker.inspectContainer(containerId),
+      docker.inspectImage(postgresImageReference),
+      docker.inspectNetwork(target.networkName),
+      docker.inspectVolume(target.volumeName),
+      docker.listContainersUsingVolume(target.volumeName),
+    ]);
+  if (image === null) {
+    throw new Error("Pinned PostgreSQL image disappeared during final start");
+  }
+  verifyPostgresImage(image);
+  assertDisposablePostgresContainer(
+    disposableTargetForAttestation(target),
+    containerId,
+    target.runId,
+    container,
+    image,
+    network,
+    [volume],
+    attachedContainerIds,
+  );
+}
+
+async function verifyFinalTargetRole(
+  docker: DockerBootstrapAdapter,
+  containerId: DockerContainerId,
+  state: BootstrapTargetState,
+  otherDatabaseName: string,
+): Promise<void> {
+  const own = await docker.execContainer(containerId, [
+    "psql",
+    "-X",
+    "-At",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    state.roleName,
+    "-d",
+    state.databaseName,
+    "-c",
+    "SELECT current_user || ':' || current_database();",
+  ]);
+  if (own.trim() !== `${state.roleName}:${state.databaseName}`) {
+    throw new Error("Application test role could not use its own database");
+  }
+  let otherDatabaseConnected = false;
+  try {
+    await docker.execContainer(containerId, [
+      "psql",
+      "-X",
+      "-At",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      state.roleName,
+      "-d",
+      otherDatabaseName,
+      "-c",
+      "SELECT 1;",
+    ]);
+    otherDatabaseConnected = true;
+  } catch (error) {
+    if (!isExpectedPostgresDenial(error)) throw error;
+  }
+  if (otherDatabaseConnected) {
+    throw new Error("Application test role connected to another target database");
+  }
+
+  let bootstrapLoginSucceeded = false;
+  try {
+    await docker.execContainer(containerId, [
+      "psql",
+      "-X",
+      "-At",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "postgres",
+      "-d",
+      "postgres",
+      "-c",
+      "SELECT 1;",
+    ]);
+    bootstrapLoginSucceeded = true;
+  } catch (error) {
+    if (!isExpectedPostgresDenial(error)) throw error;
+  }
+  if (bootstrapLoginSucceeded) {
+    throw new Error("Bootstrap superuser login remained usable");
+  }
+  const clusterIdentity = await docker.execContainer(containerId, [
+    "psql",
+    "-X",
+    "-At",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    state.roleName,
+    "-d",
+    state.databaseName,
+    "-c",
+    "SELECT system_identifier::text FROM pg_control_system();",
+  ]);
+  if (clusterIdentity.trim() !== state.clusterIdentity) {
+    throw new Error("Final PostgreSQL cluster identity changed");
+  }
+}
+
+function isExpectedPostgresDenial(error: unknown): boolean {
+  return error instanceof DockerCommandError &&
+    error.reason === "command" &&
+    error.exitCode === 2;
+}
+
+async function attemptBootstrapRecoveryInspection(
+  docker: DockerBootstrapAdapter,
+  manifest: BootstrapStateManifest,
+  stage: BootstrapStage,
+): Promise<void> {
+  const target = manifest.targets.find((entry) =>
+    entry.purpose === manifest.pendingResource?.purpose
+  );
+  if (!target) return;
+  try {
+    if (
+      stage === "bootstrap-intent" ||
+      stage === "bootstrap-created" ||
+      stage === "bootstrap-running" ||
+      stage === "bootstrap-retirement-intent" ||
+      stage === "bootstrap-stopped" ||
+      stage === "bootstrap-removed"
+    ) {
+      if (target.bootstrapContainerId) {
+        await docker.inspectBootstrapContainer(target.bootstrapContainerId);
+      }
+    } else if (
+      stage === "final-start-intent" ||
+      stage === "final-running" ||
+      stage === "final-attested"
+    ) {
+      await docker.inspectContainer(target.containerId);
+    }
+  } catch {
+    // Recovery inspection is best-effort; the operation remains uncertain.
+  }
+}
+
+export async function bootstrapPostgresTargets(
+    docker: DockerBootstrapAdapter,
+    options: BootstrapProvisioningOptions,
+  ): Promise<BootstrapProvisioningReport> {
+    const stateDirectory = ensurePrivateStateDirectory(options.stateDirectory);
+    const resourceManifestPath = resolve(stateDirectory, provisionerManifestName);
+    const resourceManifest = parseProvisionerManifestText(
+      readFileSync(resourceManifestPath, "utf8"),
+    );
+    if (resourceManifest.status !== "complete") {
+      throw new Error("Wave 2 resource manifest is not complete");
+    }
+    const stateStore = new BootstrapStateStore(
+      stateDirectory,
+      options.manifestWriteObserver,
+    );
+    const secretStore = new SecretStateStore(
+      stateDirectory,
+      options.secretStateWriteObserver,
+    );
+    const daemon = await inspectDockerDaemon(docker, options.environment);
+    const daemonId = daemon.daemonId;
+    if (!daemon.suitable || !daemonId) {
+      throw new Error("Docker daemon is unsuitable or its observed identity is unavailable");
+    }
+    await authorizeExclusiveDaemonControl(daemonId);
+    const images = await verifyImages(docker);
+    if (images.some((image) => image.status !== "verified")) {
+      throw new Error("Both exact digest-pinned images must already be verified locally");
+    }
+    const entrypointScript = await docker.inspectEntrypointScript(
+      postgresImageReference,
+    );
+    verifyPostgresPasswordFileEntrypoint(entrypointScript);
+
+    const existingState = stateStore.read();
+    if (existingState !== null) {
+      if (existingState.status !== "complete") {
+        throw new Error("Existing bootstrap state requires explicit recovery");
+      }
+      const existingSecretState = secretStore.read();
+      if (existingSecretState?.status !== "complete") {
+        throw new Error("Existing protected secret state is incomplete");
+      }
+      return {
+        command: "bootstrap",
+        status: "complete",
+        daemonId,
+        bootstrapStatePath: stateStore.manifestPath,
+        secretStatePath: secretStore.manifestPath,
+        manifest: existingState,
+        secretState: existingSecretState,
+      };
+    }
+
+    let state = initialBootstrapStateManifest(resourceManifest, resourceManifestPath);
+    stateStore.initialize(state);
+    let secretState: SecretStateManifest | undefined;
+    try {
+      state = withBootstrapStateUpdate(state, {
+        currentStage: "compatibility-verified",
+        pendingResource: undefined,
+      });
+      state = updateBootstrapTarget(
+        state,
+        "integration",
+        { compatibilityVerifiedAt: new Date().toISOString() },
+      );
+      state = updateBootstrapTarget(
+        state,
+        "rehearsal",
+        { compatibilityVerifiedAt: new Date().toISOString() },
+      );
+      stateStore.write(state);
+
+      const mountInspector =
+        options.mountInspector ?? new FindmntMountInspector();
+      const secretDirectoryFactory =
+        options.secretDirectoryFactory ?? defaultSecretDirectoryFactory;
+      const secretDirectories: string[] = [];
+      for (const target of state.targets) {
+        const directory = await createProtectedSecretDirectory(
+          mountInspector,
+          secretDirectoryFactory,
+        );
+        secretDirectories.push(directory);
+        const bootstrapDirectory = join(directory, "bootstrap");
+        const applicationDirectory = join(directory, "application");
+        mkdirSync(bootstrapDirectory, { mode: 0o700 });
+        mkdirSync(applicationDirectory, { mode: 0o700 });
+        const applicationCredentialReference: SecretStateReference = {
+          provider: "private-file",
+          referenceId: `connection-${target.runId}`,
+        };
+        state = updateBootstrapTarget(state, target.purpose, {
+          secretDirectory: directory,
+          bootstrapSecretDirectory: bootstrapDirectory,
+          applicationCredentialReference,
+        });
+        stateStore.write(state);
+      }
+      const directories = secretDirectories as unknown as readonly [string, string];
+      secretState = initialSecretStateManifest(
+        resourceManifestPath,
+        state.targets,
+        directories,
+      );
+      const secretStoreInitialized = secretStore;
+      secretStoreInitialized.initialize(secretState);
+
+      const plans: DatabaseInitializationPlan[] = [];
+      for (const target of state.targets) {
+        const bootstrapPassword = generateProtectedCredential();
+        const applicationPassword = generateProtectedCredential();
+        const plan = createDatabaseInitializationPlan(
+          target,
+          bootstrapPassword,
+          applicationPassword,
+        );
+        plans.push(plan);
+        writeProtectedSecretFile(
+          target.bootstrapSecretDirectory!,
+          "bootstrap-password",
+          bootstrapPassword,
+        );
+        writeProtectedSecretFile(
+          target.bootstrapSecretDirectory!,
+          "bootstrap.sql",
+          buildBootstrapSql(plan),
+        );
+        writeProtectedSecretFile(
+          join(target.secretDirectory!, "application"),
+          "connection.json",
+          JSON.stringify({
+            databaseUrl:
+              `postgresql://${target.roleName}:${applicationPassword}@${target.networkAlias}:5432/${target.databaseName}`,
+            databaseName: target.databaseName,
+            roleName: target.roleName,
+            runId: target.runId,
+          }),
+        );
+      }
+      secretState = withSecretStateUpdate(secretState, { status: "complete" });
+      secretStore.write(secretState);
+
+      for (const [targetIndex, target] of state.targets.entries()) {
+        const plan = plans[targetIndex]!;
+        const otherDatabaseName =
+          state.targets[targetIndex === 0 ? 1 : 0]!.databaseName;
+        const pendingBootstrap: PendingProvisioningResource = {
+          purpose: target.purpose,
+          kind: "bootstrap-container",
+          name: target.bootstrapContainerName,
+        };
+        state = updateBootstrapTarget(state, target.purpose, {
+          bootstrapCreatedAt: undefined,
+          bootstrapStartedAt: undefined,
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-intent",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        const bootstrapId = parseDockerContainerId(
+          await docker.createBootstrapContainer(
+            bootstrapContainerSpec(
+              plannedTargetFromManifest(resourceManifest.targets[targetIndex]!),
+              target,
+            ),
+          ),
+        );
+        state = updateBootstrapTarget(state, target.purpose, {
+          bootstrapContainerId: bootstrapId,
+          bootstrapCreatedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-created",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        const bootstrapImage = await docker.inspectImage(postgresImageReference);
+        if (bootstrapImage === null) {
+          throw new Error("Pinned PostgreSQL image disappeared during bootstrap");
+        }
+        verifyBootstrapContainerInspection(
+          bootstrapContainerSpec(
+            plannedTargetFromManifest(resourceManifest.targets[targetIndex]!),
+            target,
+          ),
+          await docker.inspectBootstrapContainer(bootstrapId),
+          bootstrapImage,
+        );
+
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-running",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+        await docker.startContainer(bootstrapId);
+        await docker.waitForReady(bootstrapId);
+        state = updateBootstrapTarget(state, target.purpose, {
+          bootstrapStartedAt: new Date().toISOString(),
+        });
+        stateStore.write(state);
+
+        await docker.execContainer(bootstrapId, [
+          "psql",
+          "-X",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-f",
+          "/run/secrets/postgres/bootstrap.sql",
+        ]);
+        state = updateBootstrapTarget(state, target.purpose, {
+          databaseInitializedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "database-initialized",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "database-verified",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        const verificationOutput = await docker.execContainer(bootstrapId, [
+          "psql",
+          "-X",
+          "-At",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-c",
+          buildDatabaseVerificationSql(plan, otherDatabaseName),
+        ]);
+        const verification = parseDatabaseInitializationVerification(
+          verificationOutput,
+        );
+        verifyDatabaseInitialization(verification, plan);
+        state = updateBootstrapTarget(state, target.purpose, {
+          clusterIdentity: verification.clusterIdentity,
+          databaseVerifiedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "database-verified",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-retirement-intent",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+        await docker.execContainer(bootstrapId, [
+          "psql",
+          "-X",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-c",
+          "ALTER ROLE postgres NOLOGIN PASSWORD NULL;",
+        ]);
+        const retirementOutput = await docker.execContainer(bootstrapId, [
+          "psql",
+          "-X",
+          "-At",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-c",
+          buildBootstrapRetirementVerificationSql(),
+        ]);
+        verifyBootstrapRetirement(retirementOutput);
+        await docker.stopContainer(bootstrapId);
+        state = updateBootstrapTarget(state, target.purpose, {
+          bootstrapStoppedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-stopped",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+        await docker.removeContainer(bootstrapId);
+        state = updateBootstrapTarget(state, target.purpose, {
+          bootstrapRemovedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "bootstrap-removed",
+          pendingResource: pendingBootstrap,
+        });
+        stateStore.write(state);
+
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "secret-source-deleted",
+          pendingResource: {
+            purpose: target.purpose,
+            kind: "secret-source",
+            name: "bootstrap-secret-source",
+          },
+        });
+        stateStore.write(state);
+        removeBootstrapSecretSource(target.bootstrapSecretDirectory!);
+        state = updateBootstrapTarget(state, target.purpose, {
+          secretSourceDeletedAt: new Date().toISOString(),
+        });
+        stateStore.write(state);
+
+        const finalPending: PendingProvisioningResource = {
+          purpose: target.purpose,
+          kind: "final-container",
+          name: target.containerName,
+        };
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "final-start-intent",
+          pendingResource: finalPending,
+        });
+        stateStore.write(state);
+        await docker.startContainer(target.containerId);
+        await docker.waitForReady(target.containerId);
+        state = updateBootstrapTarget(state, target.purpose, {
+          finalStartedAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "final-running",
+          pendingResource: finalPending,
+        });
+        stateStore.write(state);
+        await verifyFinalStartedTarget(
+          docker,
+          plannedTargetFromManifest(resourceManifest.targets[targetIndex]!),
+          target.containerId,
+        );
+        await verifyFinalTargetRole(
+          docker,
+          target.containerId,
+          state.targets[targetIndex]!,
+          otherDatabaseName,
+        );
+        state = updateBootstrapTarget(state, target.purpose, {
+          finalAttestedAt: new Date().toISOString(),
+          readyAt: new Date().toISOString(),
+        });
+        state = withBootstrapStateUpdate(state, {
+          currentStage: "final-attested",
+          pendingResource: finalPending,
+        });
+        stateStore.write(state);
+        state = withBootstrapStateUpdate(state, {
+          currentStage: undefined,
+          pendingResource: undefined,
+        });
+        stateStore.write(state);
+      }
+
+      state = withBootstrapStateUpdate(state, {
+        status: "complete",
+        currentStage: undefined,
+        failureStage: undefined,
+        pendingResource: undefined,
+      });
+      stateStore.write(state);
+      return {
+        command: "bootstrap",
+        status: "complete",
+        daemonId,
+        bootstrapStatePath: stateStore.manifestPath,
+        secretStatePath: secretStore.manifestPath,
+        manifest: state,
+        secretState: secretState!,
+      };
+    } catch (error) {
+      const uncertain = isUncertainMutationError(error);
+      const stage = state.currentStage ?? "compatibility-intent";
+      const pending = state.pendingResource ?? {
+        purpose: "integration",
+        kind: "manifest",
+        name: "bootstrap-state.json",
+      };
+      if (uncertain) {
+        await attemptBootstrapRecoveryInspection(docker, state, stage);
+      }
+      const operationError = persistBootstrapFailure(
+        stateStore,
+        state,
+        stage,
+        pending,
+        uncertain,
+      );
+      if (secretState !== undefined) {
+        try {
+          secretStore.write(withSecretStateUpdate(secretState, { status: "partial" }));
+        } catch {
+          // The prior durable secret-state evidence remains intact.
+        }
+      }
+      throw operationError;
+    }
+}
+
 interface ParsedCliCommand {
-  readonly command: "plan" | "images-verify" | "create" | "unsupported";
+  readonly command: "plan" | "images-verify" | "create" | "bootstrap" | "unsupported";
   readonly runIds?: readonly [string, string];
   readonly exclusiveDaemonControlConfirmed?: boolean;
   readonly bootstrapPasswordFileCompatibilityConfirmed?: boolean;
@@ -2188,6 +4292,31 @@ function parseCliCommand(args: readonly string[], runIdFactory: () => string): P
   }
   if (args.length === 2 && args[0] === "images" && args[1] === "verify") {
     return { command: "images-verify" };
+  }
+  if (args[0] === "bootstrap") {
+    let stateDirectory: string | undefined;
+    for (let index = 1; index < args.length; index += 1) {
+      const option = args[index];
+      if (option !== "--state-dir") {
+        return { command: "unsupported", error: "Unsupported provisioner command or option" };
+      }
+      const value = args[index + 1];
+      if (!value) {
+        return { command: "unsupported", error: "Bootstrap option is missing a value" };
+      }
+      if (stateDirectory !== undefined) {
+        return { command: "unsupported", error: "Bootstrap state directory option was repeated" };
+      }
+      stateDirectory = value;
+      index += 1;
+    }
+    if (stateDirectory === undefined) {
+      return {
+        command: "unsupported",
+        error: "Bootstrap requires --state-dir",
+      };
+    }
+    return { command: "bootstrap", stateDirectory };
   }
   if (args[0] === "create") {
     let stateDirectory: string | undefined;
@@ -2258,6 +4387,18 @@ export async function runProvisionerCli(
       writeOutput(JSON.stringify(report, null, 2));
       return 0;
     }
+    if (command.command === "bootstrap") {
+      if (!isDockerBootstrapAdapter(docker)) {
+        writeError(JSON.stringify({ error: "Bootstrap adapter is unavailable" }));
+        return 2;
+      }
+      const report = await bootstrapPostgresTargets(docker, {
+        environment,
+        stateDirectory: command.stateDirectory!,
+      });
+      writeOutput(JSON.stringify(report, null, 2));
+      return 0;
+    }
     const report = await createProvisioningPlan(docker, {
       environment,
       runIds: command.runIds!,
@@ -2268,6 +4409,16 @@ export async function runProvisionerCli(
     writeOutput(JSON.stringify(report, null, 2));
     return 0;
   } catch (error) {
+    if (error instanceof BootstrapOperationError) {
+      writeError(JSON.stringify({
+        error: error.message,
+        failureStage: error.stage,
+        statePath: error.statePath,
+        targets: safeBootstrapSummary(error.manifest),
+        pendingResource: error.manifest.pendingResource ?? null,
+      }));
+      return 1;
+    }
     if (error instanceof ProvisioningOperationError) {
       writeError(JSON.stringify({
         error: error.message,
