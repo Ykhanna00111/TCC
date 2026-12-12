@@ -32,6 +32,8 @@ import {
   bootstrapPostgresTargets,
   buildBootstrapSql,
   createProtectedSecretDirectory,
+  createSecretDirectoryFactory,
+  writeProtectedSecretFile,
   findResourceNameCollisions,
   makeTargetDatabaseIdentifiers,
   makePlannedPostgresTargets,
@@ -611,21 +613,31 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
   }
 
   class FakeSecretMountInspector implements SecretMountInspector {
+    constructor(
+      private readonly target = "/dev/shm",
+      private readonly filesystemType = "tmpfs",
+      private readonly options = ["rw", "nosuid", "nodev"],
+    ) {}
+
     async inspectMount(path: string) {
       return {
-        target: "/dev/shm",
-        filesystemType: "tmpfs",
-        options: ["rw", "nosuid", "nodev"],
+        target: this.target,
+        filesystemType: this.filesystemType,
+        options: this.options,
       };
     }
   }
 
   class FakeSecretDirectoryFactory implements SecretDirectoryFactory {
     readonly paths: string[] = [];
+  constructor(
+    readonly parent = "/dev/shm",
+    private readonly mode = 0o700,
+  ) {}
 
     async create(): Promise<string> {
       const path = mkdtempSync(join(tmpdir(), "cyberconnect-pg-secret-"));
-      chmodSync(path, 0o700);
+      chmodSync(path, this.mode);
       this.paths.push(path);
       return path;
     }
@@ -1170,6 +1182,36 @@ test("exact image entrypoint compatibility requires safe password file handling"
   );
 });
 
+test("secret directory factory creates protected directories under the canonical approved parent", async (t) => {
+  const factory = createSecretDirectoryFactory("/dev/shm");
+  const path = await factory.create();
+
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+
+  const stat = lstatSync(path);
+  assert.equal(path.startsWith("/dev/shm/cyberconnect-pg-secrets-"), true);
+  assert.equal(stat.isDirectory(), true);
+  assert.equal(stat.isSymbolicLink(), false);
+  assert.equal(stat.mode & 0o777, 0o700);
+
+  if (typeof process.getuid === "function") {
+    assert.equal(stat.uid, process.getuid());
+  }
+
+  await factory.remove(path);
+  assert.throws(() => lstatSync(path));
+
+  assert.throws(
+    () => createSecretDirectoryFactory("/tmp"),
+    /unsupported/,
+  );
+
+  assert.throws(
+    () => createSecretDirectoryFactory("/dev/shm/../dev/shm"),
+    /unsafe/,
+  );
+});
+
 test("protected secret directory requires a verified tmpfs and owner-only permissions", async (t) => {
   const factory = new FakeSecretDirectoryFactory();
   t.after(() => {
@@ -1181,6 +1223,13 @@ test("protected secret directory requires a verified tmpfs and owner-only permis
   );
   assert.equal((lstatSync(path).mode & 0o777), 0o700);
 
+  const secretFile = writeProtectedSecretFile(
+    path,
+    "permission-probe.secret",
+    "test-only-value",
+  );
+  assert.equal((lstatSync(secretFile).mode & 0o777), 0o400);
+
   await assert.rejects(
     () => createProtectedSecretDirectory({
       inspectMount: async () => ({
@@ -1190,6 +1239,43 @@ test("protected secret directory requires a verified tmpfs and owner-only permis
       }),
     }, factory),
     /verified tmpfs/,
+  );
+
+  await assert.rejects(
+    () => createProtectedSecretDirectory(
+      new FakeSecretMountInspector("/run/user/1000"),
+      factory,
+    ),
+    /verified tmpfs/,
+  );
+
+  for (const options of [
+    ["rw", "nodev"],
+    ["rw", "nosuid"],
+    ["nosuid", "nodev"],
+  ]) {
+    await assert.rejects(
+      () => createProtectedSecretDirectory(
+        new FakeSecretMountInspector("/dev/shm", "tmpfs", options),
+        factory,
+      ),
+      /verified tmpfs/,
+    );
+  }
+
+  const unsafeFactory = new FakeSecretDirectoryFactory("/dev/shm", 0o755);
+  t.after(() => {
+    for (const unsafePath of unsafeFactory.paths) {
+      rmSync(unsafePath, { recursive: true, force: true });
+    }
+  });
+
+  await assert.rejects(
+    () => createProtectedSecretDirectory(
+      new FakeSecretMountInspector(),
+      unsafeFactory,
+    ),
+    /permissions are unsafe/,
   );
 });
 
@@ -1778,6 +1864,50 @@ test("bootstrap primary and partial-state persistence failure preserves prior du
   assert.equal(durable.failureStage, undefined);
   assert.equal(durable.targets[0]?.compatibilityVerifiedAt, undefined);
   assert.equal(docker.mutations.some((operation) => operation.includes("bootstrap:create")), false);
+});
+
+test("bootstrap CLI parses secret-parent and rejects malformed options", async () => {
+  const errors: string[] = [];
+  const options = {
+    docker: {} as never,
+    environment: safeEnvironment(),
+    writeError: (value: string) => errors.push(value),
+    writeOutput: () => undefined,
+  };
+
+  const validSyntaxExit = await runProvisionerCli(
+    [
+      "bootstrap",
+      "--state-dir",
+      "/tmp/provisioner-test-state",
+      "--secret-parent",
+      "/dev/shm",
+    ],
+    options,
+  );
+
+  // The parser accepts the command; execution stops because this test
+  // deliberately supplies no Docker bootstrap adapter.
+  assert.equal(validSyntaxExit, 2);
+  assert.deepEqual(errors, [
+    JSON.stringify({ error: "Bootstrap adapter is unavailable" }),
+  ]);
+
+  const invalidCommands = [
+    ["bootstrap", "--state-dir", "/tmp/state", "--secret-parent"],
+    ["bootstrap", "--state-dir", "/tmp/state", "--secret-parent", "/dev/shm", "--secret-parent", "/dev/shm"],
+    ["bootstrap", "--state-dir", "/tmp/state", "--state-dir", "/tmp/other"],
+    ["bootstrap", "--secret-parent", "/dev/shm"],
+  ];
+
+  errors.length = 0;
+
+  for (const command of invalidCommands) {
+    assert.equal(await runProvisionerCli(command, options), 2);
+  }
+
+  assert.equal(errors.length, invalidCommands.length);
+  assert.ok(errors.every((error) => error.includes("error")));
 });
 
 test("create CLI rejects caller daemon IDs and fails non-interactively", async (t) => {

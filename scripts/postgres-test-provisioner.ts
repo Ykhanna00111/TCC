@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -16,7 +17,7 @@ import {
 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   APPROVED_POSTGRES_IMAGE_DIGEST,
   APPROVED_POSTGRES_RUNNER_IMAGE,
@@ -440,6 +441,7 @@ export interface SecretMountInspector {
 }
 
 export interface SecretDirectoryFactory {
+  readonly parent: string;
   create(): Promise<string>;
   remove(path: string): Promise<void>;
 }
@@ -447,6 +449,7 @@ export interface SecretDirectoryFactory {
 export interface BootstrapProvisioningOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly stateDirectory: string;
+  readonly secretParent?: string;
   readonly mountInspector?: SecretMountInspector;
   readonly secretDirectoryFactory?: SecretDirectoryFactory;
   readonly manifestWriteObserver?: (manifest: BootstrapStateManifest) => void;
@@ -780,29 +783,64 @@ export class FindmntMountInspector implements SecretMountInspector {
   }
 }
 
-export const defaultSecretDirectoryFactory: SecretDirectoryFactory = {
-  async create(): Promise<string> {
-    const parent = "/dev/shm";
-    const parentStat = lstatSync(parent);
-    if (
-      parentStat.isSymbolicLink() ||
-      !parentStat.isDirectory() ||
-      typeof process.getuid === "function" && parentStat.uid !== process.getuid()
-    ) {
-      throw new Error("Protected secret parent directory is unsafe");
-    }
-    const path = mkdtempSync(join(parent, "cyberconnect-pg-secrets-"));
+function assertConfiguredSecretParent(parent: string): string {
+  const safeParent = assertSafeBootstrapSecretPath(parent);
+  const canonicalParent = realpathSync(safeParent);
+  if (canonicalParent !== safeParent) {
+    throw new Error("Configured secret parent path is not canonical");
+  }
+  const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+  if (
+    safeParent !== "/dev/shm" &&
+    safeParent !== `/run/user/${uid}`
+  ) {
+    throw new Error("Configured secret parent is unsupported");
+  }
+  const parentStat = lstatSync(safeParent);
+  const expectedOwnerUid = safeParent === "/dev/shm" ? 0 : uid;
+  if (
+    parentStat.isSymbolicLink() ||
+    !parentStat.isDirectory() ||
+    (typeof expectedOwnerUid === "number" &&
+      parentStat.uid !== expectedOwnerUid)
+  ) {
+    throw new Error("Configured secret parent directory is unsafe");
+  }
+  const mode = parentStat.mode & 0o7777;
+  if (
+    safeParent === "/dev/shm"
+      ? mode !== 0o1777
+      : mode !== 0o700
+  ) {
+    throw new Error("Configured secret parent permissions are unsafe");
+  }
+  return safeParent;
+}
+
+export function createSecretDirectoryFactory(
+  parent: string,
+): SecretDirectoryFactory {
+  const safeParent = assertConfiguredSecretParent(parent);
+  return {
+    parent: safeParent,
+    async create(): Promise<string> {
+      assertConfiguredSecretParent(safeParent);
+      const path = mkdtempSync(join(safeParent, "cyberconnect-pg-secrets-"));
     chmodSync(path, 0o700);
     return path;
-  },
-  async remove(path: string): Promise<void> {
-    const safePath = assertSafeBootstrapSecretPath(path);
-    if (!safePath.startsWith("/dev/shm/cyberconnect-pg-secrets-")) {
-      throw new Error("Refusing to remove an unexpected protected secret directory");
-    }
-    rmSync(safePath, { recursive: true, force: true });
-  },
-};
+    },
+    async remove(path: string): Promise<void> {
+      const safePath = assertSafeBootstrapSecretPath(path);
+      if (!safePath.startsWith(`${safeParent}/cyberconnect-pg-secrets-`)) {
+        throw new Error("Refusing to remove an unexpected protected secret directory");
+      }
+      rmSync(safePath, { recursive: true, force: true });
+    },
+  };
+}
+
+export const defaultSecretDirectoryFactory =
+  createSecretDirectoryFactory("/dev/shm");
 
 export async function createProtectedSecretDirectory(
   mountInspector: SecretMountInspector,
@@ -822,7 +860,7 @@ export async function createProtectedSecretDirectory(
     const mount = await mountInspector.inspectMount(path);
     if (
       mount.filesystemType !== "tmpfs" ||
-      mount.target !== "/dev/shm" ||
+      mount.target !== factory.parent ||
       !mount.options.includes("rw") ||
       !mount.options.includes("nosuid") ||
       !mount.options.includes("nodev")
@@ -3838,6 +3876,9 @@ export async function bootstrapPostgresTargets(
       stateDirectory,
       options.secretStateWriteObserver,
     );
+    const secretDirectoryFactory =
+      options.secretDirectoryFactory ??
+      createSecretDirectoryFactory(options.secretParent ?? "/dev/shm");
     const daemon = await inspectDockerDaemon(docker, options.environment);
     const daemonId = daemon.daemonId;
     if (!daemon.suitable || !daemonId) {
@@ -3861,6 +3902,17 @@ export async function bootstrapPostgresTargets(
       const existingSecretState = secretStore.read();
       if (existingSecretState?.status !== "complete") {
         throw new Error("Existing protected secret state is incomplete");
+      }
+      if (
+        existingState.targets.some((target) =>
+          target.secretDirectory === undefined ||
+          dirname(target.secretDirectory) !== secretDirectoryFactory.parent
+        ) ||
+        existingSecretState.targets.some((target) =>
+          dirname(target.secretDirectory) !== secretDirectoryFactory.parent
+        )
+      ) {
+        throw new Error("Existing protected secret state uses a different secret parent");
       }
       return {
         command: "bootstrap",
@@ -3895,8 +3947,6 @@ export async function bootstrapPostgresTargets(
 
       const mountInspector =
         options.mountInspector ?? new FindmntMountInspector();
-      const secretDirectoryFactory =
-        options.secretDirectoryFactory ?? defaultSecretDirectoryFactory;
       const secretDirectories: string[] = [];
       for (const target of state.targets) {
         const directory = await createProtectedSecretDirectory(
@@ -4242,6 +4292,7 @@ interface ParsedCliCommand {
   readonly exclusiveDaemonControlConfirmed?: boolean;
   readonly bootstrapPasswordFileCompatibilityConfirmed?: boolean;
   readonly stateDirectory?: string;
+  readonly secretParent?: string;
   readonly error?: string;
 }
 
@@ -4295,19 +4346,27 @@ function parseCliCommand(args: readonly string[], runIdFactory: () => string): P
   }
   if (args[0] === "bootstrap") {
     let stateDirectory: string | undefined;
+    let secretParent: string | undefined;
     for (let index = 1; index < args.length; index += 1) {
       const option = args[index];
-      if (option !== "--state-dir") {
+      if (option !== "--state-dir" && option !== "--secret-parent") {
         return { command: "unsupported", error: "Unsupported provisioner command or option" };
       }
       const value = args[index + 1];
       if (!value) {
         return { command: "unsupported", error: "Bootstrap option is missing a value" };
       }
-      if (stateDirectory !== undefined) {
-        return { command: "unsupported", error: "Bootstrap state directory option was repeated" };
+      if (option === "--state-dir") {
+        if (stateDirectory !== undefined) {
+          return { command: "unsupported", error: "Bootstrap state directory option was repeated" };
+        }
+        stateDirectory = value;
+      } else {
+        if (secretParent !== undefined) {
+          return { command: "unsupported", error: "Bootstrap secret parent option was repeated" };
+        }
+        secretParent = value;
       }
-      stateDirectory = value;
       index += 1;
     }
     if (stateDirectory === undefined) {
@@ -4316,7 +4375,7 @@ function parseCliCommand(args: readonly string[], runIdFactory: () => string): P
         error: "Bootstrap requires --state-dir",
       };
     }
-    return { command: "bootstrap", stateDirectory };
+    return { command: "bootstrap", stateDirectory, secretParent };
   }
   if (args[0] === "create") {
     let stateDirectory: string | undefined;
@@ -4395,6 +4454,7 @@ export async function runProvisionerCli(
       const report = await bootstrapPostgresTargets(docker, {
         environment,
         stateDirectory: command.stateDirectory!,
+        secretParent: command.secretParent,
       });
       writeOutput(JSON.stringify(report, null, 2));
       return 0;
