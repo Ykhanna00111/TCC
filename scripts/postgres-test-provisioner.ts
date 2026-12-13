@@ -27,10 +27,12 @@ import {
   APPROVED_POSTGRES_RUNNER_IMAGE_DIGEST,
   assertApprovedPostgresRunnerImage,
   assertCreatedDisposablePostgresContainer,
+  assertRecoverableCreatedDisposablePostgresContainer,
   assertDisposablePostgresContainer,
   assertLocalDockerEndpoint,
   assertPostgresContainerEnvironment,
   parsePostgresDataDirectory,
+  validateDisposablePostgresContainerRequirements,
   type DisposablePostgresContainerProof,
   type DisposablePostgresTarget,
   type DockerContainerInspection,
@@ -133,6 +135,15 @@ export interface DockerReadOnlyAdapter {
   listNetworkNames(): Promise<string[]>;
 }
 
+export interface DockerRecoveryDiagnosticAdapter extends DockerReadOnlyAdapter {
+  inspectNetwork(identity: string): Promise<DockerNetworkInspection>;
+  inspectVolume(name: DockerVolumeName): Promise<DockerVolumeInspection>;
+  inspectContainer(
+    identity: DockerContainerId | DockerContainerName,
+  ): Promise<DockerContainerInspection>;
+  listContainersUsingVolume(name: DockerVolumeName): Promise<string[]>;
+}
+
 export interface DockerProvisioningAdapter extends DockerReadOnlyAdapter {
   createNetwork(target: PlannedPostgresTarget): Promise<string>;
   inspectNetwork(identity: string): Promise<DockerNetworkInspection>;
@@ -173,6 +184,16 @@ function isDockerProvisioningAdapter(
     typeof adapter.inspectContainer === "function" &&
     "listContainersUsingVolume" in adapter &&
     typeof adapter.listContainersUsingVolume === "function";
+}
+
+function isDockerRecoveryDiagnosticAdapter(
+  adapter: DockerReadOnlyAdapter,
+): adapter is DockerRecoveryDiagnosticAdapter {
+  return "inspectNetwork" in adapter && typeof adapter.inspectNetwork === "function" &&
+    "inspectVolume" in adapter && typeof adapter.inspectVolume === "function" &&
+    "inspectContainer" in adapter && typeof adapter.inspectContainer === "function" &&
+    "listContainersUsingVolume" in adapter &&
+      typeof adapter.listContainersUsingVolume === "function";
 }
 
 export function isDockerBootstrapAdapter(
@@ -1528,7 +1549,7 @@ function parseDockerImageInspection(output: string): DockerImageInspection {
     throw new Error("Docker image response is malformed");
   }
   const config = parsed.Config;
-  const volumes = config.Volumes;
+  const volumes = config.Volumes ?? null;
   if (volumes !== null && !isRecord(volumes)) {
     throw new Error("Docker image response is malformed");
   }
@@ -1588,6 +1609,8 @@ function parseDockerNetworkInspection(output: string): DockerNetworkInspection {
   if (
     typeof value.Id !== "string" ||
     typeof value.Name !== "string" ||
+    typeof value.Created !== "string" ||
+    !isDockerTimestamp(value.Created) ||
     typeof value.Driver !== "string" ||
     typeof value.Scope !== "string" ||
     typeof value.Internal !== "boolean" ||
@@ -1597,6 +1620,38 @@ function parseDockerNetworkInspection(output: string): DockerNetworkInspection {
     throw new Error("Docker network inspection is malformed");
   }
   return value as unknown as DockerNetworkInspection;
+}
+
+function isDockerTimestamp(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  if (
+    month < 1 || month > 12 ||
+    day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate() ||
+    hour > 23 || minute > 59 || second > 59
+  ) {
+    return false;
+  }
+  if (zone !== "Z") {
+    const offsetHour = Number(zone.slice(1, 3));
+    const offsetMinute = Number(zone.slice(4, 6));
+    if (offsetHour > 23 || offsetMinute > 59) return false;
+  }
+  return Number.isFinite(Date.parse(value));
+}
+
+function normalizeDockerTimestamp(value: string): string {
+  if (!isDockerTimestamp(value)) {
+    throw new Error("Docker network inspection is malformed");
+  }
+  return new Date(Date.parse(value)).toISOString();
 }
 
 function parseDockerVolumeInspection(output: string): DockerVolumeInspection {
@@ -1670,6 +1725,10 @@ function parseDockerContainerInspection(output: string): DockerContainerInspecti
     !isRecord(state) ||
     typeof state.Running !== "boolean" ||
     state.Status !== undefined && typeof state.Status !== "string" ||
+    state.StartedAt !== undefined && typeof state.StartedAt !== "string" ||
+    state.FinishedAt !== undefined && typeof state.FinishedAt !== "string" ||
+    state.RestartCount !== undefined &&
+      (!Number.isSafeInteger(state.RestartCount) || (state.RestartCount as number) < 0) ||
     !isRecord(hostConfig) ||
     !isRecord(hostConfig.RestartPolicy) ||
     typeof hostConfig.RestartPolicy.Name !== "string" ||
@@ -2220,12 +2279,57 @@ export interface ProvisioningCreateOptions {
   readonly manifestWriteObserver?: (manifest: NonSecretProvisionerManifest) => void;
 }
 
+export interface ProvisioningResumeOptions {
+  readonly environment: NodeJS.ProcessEnv;
+  readonly stateDirectory: string;
+  readonly manifestWriteObserver?: (manifest: NonSecretProvisionerManifest) => void;
+}
+
 export interface ProvisioningCreateReport {
   readonly command: "create";
   readonly status: "complete";
   readonly daemonId: string;
   readonly manifestPath: string;
   readonly manifest: NonSecretProvisionerManifest;
+}
+
+export interface ProvisioningResumeReport {
+  readonly command: "resume";
+  readonly status: "complete";
+  readonly daemonId: string;
+  readonly manifestPath: string;
+  readonly manifest: NonSecretProvisionerManifest;
+  readonly alreadyComplete: boolean;
+}
+
+export type ProvisionerDiagnosticStage =
+  | "state-directory"
+  | "manifest"
+  | "daemon"
+  | "images"
+  | "inventory"
+  | "network"
+  | "volume"
+  | "container"
+  | "safety-proof";
+
+export interface ProvisionerDiagnosticCheck {
+  readonly stage: ProvisionerDiagnosticStage;
+  readonly check?: string;
+  readonly passed: boolean;
+  readonly message: string;
+}
+
+export interface ProvisionerDiagnosticReport {
+  readonly command: "diagnose";
+  readonly readOnly: true;
+  readonly status: "passed" | "failed";
+  readonly stateDirectory: string;
+  readonly manifestPath: string;
+  readonly daemonId?: string;
+  readonly failedStage?: ProvisionerDiagnosticStage;
+  readonly message: string;
+  readonly checks: readonly ProvisionerDiagnosticCheck[];
 }
 
 export class ProvisioningOperationError extends Error {
@@ -3322,6 +3426,21 @@ class ProvisionerManifestStore {
     this.initialized = true;
   }
 
+  loadExisting(): NonSecretProvisionerManifest {
+    if (this.initialized) {
+      throw new Error("Provisioner ownership manifest is already loaded");
+    }
+    const manifest = parseProvisionerManifestText(
+      readProtectedFile(
+        this.manifestPath,
+        0o600,
+        "Provisioner ownership manifest",
+      ),
+    );
+    this.initialized = true;
+    return manifest;
+  }
+
   write(manifest: NonSecretProvisionerManifest): void {
     if (!this.initialized) {
       throw new Error("Provisioner ownership manifest has not been initialized");
@@ -3711,12 +3830,13 @@ function verifyNetworkInspection(
   network: DockerNetworkInspection,
   expectedId: DockerNetworkId,
   containerId?: DockerContainerId,
-): void {
+): string {
   const attachedIds = Object.keys(network.Containers ?? []).map((id) => id.toLowerCase());
   const attachmentValid = containerId === undefined
     ? attachedIds.length === 0
     : attachedIds.length === 0 ||
       attachedIds.length === 1 && attachedIds[0] === containerId;
+  const createdAt = normalizeDockerTimestamp(network.Created);
   if (
     parseDockerNetworkId(network.Id) !== expectedId ||
     network.Name !== target.networkName ||
@@ -3728,6 +3848,7 @@ function verifyNetworkInspection(
   ) {
     throw new Error("Created PostgreSQL network failed ownership or isolation attestation");
   }
+  return createdAt;
 }
 
 function verifyVolumeInspection(
@@ -3890,21 +4011,23 @@ async function createTargetResources(
   try {
     markStage("network-create", "network", target.networkName);
     const createdNetworkId = parseDockerNetworkId(await docker.createNetwork(target));
-    const networkCreatedAt = new Date().toISOString();
     currentManifest = updateManifestTarget(currentManifest, target.purpose, {
       networkId: createdNetworkId,
-      networkCreatedAt,
     });
     store.write(currentManifest);
 
     currentStage = "network-attestation";
     currentManifest = withManifestUpdate(currentManifest, { currentStage });
     store.write(currentManifest);
-    verifyNetworkInspection(
+    const networkCreatedAt = verifyNetworkInspection(
       target,
       await docker.inspectNetwork(createdNetworkId),
       createdNetworkId,
     );
+    currentManifest = updateManifestTarget(currentManifest, target.purpose, {
+      networkCreatedAt,
+    });
+    store.write(currentManifest);
 
     markStage("volume-create", "volume", target.volumeName);
     if (validateResourceNames(await docker.listVolumeNames()).includes(target.volumeName)) {
@@ -3955,12 +4078,19 @@ async function createTargetResources(
     if (!expectedNetworkId) {
       throw new Error("Created PostgreSQL network ID is missing from ownership state");
     }
-    verifyNetworkInspection(target, network, expectedNetworkId, createdContainerId);
+    const inspectedNetworkCreatedAt = verifyNetworkInspection(
+      target,
+      network,
+      expectedNetworkId,
+      createdContainerId,
+    );
     const recordedTarget = currentManifest.targets.find(
       (entry) => entry.purpose === target.purpose,
     );
     if (
       !recordedTarget?.volumeCreatedAt ||
+      !recordedTarget.networkCreatedAt ||
+      !sameManifestTimestamp(inspectedNetworkCreatedAt, recordedTarget.networkCreatedAt) ||
       new Date(Date.parse(volume.CreatedAt)).toISOString() !== recordedTarget.volumeCreatedAt ||
       container.Image !== image.Id ||
       !hasExactRecordValues(container.Config.Labels, target.containerLabels)
@@ -4006,6 +4136,827 @@ async function createTargetResources(
       uncertain,
     );
   }
+}
+
+function manifestTargetHasResourceData(target: ProvisionerTargetManifest): boolean {
+  return target.networkId !== undefined ||
+    target.networkCreatedAt !== undefined ||
+    target.volumeCreatedAt !== undefined ||
+    target.containerId !== undefined ||
+    target.containerCreatedAt !== undefined;
+}
+
+function assertResumableManifest(manifest: NonSecretProvisionerManifest): void {
+  if (manifest.uncertain === true) {
+    throw new Error("Uncertain PostgreSQL ownership state cannot be resumed automatically");
+  }
+  if (manifest.status === "complete") return;
+  if (manifest.status !== "partial" && manifest.status !== "creating") {
+    throw new Error("Only an existing partial PostgreSQL manifest can be resumed");
+  }
+
+  const [integration, rehearsal] = manifest.targets;
+  if (
+    !integration.networkId ||
+    !integration.volumeCreatedAt ||
+    !integration.containerId ||
+    (integration.containerCreatedAt !== undefined &&
+      !isValidManifestTimestamp(integration.containerCreatedAt))
+  ) {
+    throw new Error("Integration resource identities are incomplete and cannot be resumed safely");
+  }
+  const stage = manifest.currentStage;
+  const pending = manifest.pendingResource;
+  const rehearsalNetworkTimestampPending = rehearsal.networkId !== undefined &&
+    rehearsal.networkCreatedAt === undefined &&
+    (stage === "network-create" || stage === "network-attestation") &&
+    pending?.purpose === "rehearsal" &&
+    pending.kind === "network" &&
+    pending.name === rehearsal.networkName;
+  if (
+    rehearsal.networkId === undefined && rehearsal.networkCreatedAt !== undefined ||
+    rehearsal.networkId !== undefined &&
+      rehearsal.networkCreatedAt === undefined &&
+      !rehearsalNetworkTimestampPending ||
+    rehearsal.volumeCreatedAt !== undefined && rehearsal.networkId === undefined ||
+    rehearsal.containerId !== undefined &&
+      (rehearsal.networkId === undefined || rehearsal.volumeCreatedAt === undefined) ||
+    rehearsal.containerCreatedAt !== undefined && rehearsal.containerId === undefined
+  ) {
+    throw new Error("Rehearsal resource identities are inconsistent and cannot be resumed safely");
+  }
+
+  if (manifest.status === "partial" && manifest.failureStage !== stage) {
+    throw new Error("Partial PostgreSQL manifest has inconsistent failure state");
+  }
+  if (stage === undefined) {
+    if (pending !== undefined || !rehearsal.containerCreatedAt) {
+      throw new Error("PostgreSQL manifest has no safe recovery checkpoint");
+    }
+    return;
+  }
+  if (!pending) {
+    throw new Error("PostgreSQL manifest recovery checkpoint is missing its pending resource");
+  }
+
+  const pendingMatches = (purpose: PostgresTargetPurpose, kind: PendingProvisioningResource["kind"], name: string) =>
+    pending.purpose === purpose && pending.kind === kind && pending.name === name;
+  if (
+    stage === "container-attestation" &&
+      pendingMatches("integration", "container", integration.containerName) &&
+      !manifestTargetHasResourceData(rehearsal)
+  ) {
+    return;
+  }
+  if (stage === "manifest-finalize") {
+    if (
+      !integration.containerCreatedAt ||
+      !rehearsal.networkId ||
+      !rehearsal.networkCreatedAt ||
+      !rehearsal.volumeCreatedAt ||
+      !rehearsal.containerId ||
+      !rehearsal.containerCreatedAt ||
+      !pendingMatches("rehearsal", "manifest", provisionerManifestName)
+    ) {
+      throw new Error("PostgreSQL manifest-finalize checkpoint is inconsistent");
+    }
+    return;
+  }
+
+  const rehearsalPendingKind = stage.startsWith("network-")
+    ? "network"
+    : stage.startsWith("volume-")
+      ? "volume"
+      : "container";
+  const isRehearsalResourceStage =
+    stage === "network-create" ||
+    stage === "network-attestation" ||
+    stage === "volume-create" ||
+    stage === "volume-attestation" ||
+    stage === "container-create" ||
+    stage === "container-attestation";
+  if (
+    !isRehearsalResourceStage ||
+    !pendingMatches("rehearsal", rehearsalPendingKind, rehearsalTargetName(rehearsal, rehearsalPendingKind)) ||
+    !integration.containerCreatedAt
+  ) {
+    throw new Error("PostgreSQL manifest has an unsupported or inconsistent recovery checkpoint");
+  }
+}
+
+function rehearsalTargetName(
+  target: ProvisionerTargetManifest,
+  kind: PendingProvisioningResource["kind"],
+): string {
+  if (kind === "network") return target.networkName;
+  if (kind === "volume") return target.volumeName;
+  return target.containerName;
+}
+
+function manifestResourceNameIsPresent(
+  inventory: ResourceInventory,
+  kind: "container" | "volume" | "network",
+  name: string,
+): boolean {
+  const names = kind === "container"
+    ? inventory.containerNames
+    : kind === "volume"
+      ? inventory.volumeNames
+      : inventory.networkNames;
+  return names.includes(name);
+}
+
+async function assertManifestResourceListed(
+  docker: DockerReadOnlyAdapter,
+  kind: "container" | "volume" | "network",
+  name: string,
+  shouldExist: boolean,
+): Promise<void> {
+  const inventory = await inspectInventory(docker);
+  if (manifestResourceNameIsPresent(inventory, kind, name) !== shouldExist) {
+    throw new Error(shouldExist
+      ? `Recorded PostgreSQL ${kind} is missing from Docker inventory`
+      : `Unrecorded PostgreSQL ${kind} already occupies its planned name`);
+  }
+}
+
+async function attestRecordedCreatedTarget(
+  docker: DockerProvisioningAdapter,
+  manifestTarget: ProvisionerTargetManifest,
+  target: PlannedPostgresTarget,
+): Promise<{ readonly manifest: ProvisionerTargetManifest; readonly proof: DisposablePostgresContainerProof }> {
+  if (
+    !manifestTarget.networkId ||
+    !manifestTarget.volumeCreatedAt ||
+    !manifestTarget.containerId
+  ) {
+    throw new Error("Recorded PostgreSQL resource identities are incomplete");
+  }
+  await Promise.all([
+    assertManifestResourceListed(docker, "network", target.networkName, true),
+    assertManifestResourceListed(docker, "volume", target.volumeName, true),
+    assertManifestResourceListed(docker, "container", target.containerName, true),
+  ]);
+  const [container, image, network, volume, attachedContainerIds] = await Promise.all([
+    docker.inspectContainer(manifestTarget.containerId),
+    docker.inspectImage(postgresImageReference),
+    docker.inspectNetwork(manifestTarget.networkId),
+    docker.inspectVolume(target.volumeName),
+    docker.listContainersUsingVolume(target.volumeName),
+  ]);
+  if (image === null) {
+    throw new Error("Pinned PostgreSQL image is unavailable during recovery");
+  }
+  verifyPostgresImage(image);
+  if (
+    network.Id !== manifestTarget.networkId ||
+    !sameManifestTimestamp(volume.CreatedAt, manifestTarget.volumeCreatedAt) ||
+    container.Image !== image.Id ||
+    !hasExactRecordValues(container.Config.Labels, target.containerLabels)
+  ) {
+    throw new Error("Recorded PostgreSQL resource identity changed during recovery");
+  }
+  const networkCreatedAt = verifyNetworkInspection(
+    target,
+    network,
+    manifestTarget.networkId,
+    manifestTarget.containerId,
+  );
+  verifyVolumeInspection(target, volume, Date.parse(manifestTarget.volumeCreatedAt));
+  const proof = assertRecoverableCreatedDisposablePostgresContainer(
+    disposableTargetForAttestation(target),
+    manifestTarget.containerId,
+    target.runId,
+    container,
+    image,
+    network,
+    [volume],
+    attachedContainerIds,
+  );
+  const inspectedCreatedAt = new Date(Date.parse(container.Created)).toISOString();
+  if (
+    manifestTarget.containerCreatedAt !== undefined &&
+    inspectedCreatedAt !== manifestTarget.containerCreatedAt
+  ) {
+    throw new Error("Recorded PostgreSQL container creation time changed during recovery");
+  }
+  return {
+    manifest: {
+      ...manifestTarget,
+      networkCreatedAt,
+      containerCreatedAt: manifestTarget.containerCreatedAt ?? inspectedCreatedAt,
+    },
+    proof,
+  };
+}
+
+function sameManifestTimestamp(actual: string, expected: string): boolean {
+  const parsed = Date.parse(actual);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === expected;
+}
+
+async function reconcileResumedTarget(
+  docker: DockerProvisioningAdapter,
+  store: ProvisionerManifestStore,
+  manifest: NonSecretProvisionerManifest,
+  target: PlannedPostgresTarget,
+): Promise<NonSecretProvisionerManifest> {
+  let currentManifest = manifest;
+  let currentStage: ProvisioningStage = manifest.currentStage ?? "network-create";
+  let pending = manifest.pendingResource ?? pendingResourceForTargetStage(target, currentStage);
+  const markStage = (stage: ProvisioningStage) => {
+    currentStage = stage;
+    const kind = stage === "network-create" || stage === "network-attestation"
+      ? "network"
+      : stage === "volume-create" || stage === "volume-attestation"
+        ? "volume"
+        : "container";
+    pending = { purpose: target.purpose, kind, name: rehearsalTargetName(
+      currentManifest.targets[1]!,
+      kind,
+    ) };
+    currentManifest = withManifestUpdate(currentManifest, {
+      status: "creating",
+      currentStage: stage,
+      failureStage: undefined,
+      pendingResource: pending,
+      uncertain: undefined,
+    });
+    store.write(currentManifest);
+  };
+  const targetManifest = () => currentManifest.targets[1]!;
+  try {
+    let recorded = targetManifest();
+    let network: DockerNetworkInspection;
+    if (recorded.networkId) {
+      await assertManifestResourceListed(docker, "network", target.networkName, true);
+      markStage("network-attestation");
+      network = await docker.inspectNetwork(recorded.networkId);
+      const networkCreatedAt = verifyNetworkInspection(target, network, recorded.networkId);
+      if (networkCreatedAt !== recorded.networkCreatedAt) {
+        currentManifest = updateManifestTarget(currentManifest, "rehearsal", { networkCreatedAt });
+        store.write(currentManifest);
+      }
+    } else {
+      if (recorded.networkCreatedAt || manifestResourceNameIsPresent(
+        await inspectInventory(docker),
+        "network",
+        target.networkName,
+      )) {
+        throw new Error("Unrecorded rehearsal network state is ambiguous");
+      }
+      markStage("network-create");
+      const networkId = parseDockerNetworkId(await docker.createNetwork(target));
+      recorded = { ...targetManifest(), networkId };
+      currentManifest = updateManifestTarget(currentManifest, "rehearsal", recorded);
+      store.write(currentManifest);
+      markStage("network-attestation");
+      network = await docker.inspectNetwork(networkId);
+      const networkCreatedAt = verifyNetworkInspection(target, network, networkId);
+      currentManifest = updateManifestTarget(currentManifest, "rehearsal", { networkCreatedAt });
+      store.write(currentManifest);
+    }
+
+    recorded = targetManifest();
+    let volume: DockerVolumeInspection;
+    if (recorded.volumeCreatedAt) {
+      await assertManifestResourceListed(docker, "volume", target.volumeName, true);
+      markStage("volume-attestation");
+      volume = await docker.inspectVolume(target.volumeName);
+      if (!sameManifestTimestamp(volume.CreatedAt, recorded.volumeCreatedAt)) {
+        throw new Error("Recorded rehearsal volume creation time changed during recovery");
+      }
+      verifyVolumeInspection(target, volume, Date.parse(recorded.volumeCreatedAt));
+    } else {
+      if (recorded.containerId || manifestResourceNameIsPresent(
+        await inspectInventory(docker),
+        "volume",
+        target.volumeName,
+      )) {
+        throw new Error("Unrecorded rehearsal volume state is ambiguous");
+      }
+      markStage("volume-create");
+      const volumeCreateStartedAt = Date.now();
+      const volumeName = await docker.createVolume(target);
+      if (volumeName.trim() !== target.volumeName) {
+        throw new Error("Docker returned an unexpected rehearsal volume name");
+      }
+      markStage("volume-attestation");
+      volume = await docker.inspectVolume(target.volumeName);
+      const createdAt = verifyVolumeInspection(target, volume, volumeCreateStartedAt);
+      currentManifest = updateManifestTarget(currentManifest, "rehearsal", {
+        volumeCreatedAt: createdAt,
+      });
+      store.write(currentManifest);
+    }
+
+    recorded = targetManifest();
+    let container: DockerContainerInspection;
+    if (recorded.containerId) {
+      await assertManifestResourceListed(docker, "container", target.containerName, true);
+      markStage("container-attestation");
+      container = await docker.inspectContainer(recorded.containerId);
+    } else {
+      if (manifestResourceNameIsPresent(
+        await inspectInventory(docker),
+        "container",
+        target.containerName,
+      )) {
+        throw new Error("Unrecorded rehearsal container already occupies its planned name");
+      }
+      markStage("container-create");
+      const containerId = parseDockerContainerId(await docker.createContainer(target));
+      currentManifest = updateManifestTarget(currentManifest, "rehearsal", { containerId });
+      store.write(currentManifest);
+      markStage("container-attestation");
+      container = await docker.inspectContainer(containerId);
+    }
+
+    const image = await docker.inspectImage(postgresImageReference);
+    if (!image) throw new Error("Pinned PostgreSQL image is unavailable during recovery");
+    verifyPostgresImage(image);
+    const [currentNetwork, currentVolume, attachedContainerIds] = await Promise.all([
+      docker.inspectNetwork(target.networkName),
+      docker.inspectVolume(target.volumeName),
+      docker.listContainersUsingVolume(target.volumeName),
+    ]);
+    recorded = targetManifest();
+    const inspectedNetworkCreatedAt = verifyNetworkInspection(
+      target,
+      currentNetwork,
+      recorded.networkId!,
+      recorded.containerId,
+    );
+    if (
+      currentNetwork.Id !== recorded.networkId ||
+      !recorded.networkCreatedAt ||
+      !sameManifestTimestamp(inspectedNetworkCreatedAt, recorded.networkCreatedAt) ||
+      !recorded.volumeCreatedAt ||
+      !sameManifestTimestamp(currentVolume.CreatedAt, recorded.volumeCreatedAt) ||
+      container.Image !== image.Id ||
+      !hasExactRecordValues(container.Config.Labels, target.containerLabels)
+    ) {
+      throw new Error("Recorded rehearsal resource identity changed during recovery");
+    }
+    verifyVolumeInspection(target, currentVolume, Date.parse(recorded.volumeCreatedAt));
+    const proof = assertRecoverableCreatedDisposablePostgresContainer(
+      disposableTargetForAttestation(target),
+      recorded.containerId!,
+      target.runId,
+      container,
+      image,
+      currentNetwork,
+      [currentVolume],
+      attachedContainerIds,
+    );
+    const containerCreatedAt = new Date(Date.parse(container.Created)).toISOString();
+    if (
+      recorded.containerCreatedAt !== undefined &&
+      recorded.containerCreatedAt !== containerCreatedAt
+    ) {
+      throw new Error("Recorded rehearsal container creation time changed during recovery");
+    }
+    currentManifest = updateManifestTarget(currentManifest, "rehearsal", {
+      containerCreatedAt,
+      networkId: proof.networkId as DockerNetworkId,
+    });
+    currentManifest = withManifestUpdate(currentManifest, {
+      status: "creating",
+      currentStage: undefined,
+      failureStage: undefined,
+      pendingResource: undefined,
+      uncertain: undefined,
+    });
+    store.write(currentManifest);
+    return currentManifest;
+  } catch (error) {
+    throw persistPartialFailure(
+      store,
+      currentManifest,
+      currentStage,
+      pending,
+      isUncertainMutationError(error),
+    );
+  }
+}
+
+export async function resumePostgresResources(
+  docker: DockerProvisioningAdapter,
+  options: ProvisioningResumeOptions,
+): Promise<ProvisioningResumeReport> {
+  const stateDirectory = assertPrivateStateDirectory(options.stateDirectory);
+  const store = new ProvisionerManifestStore(
+    stateDirectory,
+    options.manifestWriteObserver,
+  );
+  let manifest = store.loadExisting();
+  assertResumableManifest(manifest);
+
+  const daemon = await inspectDockerDaemon(docker, options.environment);
+  if (!daemon.suitable || daemon.daemonId !== manifest.daemonId) {
+    throw new Error("Recovery Docker daemon identity does not match the ownership manifest");
+  }
+  await authorizeExclusiveDaemonControl(daemon.daemonId);
+  if (manifest.status === "complete") {
+    return {
+      command: "resume",
+      status: "complete",
+      daemonId: manifest.daemonId,
+      manifestPath: store.manifestPath,
+      manifest,
+      alreadyComplete: true,
+    };
+  }
+  const images = await verifyImages(docker);
+  if (images.some((image) => image.status !== "verified")) {
+    throw new Error("The exact pinned PostgreSQL and Node images must already be verified locally");
+  }
+
+  const integrationTarget = createPlannedTarget("integration", manifest.targets[0].runId);
+  const integrationAttestation = await attestRecordedCreatedTarget(
+    docker,
+    manifest.targets[0],
+    integrationTarget,
+  );
+  if (
+    manifest.targets[0].containerCreatedAt !== integrationAttestation.manifest.containerCreatedAt ||
+    manifest.targets[0].networkCreatedAt !== integrationAttestation.manifest.networkCreatedAt
+  ) {
+    manifest = updateManifestTarget(manifest, "integration", integrationAttestation.manifest);
+    store.write(manifest);
+  }
+
+  const rehearsalTarget = createPlannedTarget("rehearsal", manifest.targets[1].runId);
+  if (manifest.currentStage === "container-attestation" &&
+      manifest.pendingResource?.purpose === "integration") {
+    manifest = withManifestUpdate(manifest, {
+      status: "creating",
+      currentStage: "network-create",
+      failureStage: undefined,
+      pendingResource: {
+        purpose: "rehearsal",
+        kind: "network",
+        name: rehearsalTarget.networkName,
+      },
+      uncertain: undefined,
+    });
+    store.write(manifest);
+  }
+  manifest = await reconcileResumedTarget(docker, store, manifest, rehearsalTarget);
+
+  const finalizingManifest = withManifestUpdate(manifest, {
+    currentStage: "manifest-finalize",
+    pendingResource: {
+      purpose: "rehearsal",
+      kind: "manifest",
+      name: provisionerManifestName,
+    },
+  });
+  store.write(finalizingManifest);
+  manifest = withManifestUpdate(finalizingManifest, {
+    status: "complete",
+    currentStage: undefined,
+    failureStage: undefined,
+    pendingResource: undefined,
+    uncertain: undefined,
+  });
+  store.write(manifest);
+  return {
+    command: "resume",
+    status: "complete",
+    daemonId: daemon.daemonId,
+    manifestPath: store.manifestPath,
+    manifest,
+    alreadyComplete: false,
+  };
+}
+
+export async function diagnosePostgresRecovery(
+  docker: DockerRecoveryDiagnosticAdapter,
+  options: { readonly environment: NodeJS.ProcessEnv; readonly stateDirectory: string },
+): Promise<ProvisionerDiagnosticReport> {
+  const checks: ProvisionerDiagnosticCheck[] = [];
+  const manifestPath = resolve(options.stateDirectory, provisionerManifestName);
+  let failedStage: ProvisionerDiagnosticStage | undefined;
+  const recordPass = (stage: ProvisionerDiagnosticStage, message: string, check?: string) => {
+    checks.push({ stage, ...(check === undefined ? {} : { check }), passed: true, message });
+  };
+  const recordFailure = (stage: ProvisionerDiagnosticStage, message: string, check?: string) => {
+    checks.push({ stage, ...(check === undefined ? {} : { check }), passed: false, message });
+    failedStage ??= stage;
+  };
+  const recordNetworkCheck = (
+    check: string,
+    passed: boolean,
+    successMessage: string,
+    failureMessage: string,
+  ) => {
+    if (passed) recordPass("network", successMessage, check);
+    else recordFailure("network", failureMessage, check);
+  };
+  const finish = (daemonId?: string): ProvisionerDiagnosticReport => ({
+    command: "diagnose",
+    readOnly: true,
+    status: failedStage === undefined ? "passed" : "failed",
+    stateDirectory: options.stateDirectory,
+    manifestPath,
+    ...(daemonId === undefined ? {} : { daemonId }),
+    ...(failedStage === undefined ? {} : { failedStage }),
+    message: failedStage === undefined
+      ? "All integration recovery checks passed; no state was changed."
+      : checks.find((check) => check.stage === failedStage && !check.passed)?.message ??
+        "A recovery validation failed; no state was changed.",
+    checks,
+  });
+
+  let stateDirectory: string;
+  try {
+    stateDirectory = assertPrivateStateDirectory(options.stateDirectory);
+    recordPass("state-directory", "State directory ownership and permissions are valid.");
+  } catch {
+    recordFailure("state-directory", "State directory is missing or has unsafe ownership or permissions.");
+    return finish();
+  }
+
+  let manifest: NonSecretProvisionerManifest;
+  try {
+    manifest = parseProvisionerManifestText(
+      readProtectedFile(
+        join(stateDirectory, provisionerManifestName),
+        0o600,
+        "Provisioner ownership manifest",
+      ),
+    );
+    assertResumableManifest(manifest);
+    if (
+      manifest.status !== "partial" ||
+      manifest.currentStage !== "container-attestation" ||
+      manifest.pendingResource?.purpose !== "integration" ||
+      manifest.pendingResource.kind !== "container" ||
+      manifest.pendingResource.name !== manifest.targets[0].containerName
+    ) {
+      throw new Error("unsupported checkpoint");
+    }
+    recordPass("manifest", "Manifest schema, ownership labels, and integration recovery checkpoint are valid.");
+  } catch {
+    recordFailure("manifest", "Manifest is malformed, unsafe, or not at the supported integration recovery checkpoint.");
+    return finish();
+  }
+
+  const daemon = await inspectDockerDaemon(docker, options.environment);
+  if (!daemon.suitable || daemon.daemonId !== manifest.daemonId) {
+    recordFailure("daemon", "Docker daemon is unsuitable or does not match the manifest identity.");
+    return finish(daemon.daemonId ?? undefined);
+  }
+  recordPass("daemon", "Docker daemon identity matches the manifest.");
+
+  let image: DockerImageInspection | null = null;
+  try {
+    const images = await verifyImages(docker);
+    if (images.some((item) => item.status !== "verified")) {
+      throw new Error("image verification failed");
+    }
+    image = await docker.inspectImage(postgresImageReference);
+    if (image === null) throw new Error("pinned image missing");
+    verifyPostgresImage(image);
+    recordPass("images", "Pinned PostgreSQL and Node images are verified.");
+  } catch {
+    recordFailure("images", "Pinned PostgreSQL or Node image verification failed.");
+  }
+
+  const integration = manifest.targets[0];
+  const target = createPlannedTarget("integration", integration.runId);
+  let inventory: ResourceInventory | undefined;
+  try {
+    inventory = await inspectInventory(docker);
+    if (
+      !inventory.networkNames.includes(integration.networkName) ||
+      !inventory.volumeNames.includes(integration.volumeName) ||
+      !inventory.containerNames.includes(integration.containerName)
+    ) {
+      throw new Error("recorded resource missing");
+    }
+    recordPass("inventory", "Recorded integration resources are present by their persisted names.");
+  } catch {
+    recordFailure("inventory", "One or more recorded integration resources are missing or inventory is invalid.");
+  }
+
+  let network: DockerNetworkInspection | undefined;
+  try {
+    if (!integration.networkId || !integration.networkCreatedAt || !integration.containerId) {
+      throw new Error("recorded network identity incomplete");
+    }
+    network = await docker.inspectNetwork(integration.networkId);
+    recordPass("network", "Docker network inspection by the persisted ID succeeded.", "network-inspection");
+  } catch {
+    recordFailure("network", "Docker network inspection by the persisted ID failed.", "network-inspection");
+  }
+  const networkCheck = (condition: () => boolean): boolean => {
+    if (!network) return false;
+    try {
+      return condition();
+    } catch {
+      return false;
+    }
+  };
+  recordNetworkCheck(
+    "network-id",
+    networkCheck(() => network!.Id === integration.networkId),
+    "Docker network ID matches the manifest.",
+    "Docker network ID does not match the manifest.",
+  );
+  recordNetworkCheck(
+    "network-created",
+    networkCheck(() => normalizeDockerTimestamp(network!.Created) === integration.networkCreatedAt),
+    "Docker Created timestamp matches the manifest.",
+    "Docker Created timestamp does not match the manifest timestamp.",
+  );
+  recordNetworkCheck(
+    "network-name",
+    networkCheck(() => network!.Name === integration.networkName),
+    "Docker network name matches the manifest.",
+    "Docker network name does not match the manifest.",
+  );
+  recordNetworkCheck(
+    "network-driver-scope",
+    networkCheck(() => network!.Driver === "bridge" && network!.Scope === "local"),
+    "Docker network driver and scope are bridge/local.",
+    "Docker network driver or scope is not bridge/local.",
+  );
+  recordNetworkCheck(
+    "network-internal",
+    networkCheck(() => network!.Internal === true),
+    "Docker network is internal.",
+    "Docker network is not internal.",
+  );
+  recordNetworkCheck(
+    "network-labels",
+    networkCheck(() => hasExactRecordValues(network!.Labels, integration.networkLabels)),
+    "Docker network ownership labels match the manifest.",
+    "Docker network ownership labels do not match the manifest.",
+  );
+  recordNetworkCheck(
+    "network-attachment",
+    networkCheck(() => {
+      const attachedIds = Object.keys(network!.Containers ?? {}).map((id) => id.toLowerCase());
+      const expectedContainerId = integration.containerId?.toLowerCase();
+      return expectedContainerId !== undefined && (
+        attachedIds.length === 0 ||
+        attachedIds.length === 1 && attachedIds[0] === expectedContainerId
+      );
+    }),
+    "Docker network attachment state contains no unexpected containers.",
+    "Docker network has unexpected container attachment state.",
+  );
+  if (network && integration.networkId && integration.containerId) {
+    try {
+      verifyNetworkInspection(target, network, integration.networkId, integration.containerId);
+    } catch {
+      recordFailure("network", "Docker network failed the complete ownership or isolation attestation.", "network-attestation");
+    }
+  }
+
+  let volume: DockerVolumeInspection | undefined;
+  let attachedContainerIds: string[] | undefined;
+  try {
+    if (!integration.volumeCreatedAt || !integration.containerId) {
+      throw new Error("recorded volume identity incomplete");
+    }
+    volume = await docker.inspectVolume(integration.volumeName);
+    if (
+      volume.Name !== integration.volumeName ||
+      !sameManifestTimestamp(volume.CreatedAt, integration.volumeCreatedAt)
+    ) {
+      throw new Error("volume identity or timestamp mismatch");
+    }
+    verifyVolumeInspection(target, volume, Date.parse(integration.volumeCreatedAt));
+    attachedContainerIds = await docker.listContainersUsingVolume(integration.volumeName);
+    if (
+      attachedContainerIds.length !== 1 ||
+      attachedContainerIds[0]?.toLowerCase() !== integration.containerId.toLowerCase()
+    ) {
+      throw new Error("volume attachment mismatch");
+    }
+    recordPass("volume", "Volume identity, timestamp, labels, configuration and exclusive attachment are valid.");
+  } catch {
+    recordFailure("volume", "Recorded volume identity, timestamp, labels, or exclusive attachment did not match Docker inspection.");
+  }
+
+  let container: DockerContainerInspection | undefined;
+  try {
+    if (!integration.containerId || !integration.networkId || image === null) {
+      throw new Error("recorded container identity incomplete");
+    }
+    container = await docker.inspectContainer(integration.containerId);
+    const networkEntries = Object.entries(container.NetworkSettings.Networks ?? {});
+    if (
+      parseDockerContainerId(container.Id) !== integration.containerId ||
+      container.Config.Image !== postgresImageReference ||
+      container.Image !== image.Id ||
+      !hasExactRecordValues(container.Config.Labels, integration.labels) ||
+      container.State.Running ||
+      container.State.Status !== "created" ||
+      container.HostConfig.NetworkMode !== integration.networkName ||
+      networkEntries.length !== 1 ||
+      networkEntries[0]?.[0] !== integration.networkName ||
+      !networkEntries[0]?.[1].Aliases?.includes(integration.networkAlias) ||
+      integration.containerCreatedAt !== undefined &&
+        !sameManifestTimestamp(container.Created, integration.containerCreatedAt)
+    ) {
+      throw new Error("container inspection mismatch");
+    }
+    recordPass("container", "Container ID, image, labels, stopped state and configured network are valid.");
+  } catch {
+    recordFailure("container", "Recorded container identity, image, labels, stopped state, or network configuration did not match Docker inspection.");
+  }
+
+  let finalSafetyProofPassed = false;
+  if (container && image && network && volume && attachedContainerIds && integration.containerId) {
+    const requirementChecks = validateDisposablePostgresContainerRequirements(
+      disposableTargetForAttestation(target),
+      integration.containerId,
+      integration.runId,
+      container,
+      image,
+      "stopped",
+      Date.now(),
+      "recovery",
+    );
+    for (const check of requirementChecks) {
+      if (check.passed) recordPass("safety-proof", check.message, check.code);
+      else recordFailure("safety-proof", check.message, check.code);
+    }
+    if (requirementChecks.every((check) => check.passed)) {
+      try {
+        assertRecoverableCreatedDisposablePostgresContainer(
+          disposableTargetForAttestation(target),
+          integration.containerId,
+          integration.runId,
+          container,
+          image,
+          network,
+          [volume],
+          attachedContainerIds,
+        );
+        finalSafetyProofPassed = true;
+        recordPass("safety-proof", "Remaining network, volume, mount and isolation assertions passed.", "final-proof");
+      } catch (error) {
+        recordFailure("safety-proof", safeDiagnosticSafetyProofFailure(error), "final-proof");
+      }
+    }
+  } else {
+    recordFailure("safety-proof", "Final disposable PostgreSQL safety proof could not run because an earlier inspection was unavailable.");
+  }
+
+  const recoveryOwnershipChecksPassed = checks
+    .filter((check) => check.stage !== "safety-proof")
+    .every((check) => check.passed);
+  const recoveryAgeEligible = finalSafetyProofPassed &&
+    recoveryOwnershipChecksPassed &&
+    checks.filter((check) => check.stage === "safety-proof").every((check) => check.passed);
+  if (recoveryAgeEligible) {
+    recordPass(
+      "safety-proof",
+      "Container qualifies for the recovery age policy after complete ownership and safety verification.",
+      "recovery-age-eligibility",
+    );
+  } else {
+    recordFailure(
+      "safety-proof",
+      "Container is not eligible for the recovery age policy because lifecycle, ownership, or safety checks failed.",
+      "recovery-age-eligibility",
+    );
+  }
+
+  return finish(daemon.daemonId ?? undefined);
+}
+
+const diagnosticSafetyProofMessages = new Set([
+  "PostgreSQL test run ID must be a fresh UUIDv4 from the disposable-resource provisioner",
+  "Pinned PostgreSQL image must contain exactly one PGDATA entry",
+  "Disposable PostgreSQL container must contain exactly one PGDATA entry",
+  "Pinned PostgreSQL image contains an invalid PostgreSQL data directory",
+  "Disposable PostgreSQL container contains an invalid PostgreSQL data directory",
+  "Pinned PostgreSQL image environment does not match the approved PostgreSQL image",
+  "Disposable PostgreSQL container environment does not match the approved PostgreSQL image",
+  "Pinned PostgreSQL image contains an unapproved or credential-bearing environment variable",
+  "Disposable PostgreSQL container contains an unapproved or credential-bearing environment variable",
+  "PostgreSQL container must not request devices or device allocations",
+  "PostgreSQL container must use private/default PID, IPC, and UTS namespaces",
+  "PostgreSQL container does not meet the disposable-instance requirements",
+  "PostgreSQL container data directory does not match the pinned image",
+  "PostgreSQL container must be alone on an internal Docker network",
+  "PostgreSQL data volume must be fresh, run-owned, and exclusively attached",
+  "PostgreSQL container must not publish host ports",
+  "PostgreSQL container has no verifiable internal address",
+  "PostgreSQL container image is not pinned to a verified digest",
+]);
+
+function safeDiagnosticSafetyProofFailure(error: unknown): string {
+  if (error instanceof Error && diagnosticSafetyProofMessages.has(error.message)) {
+    return error.message;
+  }
+  return "Final disposable PostgreSQL safety proof failed an unrecognized assertion.";
 }
 
 async function authorizeExclusiveDaemonControl(
@@ -4808,7 +5759,7 @@ export async function bootstrapPostgresTargets(
 }
 
 interface ParsedCliCommand {
-  readonly command: "plan" | "images-verify" | "create" | "bootstrap" | "unsupported";
+  readonly command: "plan" | "images-verify" | "create" | "resume" | "diagnose" | "bootstrap" | "unsupported";
   readonly runIds?: readonly [string, string];
   readonly exclusiveDaemonControlConfirmed?: boolean;
   readonly bootstrapPasswordFileCompatibilityConfirmed?: boolean;
@@ -4927,6 +5878,24 @@ function parseCliCommand(args: readonly string[], runIdFactory: () => string): P
       runIds: [runIdFactory(), runIdFactory()],
     };
   }
+  if (args[0] === "resume") {
+    if (args.length !== 3 || args[1] !== "--state-dir" || !args[2]) {
+      return {
+        command: "unsupported",
+        error: "Resume requires exactly one --state-dir option",
+      };
+    }
+    return { command: "resume", stateDirectory: args[2] };
+  }
+  if (args[0] === "diagnose") {
+    if (args.length !== 3 || args[1] !== "--state-dir" || !args[2]) {
+      return {
+        command: "unsupported",
+        error: "Diagnose requires exactly one --state-dir option",
+      };
+    }
+    return { command: "diagnose", stateDirectory: args[2] };
+  }
   return { command: "unsupported", error: "Command is unsupported or not implemented in Wave 2" };
 }
 
@@ -4954,6 +5923,18 @@ export async function runProvisionerCli(
       writeOutput(JSON.stringify(report, null, 2));
       return report.allImagesVerified ? 0 : 1;
     }
+    if (command.command === "diagnose") {
+      if (!isDockerRecoveryDiagnosticAdapter(docker)) {
+        writeError(JSON.stringify({ error: "Read-only recovery diagnostic adapter is unavailable" }));
+        return 2;
+      }
+      const report = await diagnosePostgresRecovery(docker, {
+        environment,
+        stateDirectory: command.stateDirectory!,
+      });
+      writeOutput(JSON.stringify(report, null, 2));
+      return report.status === "passed" ? 0 : 1;
+    }
     if (command.command === "create") {
       if (!isDockerProvisioningAdapter(docker)) {
         writeError(JSON.stringify({ error: "Resource creation adapter is unavailable" }));
@@ -4963,6 +5944,18 @@ export async function runProvisionerCli(
         environment,
         stateDirectory: command.stateDirectory!,
         runIds: command.runIds!,
+      });
+      writeOutput(JSON.stringify(report, null, 2));
+      return 0;
+    }
+    if (command.command === "resume") {
+      if (!isDockerProvisioningAdapter(docker)) {
+        writeError(JSON.stringify({ error: "Resource recovery adapter is unavailable" }));
+        return 2;
+      }
+      const report = await resumePostgresResources(docker, {
+        environment,
+        stateDirectory: command.stateDirectory!,
       });
       writeOutput(JSON.stringify(report, null, 2));
       return 0;

@@ -58,6 +58,9 @@ export interface DockerContainerInspection {
     Running: boolean;
     Status?: string;
     Health?: { Status: string } | null;
+    StartedAt?: string;
+    FinishedAt?: string;
+    RestartCount?: number;
   };
   Config: {
     Image: string;
@@ -99,8 +102,15 @@ export interface DockerContainerInspection {
     Ports: Record<string, DockerPortBinding[] | null> | null;
     Networks: Record<string, {
       NetworkID: string;
+      EndpointID?: string;
+      Gateway?: string;
       IPAddress: string;
       IPv6Address?: string;
+      IPv6Gateway?: string;
+      GlobalIPv6Address?: string;
+      IPPrefixLen?: number;
+      GlobalIPv6PrefixLen?: number;
+      MacAddress?: string;
       Aliases?: string[] | null;
     }> | null;
   };
@@ -129,6 +139,7 @@ export interface DockerImageInspection {
 export interface DockerNetworkInspection {
   Id: string;
   Name: string;
+  Created: string;
   Driver?: string;
   Scope?: string;
   Internal: boolean;
@@ -252,6 +263,9 @@ const forbiddenParameters = new Set([
   "user",
 ]);
 const maxDisposableContainerAgeMs = 30 * 60 * 1000;
+const maxRecoveryDisposableContainerAgeMs = 24 * 60 * 60 * 1000;
+const dockerNeverStartedTimestamp = "0001-01-01T00:00:00Z";
+const dockerNeverFinishedTimestamp = "0001-01-01T00:00:00Z";
 const volumeContainerCreationToleranceMs = 60 * 1000;
 const volumeLabelPrefix = "com.cyberconnect.disposable-postgres";
 const postgresDataDirectory = "/var/lib/postgresql";
@@ -1103,6 +1117,297 @@ export function assertCreatedDisposablePostgresContainer(
   );
 }
 
+export function assertRecoverableCreatedDisposablePostgresContainer(
+  target: DisposablePostgresTarget,
+  requestedContainerId: string,
+  runId: string,
+  container: DockerContainerInspection,
+  image: DockerImageInspection,
+  network: DockerNetworkInspection,
+  volumes: DockerVolumeInspection[],
+  attachedContainerIds: string[],
+): DisposablePostgresContainerProof {
+  return assertPostgresContainerState(
+    target,
+    requestedContainerId,
+    runId,
+    container,
+    image,
+    network,
+    volumes,
+    attachedContainerIds,
+    "stopped",
+    "recovery",
+  );
+}
+
+export interface DisposablePostgresContainerRequirementCheck {
+  readonly code: string;
+  readonly passed: boolean;
+  readonly message: string;
+}
+
+export function validateDisposablePostgresContainerRequirements(
+  target: DisposablePostgresTarget,
+  requestedContainerId: string,
+  runId: string,
+  container: DockerContainerInspection,
+  image: DockerImageInspection,
+  expectedState: "running" | "stopped",
+  nowMs: number,
+  agePolicy: "normal" | "recovery" = "normal",
+): DisposablePostgresContainerRequirementCheck[] {
+  const checks: DisposablePostgresContainerRequirementCheck[] = [];
+  const addCheck = (
+    code: string,
+    condition: () => boolean,
+    passMessage: string,
+    failMessage: string,
+  ) => {
+    let passed = false;
+    try {
+      passed = condition();
+    } catch {
+      passed = false;
+    }
+    checks.push({ code, passed, message: passed ? passMessage : failMessage });
+  };
+
+  let normalizedRunId: string | undefined;
+  try {
+    normalizedRunId = parseDisposableRunId(runId, "PostgreSQL test run ID");
+  } catch {
+    normalizedRunId = undefined;
+  }
+  const expectedVolumeName = normalizedRunId === undefined
+    ? undefined
+    : disposablePostgresVolumeName(normalizedRunId);
+  const expectedDigest = APPROVED_POSTGRES_IMAGE_DIGEST;
+  const canonicalImage = `docker.io/library/postgres@sha256:${expectedDigest}`;
+  const approvedRepoDigest = (reference: string) =>
+    reference === canonicalImage || reference === `postgres@sha256:${expectedDigest}`;
+  const containerCreatedAt = Date.parse(container.Created);
+  const containerAge = nowMs - containerCreatedAt;
+  const recoveryLifecycleEligible = expectedState === "stopped" &&
+    container.State.Running === false &&
+    container.State.Status === "created" &&
+    container.State.StartedAt === dockerNeverStartedTimestamp &&
+    container.State.FinishedAt === dockerNeverFinishedTimestamp &&
+    container.State.RestartCount === 0;
+  const maxContainerAgeMs = agePolicy === "recovery" && recoveryLifecycleEligible
+    ? maxRecoveryDisposableContainerAgeMs
+    : maxDisposableContainerAgeMs;
+  let imageDataDirectory: string | undefined;
+  let containerDataDirectory: string | undefined;
+  try {
+    imageDataDirectory = parsePostgresDataDirectory(image.Config.Env, "Pinned PostgreSQL image");
+  } catch {
+    imageDataDirectory = undefined;
+  }
+  try {
+    containerDataDirectory = parsePostgresDataDirectory(
+      container.Config.Env,
+      "Disposable PostgreSQL container",
+    );
+  } catch {
+    containerDataDirectory = undefined;
+  }
+
+  addCheck(
+    "container-id",
+    () => container.Id.toLowerCase() === requestedContainerId.toLowerCase(),
+    "Container ID matches the recorded identity.",
+    "Container ID does not match the recorded identity.",
+  );
+  addCheck(
+    "container-created-time",
+    () => Number.isFinite(containerCreatedAt),
+    "Container creation time is valid.",
+    "Container creation time is invalid.",
+  );
+  addCheck(
+    "container-age-not-future",
+    () => containerAge >= -volumeContainerCreationToleranceMs,
+    "Container creation time is not unexpectedly in the future.",
+    "Container creation time is unexpectedly in the future.",
+  );
+  addCheck(
+    "container-age-within-limit",
+    () => containerAge <= maxContainerAgeMs,
+    maxContainerAgeMs === maxRecoveryDisposableContainerAgeMs
+      ? "Container age is within the 24-hour recovery limit."
+      : "Container age is within the 30-minute normal limit.",
+    maxContainerAgeMs === maxRecoveryDisposableContainerAgeMs
+      ? "Container exceeds the 24-hour recovery age limit."
+      : "Container exceeds the 30-minute normal age limit.",
+  );
+  if (agePolicy === "recovery") {
+    addCheck(
+      "recovery-never-started",
+      () => recoveryLifecycleEligible,
+      "Container is a never-started Docker created container eligible for recovery age policy.",
+      "Container state does not qualify for the never-started recovery age policy.",
+    );
+  }
+  addCheck(
+    "container-state",
+    () => container.State.Running === (expectedState === "running"),
+    expectedState === "running" ? "Container is running as expected." : "Container is stopped as expected.",
+    expectedState === "running" ? "Container is not running as expected." : "Container is not stopped as expected.",
+  );
+  addCheck(
+    "container-health",
+    () => container.State.Health == null || container.State.Health.Status === "healthy",
+    "Container health state is acceptable.",
+    "Container health state is not healthy.",
+  );
+  addCheck(
+    "image-reference",
+    () => container.Config.Image === canonicalImage,
+    "Container references the pinned PostgreSQL image.",
+    "Container image reference does not match the pinned PostgreSQL image.",
+  );
+  addCheck(
+    "image-repository-digest",
+    () => image.RepoDigests !== null && image.RepoDigests.length === 1 &&
+      approvedRepoDigest(image.RepoDigests[0] ?? ""),
+    "Image repository digest matches the approved PostgreSQL image.",
+    "Image repository digest does not match the approved PostgreSQL image.",
+  );
+  addCheck(
+    "image-id",
+    () => /^sha256:[a-f0-9]{64}$/.test(container.Image),
+    "Container image ID has the expected digest format.",
+    "Container image ID does not have the expected digest format.",
+  );
+  addCheck(
+    "image-entrypoint",
+    () => hasExactArguments(image.Config.Entrypoint, expectedPostgresEntrypoint),
+    "Pinned image entrypoint matches the approved PostgreSQL entrypoint.",
+    "Pinned image entrypoint does not match the approved PostgreSQL entrypoint.",
+  );
+  addCheck(
+    "container-entrypoint",
+    () => haveSameArguments(container.Config.Entrypoint, image.Config.Entrypoint) &&
+      hasExactArguments(container.Config.Entrypoint, expectedPostgresEntrypoint),
+    "Container entrypoint matches the pinned image.",
+    "Container entrypoint does not match the pinned image.",
+  );
+  addCheck(
+    "image-command",
+    () => hasExactArguments(image.Config.Cmd, expectedPostgresCommand),
+    "Pinned image command matches the approved PostgreSQL command.",
+    "Pinned image command does not match the approved PostgreSQL command.",
+  );
+  addCheck(
+    "container-command",
+    () => hasExactArguments(container.Config.Cmd, expectedPostgresCommand) &&
+      container.Config.Cmd?.[0] === "postgres",
+    "Container command matches the pinned image.",
+    "Container command does not match the pinned image.",
+  );
+  addCheck(
+    "container-environment",
+    () => {
+      assertPostgresContainerEnvironment(image.Config.Env, container.Config.Env);
+      return true;
+    },
+    "Container environment matches approved non-secret image defaults.",
+    "Container environment does not match approved image defaults.",
+  );
+  addCheck(
+    "postgres-data-directory",
+    () => imageDataDirectory !== undefined &&
+      containerDataDirectory !== undefined &&
+      containerDataDirectory === imageDataDirectory,
+    "PostgreSQL data directory matches the pinned image.",
+    "PostgreSQL data directory is invalid or does not match the pinned image.",
+  );
+  addCheck(
+    "label-disposable",
+    () => container.Config.Labels?.["com.cyberconnect.disposable-postgres"] === "true",
+    "Disposable ownership label is present.",
+    "Disposable ownership label is missing or incorrect.",
+  );
+  addCheck(
+    "label-run-id",
+    () => normalizedRunId !== undefined &&
+      container.Config.Labels?.[`${volumeLabelPrefix}.run-id`] === normalizedRunId,
+    "Run ownership label matches the manifest.",
+    "Run ownership label does not match the manifest.",
+  );
+  addCheck(
+    "label-volume-name",
+    () => expectedVolumeName !== undefined &&
+      container.Config.Labels?.[`${volumeLabelPrefix}.volume-name`] === expectedVolumeName,
+    "Volume ownership label matches the manifest.",
+    "Volume ownership label does not match the manifest.",
+  );
+  addCheck(
+    "label-network-alias",
+    () => container.Config.Labels?.[`${volumeLabelPrefix}.network-alias`] === target.hostname,
+    "Network alias ownership label matches the target.",
+    "Network alias ownership label does not match the target.",
+  );
+  addCheck(
+    "label-managed-by",
+    () => container.Config.Labels?.[`${volumeLabelPrefix}.managed-by`] ===
+      "cyberconnect-test-provisioner",
+    "Managed-by ownership label is correct.",
+    "Managed-by ownership label is missing or incorrect.",
+  );
+  addCheck(
+    "privileged",
+    () => container.HostConfig.Privileged === false,
+    "Container is not privileged.",
+    "Container must not run privileged.",
+  );
+  addCheck(
+    "capabilities",
+    () => (container.HostConfig.CapAdd?.length ?? 0) === 0,
+    "No additional Linux capabilities are configured.",
+    "Container requests additional Linux capabilities.",
+  );
+  addCheck(
+    "devices",
+    () => {
+      assertPostgresContainerDeviceIsolation(container.HostConfig);
+      return true;
+    },
+    "No devices or device allocations are configured.",
+    "Container device isolation requirements are not met.",
+  );
+  addCheck(
+    "namespaces",
+    () => {
+      assertPostgresContainerNamespaceIsolation(container.HostConfig);
+      return true;
+    },
+    "Container uses private/default PID, IPC and UTS namespaces.",
+    "Container namespace isolation requirements are not met.",
+  );
+  addCheck(
+    "host-bind-mounts",
+    () => (container.HostConfig.Binds?.length ?? 0) === 0,
+    "No host bind mounts are configured.",
+    "Container has an unexpected host bind mount.",
+  );
+  addCheck(
+    "host-network-mode",
+    () => container.HostConfig.NetworkMode !== "host",
+    "Container does not use host networking.",
+    "Container must not use host networking.",
+  );
+  addCheck(
+    "restart-policy",
+    () => container.HostConfig.RestartPolicy.Name === "no",
+    "Container restart policy is disabled.",
+    "Container restart policy must be disabled.",
+  );
+
+  return checks;
+}
+
 function assertPostgresContainerState(
   target: DisposablePostgresTarget,
   requestedContainerId: string,
@@ -1113,16 +1418,13 @@ function assertPostgresContainerState(
   volumes: DockerVolumeInspection[],
   attachedContainerIds: string[],
   expectedState: "running" | "stopped",
+  agePolicy: "normal" | "recovery" = "normal",
 ): DisposablePostgresContainerProof {
   const normalizedRunId = parseDisposableRunId(runId, "PostgreSQL test run ID");
   const expectedVolumeName = disposablePostgresVolumeName(normalizedRunId);
   const digest = APPROVED_POSTGRES_IMAGE_DIGEST;
-  const canonicalImage = `docker.io/library/postgres@sha256:${digest}`;
-  const isApprovedRepoDigest = (reference: string) =>
-    reference === canonicalImage || reference === `postgres@sha256:${digest}`;
   const containerId = container.Id.toLowerCase();
   const containerCreatedAt = Date.parse(container.Created);
-  const containerAge = Date.now() - containerCreatedAt;
   const imageDataDirectory = parsePostgresDataDirectory(image.Config.Env, "Pinned PostgreSQL image");
   const containerDataDirectory = parsePostgresDataDirectory(
     container.Config.Env,
@@ -1131,62 +1433,75 @@ function assertPostgresContainerState(
   assertPostgresContainerEnvironment(image.Config.Env, container.Config.Env);
   assertPostgresContainerDeviceIsolation(container.HostConfig);
   assertPostgresContainerNamespaceIsolation(container.HostConfig);
-  if (
-    containerId !== requestedContainerId.toLowerCase() ||
-    container.State.Running !== (expectedState === "running") ||
-    container.State.Health != null &&
-      container.State.Health.Status !== "healthy" ||
-    !Number.isFinite(containerCreatedAt) ||
-    containerAge < -volumeContainerCreationToleranceMs ||
-    containerAge > maxDisposableContainerAgeMs ||
-    container.Config.Image !== canonicalImage ||
-    !image.RepoDigests ||
-    image.RepoDigests.length !== 1 ||
-    !isApprovedRepoDigest(image.RepoDigests[0] ?? "") ||
-    !/^sha256:[a-f0-9]{64}$/.test(container.Image) ||
-    !hasExactArguments(image.Config.Entrypoint, expectedPostgresEntrypoint) ||
-    !haveSameArguments(container.Config.Entrypoint, image.Config.Entrypoint) ||
-    !hasExactArguments(container.Config.Entrypoint, expectedPostgresEntrypoint) ||
-    !hasExactArguments(image.Config.Cmd, expectedPostgresCommand) ||
-    !hasExactArguments(container.Config.Cmd, expectedPostgresCommand) ||
-    container.Config.Labels?.["com.cyberconnect.disposable-postgres"] !== "true" ||
-    container.Config.Labels?.[`${volumeLabelPrefix}.run-id`] !== normalizedRunId ||
-    container.Config.Labels?.[`${volumeLabelPrefix}.volume-name`] !== expectedVolumeName ||
-    container.Config.Labels?.[`${volumeLabelPrefix}.network-alias`] !== target.hostname ||
-    container.Config.Labels?.[`${volumeLabelPrefix}.managed-by`] !== "cyberconnect-test-provisioner" ||
-    container.Config.Cmd?.[0] !== "postgres" ||
-    container.HostConfig.Privileged ||
-    (container.HostConfig.Binds?.length ?? 0) > 0 ||
-    (container.HostConfig.CapAdd?.length ?? 0) > 0 ||
-    container.HostConfig.NetworkMode === "host" ||
-    container.HostConfig.RestartPolicy.Name !== "no"
-  ) {
+  const requirementChecks = validateDisposablePostgresContainerRequirements(
+    target,
+    requestedContainerId,
+    runId,
+    container,
+    image,
+    expectedState,
+    Date.now(),
+    agePolicy,
+  );
+  const checksWithAggregateFailure = requirementChecks.filter((check) =>
+    check.code !== "container-environment" &&
+    check.code !== "postgres-data-directory" &&
+    check.code !== "devices" &&
+    check.code !== "namespaces"
+  );
+  if (checksWithAggregateFailure.some((check) => !check.passed)) {
     throw new Error("PostgreSQL container does not meet the disposable-instance requirements");
   }
   if (containerDataDirectory !== imageDataDirectory) {
     throw new Error("PostgreSQL container data directory does not match the pinned image");
   }
 
-  const networks = Object.values(container.NetworkSettings.Networks ?? {});
-  const networkIds = new Set(networks.map((entry) => entry.NetworkID));
-  const networkAliases = networks[0]?.Aliases ?? [];
+  const networkEntries = Object.entries(container.NetworkSettings.Networks ?? {});
+  const networks = networkEntries.map(([, entry]) => entry);
+  const networkEntryName = networkEntries[0]?.[0];
+  const networkAttachment = networks[0];
+  const networkAliases = networkAttachment?.Aliases ?? [];
   const attachedNetworkContainerIds = Object.keys(network.Containers ?? [])
     .map((id) => id.toLowerCase());
   const networkMembershipIsValid = expectedState === "running"
     ? attachedNetworkContainerIds.length === 1 &&
       attachedNetworkContainerIds[0] === containerId
-    : attachedNetworkContainerIds.length === 0 ||
-      attachedNetworkContainerIds.length === 1 &&
-        attachedNetworkContainerIds[0] === containerId;
+    : attachedNetworkContainerIds.length === 0;
+  const endpointIsValid = expectedState === "running"
+    ? /^([a-f0-9]{64})$/i.test(networkAttachment?.EndpointID ?? "") &&
+      isIPv4(networkAttachment?.IPAddress ?? "")
+    : networkAttachment?.EndpointID === "" && networkAttachment.IPAddress === "";
+  const networkIdIsValid = expectedState === "running"
+    ? networkAttachment?.NetworkID === network.Id
+    : networkAttachment?.NetworkID === "";
+  const networkHasNoIpv6 = networks.every((entry) =>
+    !entry.IPv6Address &&
+    !entry.IPv6Gateway &&
+    !entry.GlobalIPv6Address &&
+    (entry.GlobalIPv6PrefixLen === undefined || entry.GlobalIPv6PrefixLen === 0)
+  );
+  const createdEndpointHasNoAddress = expectedState === "running" ||
+    networkAttachment?.Gateway === undefined || networkAttachment.Gateway === "";
+  const createdEndpointHasNoPrefix = expectedState === "running" ||
+    networkAttachment?.IPPrefixLen === undefined || networkAttachment.IPPrefixLen === 0;
+  const createdEndpointHasNoMacAddress = expectedState === "running" ||
+    !networkAttachment?.MacAddress;
   if (
     networks.length !== 1 ||
-    networkIds.size !== 1 ||
-    networks.some((entry) => Boolean(entry.IPv6Address)) ||
-    networks[0]?.NetworkID !== network.Id ||
+    networkEntryName !== network.Name ||
+    !networkIdIsValid ||
+    !endpointIsValid ||
+    !networkHasNoIpv6 ||
+    !createdEndpointHasNoAddress ||
+    !createdEndpointHasNoPrefix ||
+    !createdEndpointHasNoMacAddress ||
     !networkAliases.includes(target.hostname) ||
-    (container.HostConfig.NetworkMode !== network.Name &&
-      container.HostConfig.NetworkMode !== network.Id) ||
+    (expectedState === "stopped"
+      ? container.HostConfig.NetworkMode !== network.Name
+      : container.HostConfig.NetworkMode !== network.Name &&
+        container.HostConfig.NetworkMode !== network.Id) ||
     network.Driver !== "bridge" ||
+    network.Scope !== "local" ||
     !network.Internal ||
     !networkMembershipIsValid
   ) {

@@ -802,6 +802,7 @@ function makeFakeAdapter(
       return {
         Id: networkId,
         Name: proof.networkName,
+        Created: "2026-12-12T23:53:13.899190544Z",
         Driver: "bridge",
         Internal: true,
         Containers: {

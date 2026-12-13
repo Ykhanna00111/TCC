@@ -6,6 +6,8 @@ import {
   APPROVED_POSTGRES_RUNNER_IMAGE_DIGEST,
   assertDifferentVerifiedDatabases,
   assertLocalDockerEndpoint,
+  assertCreatedDisposablePostgresContainer,
+  assertRecoverableCreatedDisposablePostgresContainer,
   assertDisposablePostgresContainer,
   assertPostgresContainerDeviceIsolation,
   assertPostgresContainerEnvironment,
@@ -30,6 +32,7 @@ import {
   parsePostgresDataDirectory,
   disposablePostgresVolumeName,
   disposablePostgresNetworkAlias,
+  validateDisposablePostgresContainerRequirements,
   hasNoPublishedDockerPorts,
   redactPostgresSecrets,
   runOnlyAfterSafetyPreflight,
@@ -211,6 +214,7 @@ function safeContainerInspection(): DockerContainerInspection {
       Networks: {
         "cyberconnect-test": {
           NetworkID: "network-id",
+          EndpointID: "e".repeat(64),
           IPAddress: "172.30.0.2",
           Aliases: [networkAlias],
         },
@@ -223,6 +227,26 @@ function safeContainerInspection(): DockerContainerInspection {
       RW: true,
     }],
   };
+}
+
+function safeCreatedContainerInspection(): DockerContainerInspection {
+  const container = safeContainerInspection();
+  container.State = {
+    Running: false,
+    Status: "created",
+    StartedAt: "0001-01-01T00:00:00Z",
+    FinishedAt: "0001-01-01T00:00:00Z",
+    RestartCount: 0,
+  };
+  const network = container.NetworkSettings.Networks!["cyberconnect-test"]!;
+  network.NetworkID = "";
+  network.EndpointID = "";
+  network.IPAddress = "";
+  return container;
+}
+
+function safeCreatedNetworkInspection() {
+  return { ...safeNetworkInspection(), Containers: {} };
 }
 
 function safeVolumeInspection() {
@@ -262,7 +286,9 @@ function safeNetworkInspection(networkId = "network-id") {
   return {
     Id: networkId,
     Name: "cyberconnect-test",
+    Created: "2026-12-12T23:53:13.899190544Z",
     Driver: "bridge",
+    Scope: "local",
     Internal: true,
     Containers: { [containerId]: {} },
   };
@@ -282,6 +308,24 @@ function assertSafeContainer(
     container,
     image,
     safeNetworkInspection(),
+    volumes,
+    attachedContainerIds,
+  );
+}
+
+function assertSafeCreatedContainer(
+  container = safeCreatedContainerInspection(),
+  network = safeCreatedNetworkInspection(),
+  volumes = safeVolumeInspection(),
+  attachedContainerIds = [containerId],
+) {
+  return assertCreatedDisposablePostgresContainer(
+    target,
+    containerId,
+    runId,
+    container,
+    safeImageInspection(),
+    network,
     volumes,
     attachedContainerIds,
   );
@@ -422,6 +466,336 @@ test("isolated target proof requires a pinned official image on an isolated inte
       [namedVolume],
       [containerId],
     ),
+    /fresh, run-owned, and exclusively attached/,
+  );
+});
+
+test("shared disposable-container requirement checks identify each failed predicate", () => {
+  const passingContainer = safeContainerInspection();
+  const passingImage = safeImageInspection();
+  const passingChecks = validateDisposablePostgresContainerRequirements(
+    target,
+    containerId,
+    runId,
+    passingContainer,
+    passingImage,
+    "running",
+    Date.now(),
+  );
+  assert.ok(passingChecks.length >= 25);
+  assert.ok(passingChecks.every((check) => check.passed));
+  assert.doesNotThrow(() => assertSafeContainer(passingContainer, safeVolumeInspection(), [containerId], runId, passingImage));
+
+  const failures: Array<{
+    code: string;
+    mutate: (container: DockerContainerInspection, image: DockerImageInspection) => void;
+    assertionError?: RegExp;
+  }> = [
+    { code: "container-id", mutate: (container) => { container.Id = otherContainerId; } },
+    { code: "container-created-time", mutate: (container) => { container.Created = "invalid"; } },
+    {
+      code: "container-age-not-future",
+      mutate: (container) => { container.Created = new Date(Date.now() + 10 * 60_000).toISOString(); },
+    },
+    {
+      code: "container-age-within-limit",
+      mutate: (container) => { container.Created = new Date(Date.now() - 60 * 24 * 60 * 60_000).toISOString(); },
+    },
+    { code: "container-state", mutate: (container) => { container.State.Running = false; } },
+    { code: "container-health", mutate: (container) => { container.State.Health = { Status: "unhealthy" }; } },
+    { code: "image-reference", mutate: (container) => { container.Config.Image = "postgres:latest"; } },
+    { code: "image-repository-digest", mutate: (_container, image) => { image.RepoDigests = [`postgres@sha256:${"f".repeat(64)}`]; } },
+    { code: "image-id", mutate: (container) => { container.Image = "not-an-image-id"; } },
+    { code: "image-entrypoint", mutate: (_container, image) => { image.Config.Entrypoint = ["sh"]; } },
+    { code: "container-entrypoint", mutate: (container) => { container.Config.Entrypoint = ["sh"]; } },
+    { code: "image-command", mutate: (_container, image) => { image.Config.Cmd = ["sleep"]; } },
+    { code: "container-command", mutate: (container) => { container.Config.Cmd = ["sleep"]; } },
+    {
+      code: "container-environment",
+      mutate: (container) => { container.Config.Env = [...(container.Config.Env ?? []), "POSTGRES_PASSWORD=do-not-show"]; },
+      assertionError: /unapproved or credential-bearing environment variable/,
+    },
+    {
+      code: "postgres-data-directory",
+      mutate: (container) => { container.Config.Env = [`PGDATA=/tmp/postgres-data`]; },
+      assertionError: /contains an invalid PostgreSQL data directory/,
+    },
+    { code: "label-disposable", mutate: (container) => { container.Config.Labels!["com.cyberconnect.disposable-postgres"] = "false"; } },
+    { code: "label-run-id", mutate: (container) => { container.Config.Labels!["com.cyberconnect.disposable-postgres.run-id"] = rehearsalRunId; } },
+    { code: "label-volume-name", mutate: (container) => { container.Config.Labels!["com.cyberconnect.disposable-postgres.volume-name"] = "unexpected-volume"; } },
+    { code: "label-network-alias", mutate: (container) => { container.Config.Labels!["com.cyberconnect.disposable-postgres.network-alias"] = "unexpected-alias"; } },
+    { code: "label-managed-by", mutate: (container) => { container.Config.Labels!["com.cyberconnect.disposable-postgres.managed-by"] = "unexpected-manager"; } },
+    { code: "privileged", mutate: (container) => { container.HostConfig.Privileged = true; } },
+    { code: "capabilities", mutate: (container) => { container.HostConfig.CapAdd = ["NET_ADMIN"]; } },
+    {
+      code: "devices",
+      mutate: (container) => { container.HostConfig.Devices = [{}]; },
+      assertionError: /must not request devices or device allocations/,
+    },
+    {
+      code: "namespaces",
+      mutate: (container) => { container.HostConfig.PidMode = "host"; },
+      assertionError: /must use private\/default PID, IPC, and UTS namespaces/,
+    },
+    { code: "host-bind-mounts", mutate: (container) => { container.HostConfig.Binds = ["/:/host"]; } },
+    { code: "host-network-mode", mutate: (container) => { container.HostConfig.NetworkMode = "host"; } },
+    { code: "restart-policy", mutate: (container) => { container.HostConfig.RestartPolicy.Name = "always"; } },
+  ];
+  assert.deepEqual(passingChecks.map((check) => check.code), failures.map((failure) => failure.code));
+
+  for (const failure of failures) {
+    const container = safeContainerInspection();
+    const image = safeImageInspection();
+    failure.mutate(container, image);
+    const checks = validateDisposablePostgresContainerRequirements(
+      target,
+      containerId,
+      runId,
+      container,
+      image,
+      "running",
+      Date.now(),
+    );
+    const result = checks.find((check) => check.code === failure.code);
+    assert.equal(result?.passed, false, failure.code);
+    assert.equal(result?.message.includes("do-not-show"), false, failure.code);
+    assert.throws(
+      () => assertSafeContainer(container, safeVolumeInspection(), [containerId], runId, image),
+      failure.assertionError ?? /disposable-instance requirements/,
+      failure.code,
+    );
+  }
+});
+
+test("created PostgreSQL container accepts Docker's unstarted internal-network inspection", () => {
+  const container = safeCreatedContainerInspection();
+  const network = safeCreatedNetworkInspection();
+  const attachment = container.NetworkSettings.Networks![network.Name]!;
+
+  assert.equal(container.State.Status, "created");
+  assert.equal(container.HostConfig.NetworkMode, network.Name);
+  assert.equal(attachment.NetworkID, "");
+  assert.equal(attachment.EndpointID, "");
+  assert.equal(attachment.IPAddress, "");
+  assert.deepEqual(attachment.Aliases, [networkAlias]);
+  assert.deepEqual(network.Containers, {});
+
+  const proof = assertSafeCreatedContainer(container, network);
+  assert.deepEqual(proof.containerAddresses, []);
+});
+
+test("recovery age policy admits only owned never-started containers up to 24 hours", () => {
+  const nowMs = Date.now();
+  const createAgedResources = (ageMs: number) => {
+    const container = safeCreatedContainerInspection();
+    container.Created = new Date(nowMs - ageMs).toISOString();
+    const volumes = safeVolumeInspection();
+    volumes[0]!.CreatedAt = new Date(Date.parse(container.Created) - 10_000).toISOString();
+    return { container, volumes };
+  };
+  const assertRecovery = (
+    container: DockerContainerInspection,
+    image = safeImageInspection(),
+    network = safeCreatedNetworkInspection(),
+    volumes = safeVolumeInspection(),
+    attached = [containerId],
+  ) => assertRecoverableCreatedDisposablePostgresContainer(
+    target,
+    containerId,
+    runId,
+    container,
+    image,
+    network,
+    volumes,
+    attached,
+  );
+
+  const ninetyNineMinutes = createAgedResources(99 * 60_000);
+  assert.doesNotThrow(() => assertRecovery(
+    ninetyNineMinutes.container,
+    safeImageInspection(),
+    safeCreatedNetworkInspection(),
+    ninetyNineMinutes.volumes,
+  ));
+  assert.throws(
+    () => assertCreatedDisposablePostgresContainer(
+      target,
+      containerId,
+      runId,
+      ninetyNineMinutes.container,
+      safeImageInspection(),
+      safeCreatedNetworkInspection(),
+      ninetyNineMinutes.volumes,
+      [containerId],
+    ),
+    /disposable-instance requirements/,
+  );
+
+  const overTwentyFourHours = createAgedResources(24 * 60 * 60_000 + 1);
+  assert.throws(() => assertRecovery(
+    overTwentyFourHours.container,
+    safeImageInspection(),
+    safeCreatedNetworkInspection(),
+    overTwentyFourHours.volumes,
+  ), /disposable-instance requirements/);
+
+  const lifecycleFailures: Array<(container: DockerContainerInspection) => void> = [
+    (container) => { container.State.StartedAt = new Date(nowMs - 10_000).toISOString(); },
+    (container) => { container.State.FinishedAt = new Date(nowMs - 10_000).toISOString(); },
+    (container) => { container.State.RestartCount = 1; },
+    (container) => {
+      container.State.Running = true;
+      container.State.Status = "running";
+    },
+    (container) => {
+      container.State.Status = "exited";
+      container.State.FinishedAt = new Date(nowMs - 10_000).toISOString();
+    },
+    (container) => { container.State.Status = "dead"; },
+    (container) => {
+      container.State.Status = "restarting";
+      container.State.Running = true;
+      container.State.StartedAt = new Date(nowMs - 10_000).toISOString();
+    },
+    (container) => {
+      container.State.Status = "paused";
+      container.State.Running = true;
+      container.State.StartedAt = new Date(nowMs - 10_000).toISOString();
+    },
+  ];
+  for (const mutate of lifecycleFailures) {
+    const aged = createAgedResources(99 * 60_000);
+    mutate(aged.container);
+    assert.throws(() => assertRecovery(
+      aged.container,
+      safeImageInspection(),
+      safeCreatedNetworkInspection(),
+      aged.volumes,
+    ), /disposable-instance requirements/);
+  }
+
+  const ownershipFailures: Array<{
+    container?: DockerContainerInspection;
+    image?: DockerImageInspection;
+    network?: ReturnType<typeof safeCreatedNetworkInspection>;
+    volumes?: ReturnType<typeof safeVolumeInspection>;
+    attached?: string[];
+  }> = [];
+  const badLabels = createAgedResources(99 * 60_000);
+  badLabels.container.Config.Labels!["com.cyberconnect.disposable-postgres.run-id"] = rehearsalRunId;
+  ownershipFailures.push({ container: badLabels.container, volumes: badLabels.volumes });
+  ownershipFailures.push({ image: safeImageInspection([`postgres@sha256:${"f".repeat(64)}`]) });
+  ownershipFailures.push({ network: { ...safeCreatedNetworkInspection(), Internal: false } });
+  const badVolume = createAgedResources(99 * 60_000);
+  badVolume.volumes[0]!.Labels!["com.cyberconnect.disposable-postgres.run-id"] = rehearsalRunId;
+  ownershipFailures.push({ container: badVolume.container, volumes: badVolume.volumes });
+  ownershipFailures.push({ attached: [otherContainerId] });
+
+  for (const failure of ownershipFailures) {
+    const aged = createAgedResources(99 * 60_000);
+    assert.throws(() => assertRecovery(
+      failure.container ?? aged.container,
+      failure.image ?? safeImageInspection(),
+      failure.network ?? safeCreatedNetworkInspection(),
+      failure.volumes ?? aged.volumes,
+      failure.attached ?? [containerId],
+    ), /disposable-instance requirements|internal Docker network|fresh, run-owned/);
+  }
+});
+
+test("created PostgreSQL container rejects an incorrect network name or alias", () => {
+  const wrongNetworkName = safeCreatedContainerInspection();
+  wrongNetworkName.NetworkSettings.Networks = {
+    "unexpected-network": wrongNetworkName.NetworkSettings.Networks!["cyberconnect-test"]!,
+  };
+  assert.throws(() => assertSafeCreatedContainer(wrongNetworkName), /internal Docker network/);
+
+  const wrongAlias = safeCreatedContainerInspection();
+  wrongAlias.NetworkSettings.Networks!["cyberconnect-test"]!.Aliases = ["unexpected-alias"];
+  assert.throws(() => assertSafeCreatedContainer(wrongAlias), /internal Docker network/);
+
+  const wrongMode = safeCreatedContainerInspection();
+  wrongMode.HostConfig.NetworkMode = "another-network";
+  assert.throws(() => assertSafeCreatedContainer(wrongMode), /internal Docker network/);
+
+  const additionalNetwork = safeCreatedContainerInspection();
+  additionalNetwork.NetworkSettings.Networks = {
+    ...additionalNetwork.NetworkSettings.Networks,
+    "unexpected-network": {
+      NetworkID: "",
+      EndpointID: "",
+      IPAddress: "",
+      Aliases: [networkAlias],
+    },
+  };
+  assert.throws(() => assertSafeCreatedContainer(additionalNetwork), /internal Docker network/);
+
+  const ipv6Network = safeCreatedContainerInspection();
+  ipv6Network.NetworkSettings.Networks!["cyberconnect-test"]!.IPv6Gateway = "fd00::1";
+  assert.throws(() => assertSafeCreatedContainer(ipv6Network), /internal Docker network/);
+});
+
+test("created PostgreSQL container rejects populated endpoint identity and address fields", () => {
+  const populatedAttachments = [
+    { NetworkID: "network-id" },
+    { EndpointID: "e".repeat(64) },
+    { IPAddress: "172.30.0.2" },
+    { Gateway: "172.30.0.1" },
+    { MacAddress: "02:42:ac:1e:00:02" },
+  ];
+  for (const populated of populatedAttachments) {
+    const container = safeCreatedContainerInspection();
+    Object.assign(container.NetworkSettings.Networks!["cyberconnect-test"]!, populated);
+    assert.throws(() => assertSafeCreatedContainer(container), /internal Docker network/);
+  }
+});
+
+test("created PostgreSQL container rejects any active internal-network membership", () => {
+  const attachedNetwork = safeCreatedNetworkInspection();
+  attachedNetwork.Containers = { [containerId]: {} };
+  assert.throws(
+    () => assertSafeCreatedContainer(safeCreatedContainerInspection(), attachedNetwork),
+    /internal Docker network/,
+  );
+
+  const unexpectedMemberNetwork = safeCreatedNetworkInspection();
+  unexpectedMemberNetwork.Containers = { [otherContainerId]: {} };
+  assert.throws(
+    () => assertSafeCreatedContainer(safeCreatedContainerInspection(), unexpectedMemberNetwork),
+    /internal Docker network/,
+  );
+});
+
+test("running PostgreSQL container requires its exact active network endpoint", () => {
+  assert.doesNotThrow(() => assertSafeContainer());
+
+  for (const invalidAttachment of [
+    { NetworkID: "" },
+    { EndpointID: "" },
+    { IPAddress: "" },
+    { EndpointID: "not-an-endpoint-id" },
+    { IPAddress: "not-an-ip-address" },
+    { IPv6Gateway: "fd00::1" },
+  ]) {
+    const container = safeContainerInspection();
+    Object.assign(container.NetworkSettings.Networks!["cyberconnect-test"]!, invalidAttachment);
+    assert.throws(() => assertSafeContainer(container), /internal Docker network/);
+  }
+});
+
+test("created PostgreSQL network and volume isolation checks remain enforced", () => {
+  const nonInternalNetwork = { ...safeCreatedNetworkInspection(), Internal: false };
+  assert.throws(
+    () => assertSafeCreatedContainer(safeCreatedContainerInspection(), nonInternalNetwork),
+    /internal Docker network/,
+  );
+  const nonLocalNetwork = { ...safeCreatedNetworkInspection(), Scope: "swarm" };
+  assert.throws(
+    () => assertSafeCreatedContainer(safeCreatedContainerInspection(), nonLocalNetwork),
+    /internal Docker network/,
+  );
+  assert.throws(
+    () => assertSafeCreatedContainer(safeCreatedContainerInspection(), safeCreatedNetworkInspection(), []),
     /fresh, run-owned, and exclusively attached/,
   );
 });
@@ -598,6 +972,7 @@ test("runner network attestation permits exactly one expected internal network",
   const safeNetwork = {
     Id: "network-id",
     Name: "cyberconnect-test",
+    Created: "2026-12-12T23:53:13.899190544Z",
     Driver: "bridge",
     Internal: true,
     Containers: {

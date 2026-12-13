@@ -52,6 +52,7 @@ import {
   verifyNodeRunnerImage,
   verifyPostgresImage,
   verifyImagesReadOnly,
+  resumePostgresResources,
   verifyPostgresPasswordFileEntrypoint,
   verifyBootstrapContainerInspection,
   parseDatabaseInitializationVerification,
@@ -73,6 +74,7 @@ import {
   parseBootstrapStateManifest,
   parseSecretStateManifest,
   type NonSecretProvisionerManifest,
+  type ProvisionerDiagnosticReport,
   type ResourceInventory,
 } from "./postgres-test-provisioner";
 
@@ -146,7 +148,10 @@ const safeContext = {
 class FakeDockerAdapter implements DockerProvisioningAdapter {
   readonly calls: string[] = [];
   readonly mutations: string[] = [];
+  readonly networkInspectionRequests: string[] = [];
+  readonly containerInspectionRequests: string[] = [];
   readonly manifestSnapshots: string[] = [];
+  readonly mutationIntents: Array<{ operation: string; manifest: string }> = [];
   readonly images = new Map<string, DockerImageInspection | null>([
     [postgresReference, postgresImage()],
     [nodeReference, nodeImage()],
@@ -196,27 +201,29 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
 
   async listContainerNames(): Promise<string[]> {
     this.calls.push("listContainerNames");
-    return [...this.inventory.containerNames];
+    return [...new Set([...this.inventory.containerNames, ...this.containerNames.keys()])];
   }
 
   async listVolumeNames(): Promise<string[]> {
     this.calls.push("listVolumeNames");
-    return [...this.inventory.volumeNames];
+    return [...new Set([...this.inventory.volumeNames, ...this.volumes.keys()])];
   }
 
   async listNetworkNames(): Promise<string[]> {
     this.calls.push("listNetworkNames");
-    return [...this.inventory.networkNames];
+    return [...new Set([...this.inventory.networkNames, ...this.networks.keys()])];
   }
 
   async createNetwork(target: ReturnType<typeof makePlannedPostgresTargets>[0]): Promise<string> {
     const operation = `${target.purpose}:network-create`;
+    this.observeMutationIntent(operation);
     this.mutations.push(operation);
     this.fail(operation);
     const id = `c${String(this.nextNetworkId++).padStart(63, "0")}`;
     this.networks.set(target.networkName, {
       Id: id,
       Name: target.networkName,
+      Created: "2026-12-12T23:53:13.899190544Z",
       Driver: "bridge",
       Scope: "local",
       Internal: true,
@@ -232,6 +239,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
 
   async inspectNetwork(identity: string): Promise<DockerNetworkInspection> {
     this.calls.push("inspectNetwork");
+    this.networkInspectionRequests.push(identity);
     this.observeManifest();
     const network = [...this.networks.values()].find((item) =>
       item.Id === identity || item.Name === identity
@@ -248,6 +256,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
 
   async createVolume(target: ReturnType<typeof makePlannedPostgresTargets>[0]): Promise<string> {
     const operation = `${target.purpose}:volume-create`;
+    this.observeMutationIntent(operation);
     this.mutations.push(operation);
     this.fail(operation);
     this.volumes.set(target.volumeName, {
@@ -281,6 +290,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
 
   async createContainer(target: ReturnType<typeof makePlannedPostgresTargets>[0]): Promise<string> {
     const operation = `${target.purpose}:container-create`;
+    this.observeMutationIntent(operation);
     this.mutations.push(operation);
     this.fail(operation);
     const id = `${String.fromCharCode(96 + this.nextContainerId++)}${"a".repeat(63)}`;
@@ -293,6 +303,11 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       State: {
         Running: this.invalidContainerState,
         Status: this.invalidContainerState ? "running" : "created",
+        StartedAt: this.invalidContainerState
+          ? new Date().toISOString()
+          : "0001-01-01T00:00:00Z",
+        FinishedAt: "0001-01-01T00:00:00Z",
+        RestartCount: 0,
       },
       Config: {
         Image: postgresReference,
@@ -328,8 +343,9 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
         Ports: {},
         Networks: {
           [target.networkName]: {
-            NetworkID: network.Id,
-            IPAddress: "172.18.0.2",
+            NetworkID: "",
+            EndpointID: "",
+            IPAddress: "",
             Aliases: [target.containerName, target.networkAlias],
           },
         },
@@ -344,7 +360,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
     };
     this.containers.set(id, container);
     this.containerNames.set(target.containerName, container);
-    network.Containers = { [id]: { Name: target.containerName } };
+    network.Containers = {};
     this.afterMutation?.(operation);
     if (this.loseResponseAt === operation) {
       throw new DockerCommandError(1, "timeout");
@@ -354,6 +370,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
 
   async inspectContainer(identity: string): Promise<DockerContainerInspection> {
     this.calls.push("inspectContainer");
+    this.containerInspectionRequests.push(identity);
     this.observeManifest();
     const container = this.containers.get(identity) ?? this.containerNames.get(identity);
     if (!container) throw new Error("container not found");
@@ -381,6 +398,14 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
   private observeManifest(): void {
     if (this.manifestPathToObserve) {
       this.manifestSnapshots.push(readFileSync(this.manifestPathToObserve, "utf8"));
+    }
+  }
+
+  private observeMutationIntent(operation: string): void {
+    if (this.manifestPathToObserve) {
+      const manifest = readFileSync(this.manifestPathToObserve, "utf8");
+      this.manifestSnapshots.push(manifest);
+      this.mutationIntents.push({ operation, manifest });
     }
   }
 }
@@ -431,7 +456,13 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
         Id: id,
         Image: `sha256:${"a".repeat(64)}`,
         Created: new Date().toISOString(),
-        State: { Running: false, Status: "created" },
+          State: {
+            Running: false,
+            Status: "created",
+            StartedAt: "0001-01-01T00:00:00Z",
+            FinishedAt: "0001-01-01T00:00:00Z",
+            RestartCount: 0,
+          },
         Config: {
           Image: postgresReference,
           Entrypoint: ["docker-entrypoint.sh"],
@@ -519,17 +550,26 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
     }
 
     async startContainer(identity: string): Promise<void> {
-      const operation = identity.startsWith("e")
-        ? "bootstrap:start"
-        : "final:start";
+      const bootstrapContainer = this.bootstrapContainers.get(identity);
+      const isBootstrapContainer = bootstrapContainer !== undefined;
+      const operation = isBootstrapContainer ? "bootstrap:start" : "final:start";
       this.mutations.push(operation);
       this.fail(operation);
-      const container = identity.startsWith("e")
-        ? this.bootstrapContainers.get(identity)
-        : this.containers.get(identity);
+      const container = bootstrapContainer ?? this.containers.get(identity);
       if (!container) throw new Error("container not found");
       container.State.Running = true;
       container.State.Status = "running";
+      container.State.StartedAt = new Date().toISOString();
+      container.State.FinishedAt = "0001-01-01T00:00:00Z";
+      if (!isBootstrapContainer) {
+        const network = this.networks.get(container.HostConfig.NetworkMode);
+        const attachment = container.NetworkSettings.Networks?.[container.HostConfig.NetworkMode];
+        if (!network || !attachment) throw new Error("network attachment missing");
+        attachment.NetworkID = network.Id;
+        attachment.EndpointID = "f".repeat(64);
+        attachment.IPAddress = "172.18.0.2";
+        network.Containers = { [identity]: {} };
+      }
     }
 
     async stopContainer(identity: string): Promise<void> {
@@ -540,6 +580,7 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
       if (!container) throw new Error("bootstrap container not found");
       container.State.Running = false;
       container.State.Status = "exited";
+      container.State.FinishedAt = new Date().toISOString();
     }
 
     async removeContainer(identity: string): Promise<void> {
@@ -742,6 +783,20 @@ async function createForTest(
   );
 }
 
+async function createPartialIntegrationForResume(
+  docker: FakeDockerAdapter,
+  stateDirectory: string,
+): Promise<NonSecretProvisionerManifest> {
+  docker.failInspectionAt = "integration:container-attestation";
+  await assert.rejects(
+    () => createForTest(docker, createOptions(stateDirectory)),
+    (error: unknown) =>
+      error instanceof ProvisioningOperationError && error.stage === "container-attestation",
+  );
+  docker.failInspectionAt = undefined;
+  return parseProvisionerManifestText(readFileSync(join(stateDirectory, "manifest.json"), "utf8"));
+}
+
 async function withExactTerminalAuthorization<T>(
   action: () => Promise<T>,
 ): Promise<T> {
@@ -886,6 +941,7 @@ function pseudoTerminalChildScript(): string {
       networks.set(target.networkName, {
         Id: id,
         Name: target.networkName,
+        Created: "2026-12-12T23:53:13.899190544Z",
         Driver: "bridge",
         Scope: "local",
         Internal: true,
@@ -1393,6 +1449,12 @@ test("bootstrap container validator accepts the strict contract and rejects netw
 
 test("pinned PostgreSQL image verifies exact digest, platform, PGDATA, and volume configuration", () => {
   assert.doesNotThrow(() => verifyPostgresImage(postgresImage()));
+  const missingVolumes = postgresImage();
+  missingVolumes.Config.Volumes = null;
+  assert.throws(
+    () => verifyPostgresImage(missingVolumes),
+    /pinned digest and required configuration/,
+  );
   const invalid = postgresImage();
   invalid.Config.Volumes = { "/var/lib/postgresql": {}, "/tmp": {} };
   assert.throws(
@@ -1416,6 +1478,37 @@ test("malformed image inspection data is rejected without returning raw response
       assert.equal(error.message.includes("TOP_SECRET_VALUE"), false);
       return true;
     },
+  );
+});
+
+test("image inspection normalizes omitted volumes and rejects malformed configurations", async () => {
+  const inspectNodeImage = async (includeVolumes: boolean, volumes: unknown) => {
+    const config: Record<string, unknown> = { ...nodeImage().Config };
+    if (includeVolumes) {
+      config.Volumes = volumes;
+    } else {
+      delete config.Volumes;
+    }
+    const output = JSON.stringify({ ...nodeImage(), Config: config });
+    const executor: DockerCommandExecutor = async () => ({ exitCode: 0, stdout: output });
+    return new DockerCommandAdapter(executor, safeEnvironment()).inspectImage(nodeReference);
+  };
+
+  const omittedVolumes = await inspectNodeImage(false, null);
+  assert.equal(omittedVolumes?.Config.Volumes, null);
+  assert.doesNotThrow(() => verifyNodeRunnerImage(omittedVolumes!));
+
+  const nullVolumes = await inspectNodeImage(true, null);
+  assert.equal(nullVolumes?.Config.Volumes, null);
+  assert.doesNotThrow(() => verifyNodeRunnerImage(nullVolumes!));
+
+  const emptyVolumes = await inspectNodeImage(true, {});
+  assert.deepEqual(emptyVolumes?.Config.Volumes, {});
+  assert.doesNotThrow(() => verifyNodeRunnerImage(emptyVolumes!));
+
+  await assert.rejects(
+    () => inspectNodeImage(true, "malformed"),
+    /Docker image response is malformed/,
   );
 });
 
@@ -2934,6 +3027,574 @@ test("partial two-target provisioning preserves both target identities and opera
   }
 });
 
+test("resume re-attests persisted integration IDs and provisions the original rehearsal plan", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const manifestPath = join(stateDirectory, "manifest.json");
+  docker.manifestPathToObserve = manifestPath;
+  const partial = await createPartialIntegrationForResume(docker, stateDirectory);
+  const [integrationBefore, rehearsalBefore] = partial.targets;
+  assert.equal(partial.failureStage, "container-attestation");
+  assert.ok(integrationBefore.networkId);
+  assert.ok(integrationBefore.containerId);
+  assert.equal(integrationBefore.containerCreatedAt, undefined);
+  assert.equal(rehearsalBefore.runId, rehearsalRunId);
+  const initialMutationCount = docker.mutations.length;
+
+  let generatedRunIds = 0;
+  const output: string[] = [];
+  const exitCode = await withExactTerminalAuthorization(() => runProvisionerCli(
+    ["resume", "--state-dir", stateDirectory],
+    {
+      docker,
+      environment: safeEnvironment(),
+      runIdFactory: () => {
+        generatedRunIds += 1;
+        return integrationRunId;
+      },
+      writeOutput: (value) => output.push(value),
+      writeError: (value) => output.push(value),
+    },
+  ));
+  assert.equal(exitCode, 0);
+  assert.equal(generatedRunIds, 0);
+  const report = JSON.parse(output[0]!) as ProvisioningResumeReport;
+  assert.equal(report.command, "resume");
+  assert.equal(report.alreadyComplete, false);
+  assert.equal(report.manifest.status, "complete");
+
+  const [integrationAfter, rehearsalAfter] = report.manifest.targets;
+  assert.equal(integrationAfter.runId, integrationBefore.runId);
+  assert.equal(integrationAfter.networkId, integrationBefore.networkId);
+  assert.equal(integrationAfter.volumeName, integrationBefore.volumeName);
+  assert.equal(integrationAfter.containerId, integrationBefore.containerId);
+  assert.equal(integrationAfter.containerCreatedAt, docker.containers.get(integrationBefore.containerId!)?.Created);
+  assert.equal(rehearsalAfter.runId, rehearsalBefore.runId);
+  assert.equal(rehearsalAfter.networkName, rehearsalBefore.networkName);
+  assert.equal(rehearsalAfter.volumeName, rehearsalBefore.volumeName);
+  assert.ok(rehearsalAfter.networkId);
+  assert.ok(rehearsalAfter.containerId);
+  assert.ok(rehearsalAfter.containerCreatedAt);
+  assert.equal(integrationAfter.networkCreatedAt, "2026-12-12T23:53:13.899Z");
+  assert.equal(rehearsalAfter.networkCreatedAt, "2026-12-12T23:53:13.899Z");
+  assert.ok(docker.networkInspectionRequests.includes(integrationBefore.networkId!));
+  assert.ok(docker.containerInspectionRequests.includes(integrationBefore.containerId!));
+  assert.deepEqual(docker.mutations.slice(initialMutationCount), [
+    "rehearsal:network-create",
+    "rehearsal:volume-create",
+    "rehearsal:container-create",
+  ]);
+  for (const intent of docker.mutationIntents.slice(initialMutationCount)) {
+    const persistedIntent = parseProvisionerManifestText(intent.manifest);
+    assert.equal(persistedIntent.currentStage, intent.operation.slice("rehearsal:".length) as ProvisioningStage);
+    assert.equal(persistedIntent.pendingResource?.purpose, "rehearsal");
+  }
+  assert.equal(docker.mutations.some((operation) => operation.includes("bootstrap")), false);
+
+  const mutationCount = docker.mutations.length;
+  const repeated = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+  assert.equal(repeated.alreadyComplete, true);
+  assert.equal(docker.mutations.length, mutationCount);
+});
+
+test("resume accepts a 99-minute integration container only through recovery policy", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const partial = await createPartialIntegrationForResume(docker, stateDirectory);
+  const integration = partial.targets[0]!;
+  const container = docker.containers.get(integration.containerId!)!;
+  const volume = docker.volumes.get(integration.volumeName)!;
+  container.Created = new Date(Date.now() - 99 * 60_000).toISOString();
+  volume.CreatedAt = new Date(Date.parse(container.Created) - 10_000).toISOString();
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as NonSecretProvisionerManifest;
+  (manifest.targets[0] as { volumeCreatedAt?: string }).volumeCreatedAt = volume.CreatedAt;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const mutationCount = docker.mutations.length;
+
+  const resumed = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+
+  assert.equal(resumed.manifest.status, "complete");
+  assert.equal(resumed.manifest.targets[0]?.containerId, integration.containerId);
+  assert.equal(resumed.manifest.targets[0]?.containerCreatedAt, container.Created);
+  assert.equal(docker.mutations.slice(mutationCount).includes("integration:container-create"), false);
+});
+
+test("resume rejects altered, mismatched, missing, unexpected, and unauthorized state without mutation", async (t) => {
+  const scenarios: Array<{
+    name: string;
+    alter: (stateDirectory: string, docker: FakeDockerAdapter) => void;
+  }> = [
+    {
+      name: "altered schema",
+      alter: (stateDirectory) => {
+        const path = join(stateDirectory, "manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+        manifest.schemaVersion = 99;
+        writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      },
+    },
+    {
+      name: "altered ownership labels",
+      alter: (stateDirectory) => {
+        const path = join(stateDirectory, "manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8")) as NonSecretProvisionerManifest;
+        (manifest.targets[0]!.labels as Record<string, string>)[
+          "com.cyberconnect.disposable-postgres.run-id"
+        ] = rehearsalRunId;
+        writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      },
+    },
+    {
+      name: "mismatched recorded network ID",
+      alter: (stateDirectory) => {
+        const path = join(stateDirectory, "manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8")) as NonSecretProvisionerManifest;
+        (manifest.targets[0] as { networkId?: string }).networkId = "f".repeat(64);
+        writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      },
+    },
+    {
+      name: "missing recorded container",
+      alter: (_stateDirectory, docker) => {
+        const container = [...docker.containers.values()].find((item) =>
+          item.Config.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+        )!;
+        docker.containers.delete(container.Id);
+        const containerName = [...docker.containerNames].find(([, item]) => item.Id === container.Id)?.[0];
+        if (containerName) docker.containerNames.delete(containerName);
+      },
+    },
+    {
+      name: "unexpected rehearsal network by planned name",
+      alter: (_stateDirectory, docker) => {
+        docker.inventory = {
+          ...docker.inventory,
+          networkNames: [`cyberconnect-postgres-net-${rehearsalRunId}`],
+        };
+      },
+    },
+    {
+      name: "changed daemon identity",
+      alter: (_stateDirectory, docker) => {
+        docker.daemon = { ...safeDaemonInfo, ID: "different-daemon-identity" };
+      },
+    },
+    {
+      name: "unsafe manifest permissions",
+      alter: (stateDirectory) => chmodSync(join(stateDirectory, "manifest.json"), 0o644),
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const stateDirectory = createStateDirectory();
+    t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+    const docker = new FakeDockerAdapter();
+    await createPartialIntegrationForResume(docker, stateDirectory);
+    scenario.alter(stateDirectory, docker);
+    const before = [...docker.mutations];
+    await assert.rejects(
+      () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+        environment: safeEnvironment(),
+        stateDirectory,
+      })),
+    );
+    assert.deepEqual(docker.mutations, before, scenario.name);
+  }
+});
+
+test("resume survives a manifest persistence failure without losing recorded ownership", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const original = await createPartialIntegrationForResume(docker, stateDirectory);
+  let failOnce = true;
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      manifestWriteObserver: (manifest) => {
+        if (failOnce && manifest.targets[0]!.containerCreatedAt !== undefined) {
+          failOnce = false;
+          throw new Error("injected recovery manifest persistence failure");
+        }
+      },
+    })),
+    /injected recovery manifest persistence failure/,
+  );
+  const durable = parseProvisionerManifestText(readFileSync(join(stateDirectory, "manifest.json"), "utf8"));
+  assert.equal(durable.targets[0]?.containerId, original.targets[0]?.containerId);
+  assert.equal(durable.targets[0]?.networkId, original.targets[0]?.networkId);
+  assert.equal(durable.targets[0]?.containerCreatedAt, undefined);
+  assert.equal(docker.mutations.length, 3);
+
+  const resumed = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+  assert.equal(resumed.manifest.status, "complete");
+  assert.equal(docker.mutations.filter((operation) => operation === "integration:container-create").length, 1);
+});
+
+test("resume replaces a host-observation network timestamp with Docker Created from the recorded ID", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const initial = await createPartialIntegrationForResume(docker, stateDirectory);
+  const recordedNetworkId = initial.targets[0]!.networkId;
+  const altered = JSON.parse(readFileSync(manifestPath, "utf8")) as NonSecretProvisionerManifest;
+  (altered.targets[0] as { networkCreatedAt?: string }).networkCreatedAt =
+    "2026-12-13T00:00:00.000Z";
+  writeFileSync(manifestPath, `${JSON.stringify(altered, null, 2)}\n`);
+
+  const resumed = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+  assert.equal(resumed.manifest.targets[0]?.networkId, recordedNetworkId);
+  assert.equal(resumed.manifest.targets[0]?.networkCreatedAt, "2026-12-12T23:53:13.899Z");
+  assert.ok(docker.networkInspectionRequests.includes(recordedNetworkId!));
+});
+
+test("diagnose passes all integration checks without mutations or manifest writes", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const diagnosticSecret = "diagnostic-secret-must-not-be-printed";
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: { ...safeEnvironment(), POSTGRES_PASSWORD: diagnosticSecret },
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+
+  assert.equal(exitCode, 0);
+  assert.equal(report.command, "diagnose");
+  assert.equal(report.readOnly, true);
+  assert.equal(report.status, "passed");
+  assert.deepEqual(report.checks
+    .filter((check) => check.stage !== "network" && check.stage !== "safety-proof")
+    .map((check) => check.stage), [
+    "state-directory",
+    "manifest",
+    "daemon",
+    "images",
+    "inventory",
+    "volume",
+    "container",
+  ]);
+  assert.deepEqual(report.checks.filter((check) => check.stage === "network").map((check) => check.check), [
+    "network-inspection",
+    "network-id",
+    "network-created",
+    "network-name",
+    "network-driver-scope",
+    "network-internal",
+    "network-labels",
+    "network-attachment",
+  ]);
+  assert.ok(report.checks.every((check) => check.passed));
+  assert.equal(report.checks.find((check) => check.check === "final-proof")?.passed, true);
+  assert.equal(output.join("\n").includes(diagnosticSecret), false);
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("diagnose reports recovery eligibility for a 99-minute never-started integration container", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as NonSecretProvisionerManifest;
+  const integration = manifest.targets[0]!;
+  const container = docker.containers.get(integration.containerId!)!;
+  const volume = docker.volumes.get(integration.volumeName)!;
+  container.Created = new Date(Date.now() - 99 * 60_000).toISOString();
+  volume.CreatedAt = new Date(Date.parse(container.Created) - 10_000).toISOString();
+  (manifest.targets[0] as { volumeCreatedAt?: string }).volumeCreatedAt = volume.CreatedAt;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: safeEnvironment(),
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+
+  assert.equal(exitCode, 0);
+  assert.equal(report.status, "passed");
+  assert.equal(report.checks.find((check) => check.check === "container-age-within-limit")?.passed, true);
+  assert.equal(report.checks.find((check) => check.check === "recovery-never-started")?.passed, true);
+  assert.equal(report.checks.find((check) => check.check === "recovery-age-eligibility")?.passed, true);
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("diagnose rejects extended age when a created container has StartedAt populated", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as NonSecretProvisionerManifest;
+  const integration = manifest.targets[0]!;
+  const container = docker.containers.get(integration.containerId!)!;
+  const volume = docker.volumes.get(integration.volumeName)!;
+  container.Created = new Date(Date.now() - 99 * 60_000).toISOString();
+  container.State.StartedAt = new Date(Date.now() - 98 * 60_000).toISOString();
+  volume.CreatedAt = new Date(Date.parse(container.Created) - 10_000).toISOString();
+  (manifest.targets[0] as { volumeCreatedAt?: string }).volumeCreatedAt = volume.CreatedAt;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: safeEnvironment(),
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+
+  assert.equal(exitCode, 1);
+  assert.equal(report.failedStage, "safety-proof");
+  assert.equal(report.checks.find((check) => check.check === "container-age-within-limit")?.passed, false);
+  assert.equal(report.checks.find((check) => check.check === "recovery-never-started")?.passed, false);
+  assert.equal(report.checks.find((check) => check.check === "recovery-age-eligibility")?.passed, false);
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("diagnose reports a network timestamp mismatch without mutating resources or manifest", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const integrationNetwork = docker.networks.get(
+    `cyberconnect-postgres-net-${integrationRunId}`,
+  )!;
+  integrationNetwork.Created = "2026-12-12T23:53:14.000000000Z";
+  const diagnosticSecret = "diagnostic-secret-must-not-be-printed";
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: { ...safeEnvironment(), POSTGRES_PASSWORD: diagnosticSecret },
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+
+  assert.equal(exitCode, 1);
+  assert.equal(report.status, "failed");
+  assert.equal(report.failedStage, "network");
+  assert.match(report.message, /timestamp/);
+  assert.equal(report.checks.find((check) => check.check === "network-id")?.passed, true);
+  assert.equal(report.checks.find((check) => check.check === "network-created")?.passed, false);
+  assert.equal(report.checks.find((check) => check.check === "network-name")?.passed, true);
+  assert.equal(report.checks.find((check) => check.check === "network-labels")?.passed, true);
+  assert.equal(output.join("\n").includes(diagnosticSecret), false);
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("diagnose reports the allowlisted safety-proof assertion without mutating state", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const integrationContainer = [...docker.containers.values()].find((container) =>
+    container.Config.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+  )!;
+  integrationContainer.Mounts[0]!.Destination = "/tmp";
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: safeEnvironment(),
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+  const proofCheck = report.checks.find((check) => check.check === "final-proof");
+
+  assert.equal(exitCode, 1);
+  assert.equal(report.failedStage, "safety-proof");
+  assert.equal(proofCheck?.passed, false);
+  assert.equal(proofCheck?.message, "PostgreSQL data volume must be fresh, run-owned, and exclusively attached");
+  assert.equal(output.join("\n").includes("PGDATA="), false);
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("diagnose identifies the exact shared privilege predicate without mutating state", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const manifestBefore = readFileSync(manifestPath);
+  const mutationsBefore = [...docker.mutations];
+  const integrationContainer = [...docker.containers.values()].find((container) =>
+    container.Config.Labels?.["com.cyberconnect.disposable-postgres.run-id"] === integrationRunId
+  )!;
+  integrationContainer.HostConfig.Privileged = true;
+  const output: string[] = [];
+
+  const exitCode = await runProvisionerCli(["diagnose", "--state-dir", stateDirectory], {
+    docker,
+    environment: safeEnvironment(),
+    writeOutput: (value) => output.push(value),
+    writeError: (value) => output.push(value),
+  });
+  const report = JSON.parse(output[0]!) as ProvisionerDiagnosticReport;
+  const privilegeCheck = report.checks.find((check) => check.check === "privileged");
+
+  assert.equal(integrationContainer.HostConfig.Privileged, true);
+  assert.equal(exitCode, 1);
+  assert.equal(report.failedStage, "safety-proof");
+  assert.equal(privilegeCheck?.passed, false);
+  assert.equal(privilegeCheck?.message, "Container must not run privileged.");
+  assert.deepEqual(docker.mutations, mutationsBefore);
+  assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+});
+
+test("network timestamp persistence interruption retains the ID and resumes from inspection", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  const expectedCreatedAt = "2026-12-12T23:53:13.899Z";
+  const failTimestampPersistence = (manifest: NonSecretProvisionerManifest) => {
+    if (manifest.targets[1]!.networkCreatedAt === expectedCreatedAt) {
+      throw new Error("injected Docker network timestamp persistence failure");
+    }
+  };
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      manifestWriteObserver: failTimestampPersistence,
+    })),
+    /PostgreSQL resource creation failed closed/,
+  );
+  const manifestPath = join(stateDirectory, "manifest.json");
+  const interrupted = parseProvisionerManifestText(readFileSync(manifestPath, "utf8"));
+  assert.equal(interrupted.targets[1]?.networkId, docker.networks.get(interrupted.targets[1]!.networkName)?.Id);
+  assert.equal(interrupted.targets[1]?.networkCreatedAt, undefined);
+  assert.equal(interrupted.currentStage, "network-attestation");
+
+  const resumed = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+  assert.equal(resumed.manifest.status, "complete");
+  assert.equal(resumed.manifest.targets[1]?.networkCreatedAt, expectedCreatedAt);
+  assert.equal(docker.mutations.filter((operation) => operation === "rehearsal:network-create").length, 1);
+});
+
+test("resume checkpoints rehearsal identity and continues without recreating it", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  let failOnce = true;
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+      manifestWriteObserver: (manifest) => {
+        if (failOnce && manifest.targets[1]!.networkId !== undefined) {
+          failOnce = false;
+          throw new Error("injected rehearsal identity persistence failure");
+        }
+      },
+    })),
+    /PostgreSQL resource creation failed closed/,
+  );
+  const partial = parseProvisionerManifestText(readFileSync(join(stateDirectory, "manifest.json"), "utf8"));
+  assert.equal(partial.status, "partial");
+  assert.ok(partial.targets[1]?.networkId);
+  assert.equal(partial.targets[1]?.volumeCreatedAt, undefined);
+  assert.equal(docker.mutations.filter((operation) => operation === "rehearsal:network-create").length, 1);
+
+  const resumed = await withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+    environment: safeEnvironment(),
+    stateDirectory,
+  }));
+  assert.equal(resumed.manifest.status, "complete");
+  assert.equal(docker.mutations.filter((operation) => operation === "rehearsal:network-create").length, 1);
+  assert.equal(docker.mutations.filter((operation) => operation === "rehearsal:volume-create").length, 1);
+  assert.equal(docker.mutations.filter((operation) => operation === "rehearsal:container-create").length, 1);
+});
+
+test("resume refuses to adopt a resource created before its identity was persisted", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  await createPartialIntegrationForResume(docker, stateDirectory);
+  docker.afterMutation = (operation) => {
+    if (operation === "rehearsal:network-create") {
+      docker.afterMutation = undefined;
+      throw new Error("simulated interruption after network creation");
+    }
+  };
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+    })),
+    /PostgreSQL resource creation failed closed/,
+  );
+  const partial = parseProvisionerManifestText(readFileSync(join(stateDirectory, "manifest.json"), "utf8"));
+  assert.equal(partial.status, "partial");
+  assert.equal(partial.targets[1]?.networkId, undefined);
+  assert.equal(partial.pendingResource?.kind, "network");
+  const mutationCount = docker.mutations.length;
+
+  await assert.rejects(
+    () => withExactTerminalAuthorization(() => resumePostgresResources(docker, {
+      environment: safeEnvironment(),
+      stateDirectory,
+    })),
+    (error: unknown) =>
+      error instanceof ProvisioningOperationError && error.stage === "network-create",
+  );
+  assert.equal(docker.mutations.length, mutationCount);
+});
+
 test("manifest parser rejects malformed, duplicate-run, and secret-bearing state", () => {
   const docker = new FakeDockerAdapter();
   const targets = makePlannedPostgresTargets(fixtureRunIds());
@@ -3252,6 +3913,63 @@ test("Docker resource inspectors reject malformed network, volume, and container
     () => adapter.inspectContainer(parseDockerContainerId("a".repeat(64))),
     /container inspection is malformed/,
   );
+});
+
+test("Docker network inspection validates its Created timestamp", async () => {
+  const [target] = makePlannedPostgresTargets(fixtureRunIds());
+  const inspection: Record<string, unknown> = {
+    Id: "c".repeat(64),
+    Name: target!.networkName,
+    Created: "2026-12-12T23:53:13.899190544Z",
+    Driver: "bridge",
+    Scope: "local",
+    Internal: true,
+    Labels: {},
+    Containers: {},
+  };
+  let response = JSON.stringify(inspection);
+  const executor: DockerCommandExecutor = async () => ({ exitCode: 0, stdout: response });
+  const adapter = new DockerCommandAdapter(executor, safeEnvironment());
+
+  assert.equal((await adapter.inspectNetwork(target!.networkName)).Created, inspection.Created);
+  for (const invalidCreated of [
+    undefined,
+    null,
+    42,
+    "not-a-timestamp",
+    "2026-02-30T12:00:00Z",
+    "2026-12-12T23:53:13.1234567890Z",
+    "2026-12-12T23:53:13+99:00",
+  ]) {
+    const invalid = { ...inspection, Created: invalidCreated };
+    if (invalidCreated === undefined) delete invalid.Created;
+    response = JSON.stringify(invalid);
+    await assert.rejects(
+      () => adapter.inspectNetwork(target!.networkName),
+      /network inspection is malformed/,
+    );
+  }
+});
+
+test("partial manifest preserves a network ID while its inspected Created timestamp is pending", async (t) => {
+  const stateDirectory = createStateDirectory();
+  t.after(() => rmSync(stateDirectory, { recursive: true, force: true }));
+  const docker = new FakeDockerAdapter();
+  const manifest = await createPartialIntegrationForResume(docker, stateDirectory);
+  const interrupted = JSON.parse(JSON.stringify(manifest)) as NonSecretProvisionerManifest;
+  (interrupted as { currentStage?: ProvisioningStage }).currentStage = "network-attestation";
+  (interrupted as { failureStage?: ProvisioningStage }).failureStage = "network-attestation";
+  (interrupted as { pendingResource?: NonSecretProvisionerManifest["pendingResource"] }).pendingResource = {
+    purpose: "rehearsal",
+    kind: "network",
+    name: interrupted.targets[1]!.networkName,
+  };
+  (interrupted.targets[1] as { networkId?: string }).networkId = "f".repeat(64);
+  delete (interrupted.targets[1] as { networkCreatedAt?: string }).networkCreatedAt;
+
+  const parsed = parseProvisionerManifestText(`${JSON.stringify(interrupted, null, 2)}\n`);
+  assert.equal(parsed.targets[1]?.networkId, "f".repeat(64));
+  assert.equal(parsed.targets[1]?.networkCreatedAt, undefined);
 });
 
 test("unsupported image pull, start, verify, run, and cleanup operations issue no Docker calls", async () => {
