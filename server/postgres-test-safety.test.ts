@@ -703,6 +703,61 @@ test("recovery age policy admits only owned never-started containers up to 24 ho
   }
 });
 
+test("recovery volume attachments allow only explicitly authorized container IDs", () => {
+  const bootstrapContainerId = "b".repeat(64);
+  const otherBootstrapContainerId = "c".repeat(64);
+  const container = safeCreatedContainerInspection();
+  const image = safeImageInspection();
+  const network = safeCreatedNetworkInspection();
+  const volumes = safeVolumeInspection();
+
+  assert.doesNotThrow(() => assertRecoverableCreatedDisposablePostgresContainer(
+    target,
+    containerId,
+    runId,
+    container,
+    image,
+    network,
+    volumes,
+    [containerId, bootstrapContainerId],
+    [bootstrapContainerId],
+  ));
+  for (const attached of [
+    [containerId],
+    [containerId, bootstrapContainerId, otherContainerId],
+    [containerId, bootstrapContainerId, bootstrapContainerId],
+    [containerId, otherBootstrapContainerId],
+  ]) {
+    assert.throws(
+      () => assertRecoverableCreatedDisposablePostgresContainer(
+        target,
+        containerId,
+        runId,
+        container,
+        image,
+        network,
+        volumes,
+        attached,
+        [bootstrapContainerId],
+      ),
+      /fresh, run-owned, and exclusively attached/,
+    );
+  }
+  assert.throws(
+    () => assertCreatedDisposablePostgresContainer(
+      target,
+      containerId,
+      runId,
+      container,
+      image,
+      network,
+      volumes,
+      [containerId, bootstrapContainerId],
+    ),
+    /fresh, run-owned, and exclusively attached/,
+  );
+});
+
 test("created PostgreSQL container rejects an incorrect network name or alias", () => {
   const wrongNetworkName = safeCreatedContainerInspection();
   wrongNetworkName.NetworkSettings.Networks = {

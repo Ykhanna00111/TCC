@@ -59,9 +59,10 @@ The manifest contains resource ownership identifiers, labels, timestamps, the
 observed daemon ID, and the operator confirmation state; it contains no
 credentials. On any failure after creation begins, the command records the
 failure stage and known resources, reports their IDs/names, and does not delete
-anything. Preserve the manifest and investigate or use a separately authorized
-future recovery procedure. No automatic cleanup or broad name-based deletion is
-implemented.
+anything. Preserve the manifest. The explicit `recover-bootstrap` command
+described below is limited to one bootstrap-created pre-start checkpoint; other
+partial states remain fail-closed and require separate investigation. No
+automatic cleanup or broad name-based deletion is implemented.
 
 This wave does not pull images, start containers, create passwords, inject
 secrets, initialize databases or roles, run PostgreSQL, execute tests or
@@ -77,14 +78,77 @@ npm run test:postgres:provision -- bootstrap \
   --state-dir /absolute/path/to/private-state
 ```
 
+If that bootstrap attempt stopped at the exact supported pre-start checkpoint,
+the separate recovery command is:
+
+```sh
+npm run test:postgres:provision -- recover-bootstrap \
+  --state-dir /absolute/path/to/private-state
+```
+
+Recovery requires a fresh exclusive-daemon confirmation and accepts only a
+partial `bootstrap-created` checkpoint with a persisted integration bootstrap
+container ID. It validates all state, resources, and existing secret-file
+metadata before starting that recorded ID. It never adopts or replaces the
+integration bootstrap container. It starts no rehearsal bootstrap container
+until integration has passed the read-only initialization probe and completed
+reconciliation. During this recovery preflight only, the integration volume
+must be attached to exactly the recorded main container and the independently
+attested, never-started bootstrap helper. All ordinary provisioning and
+rehearsal attestations retain the single-container attachment requirement.
+Ordinary `bootstrap` never resumes a partial state.
+
+To run the same recovery preflight without starting or changing anything:
+
+```sh
+npm run test:postgres:provision -- check-bootstrap-recovery \
+  --state-dir /absolute/path/to/private-state
+```
+
+This command requires fresh exclusive-daemon authorization and reports only
+whether the preflight is ready. It does not enter the bootstrap workflow.
+
+Bootstrap password and SQL files use mode `0440` inside a `0710` bootstrap
+directory, with their group set to the provisioner's verified primary GID.
+Bootstrap containers receive exactly that supplementary group; application
+credential permissions and the protected parent directory remain unchanged.
+
+For the narrowly supported exited-helper permission failure, the separate
+repair command is:
+
+```sh
+npm run test:postgres:provision -- repair-bootstrap-start-failure \
+  --state-dir /absolute/path/to/private-state
+```
+
+This command requires fresh exclusive-daemon authorization and accepts only
+the recorded integration helper with exit code 1, no OOM kill or restart, and
+the exact bootstrap-password permission-denied diagnostic. It re-attests
+ownership, image, security, mount, main-container, network, volume, and secret
+metadata before persisting a repair-intent checkpoint. It removes only that
+helper ID, corrects the protected bootstrap-file metadata, and creates and
+attests a replacement helper. The replacement remains unstarted; the command
+does not execute SQL or modify the main container, network, or volume. An
+interrupted repair-intent checkpoint is fail-closed and is not automatically
+retried.
+
 The bootstrap command performs fresh daemon inspection and the same internal
 interactive `EXCLUSIVE CONTROL` authorization gate. It does not accept a
 caller-supplied daemon ID or authorization callback. It verifies the exact
 PostgreSQL image and its `POSTGRES_PASSWORD_FILE` entrypoint handling, creates
 independent protected secret directories on verified tmpfs, initializes each
-database/role independently, retires and removes only the exact bootstrap
-container, retains only the application credential reference, and starts each
-final target independently.
+database/role independently, retires the bootstrap login and verifies its
+catalog state in the same authenticated PostgreSQL session, durably records
+the `bootstrap-retired` checkpoint, removes only the exact bootstrap container,
+retains only the application credential reference, and starts each final
+target independently.
+
+There is an unavoidable ambiguity window after PostgreSQL commits the
+retirement transaction but before the `bootstrap-retired` checkpoint is
+persisted. A crash in this interval leaves the durable state at
+`bootstrap-retirement-intent`, marked uncertain before the SQL request; do not
+infer that retirement completed or automatically replay the operation.
+Recovery must treat this state as ambiguous and fail closed.
 
 The command writes two separate atomic state files:
 
@@ -112,11 +176,10 @@ either target for use. Its existing host preflight then inspects both live
 targets, reads each cluster identity, compares it with the identity recorded
 during bootstrap, and verifies database identity, role privileges, access
 boundaries, and (where required) catalog emptiness. Both targets must pass
-before migration or tests execute. If any resource or secret is missing or
-unsafe, or persisted and live identities disagree, recovery fails closed. It
-does not recreate credentials or bootstrap sources, adopt resources, or
-mutate Docker or PostgreSQL. Preserve the state and use a separately
-authorized recovery procedure; do not treat a failed validation as a new
+before migration or tests execute. If any resource or secret is missing or unsafe, or persisted and live
+identities disagree, test preflight fails closed. It does not recreate
+credentials or bootstrap sources, adopt resources, or mutate Docker or
+PostgreSQL. Preserve the state and do not treat a failed validation as a new
 provisioning run.
 
 The current Codespaces host cannot establish the exact-image runtime

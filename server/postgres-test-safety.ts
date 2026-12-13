@@ -52,6 +52,7 @@ export interface DockerHostMount {
 
 export interface DockerContainerInspection {
   Id: string;
+  Name?: string;
   Image: string;
   Created: string;
   RestartCount: number;
@@ -61,6 +62,8 @@ export interface DockerContainerInspection {
     Health?: { Status: string } | null;
     StartedAt?: string;
     FinishedAt?: string;
+    ExitCode?: number;
+    OOMKilled?: boolean;
   };
   Config: {
     Image: string;
@@ -78,6 +81,7 @@ export interface DockerContainerInspection {
     Devices: unknown[] | null;
     DeviceRequests?: unknown[] | null;
     DeviceCgroupRules?: string[] | null;
+    GroupAdd?: string[] | null;
     CapAdd: string[] | null;
     CapDrop?: string[] | null;
     Privileged: boolean;
@@ -114,14 +118,26 @@ export interface DockerContainerInspection {
       Aliases?: string[] | null;
     }> | null;
   };
-  Mounts: Array<{
-    Type: string;
+  Mounts: DockerContainerRuntimeMount[];
+}
+
+export type DockerContainerRuntimeMount =
+  | {
+    Type: "volume";
     Name: string;
     Source?: string;
     Destination: string;
     RW: boolean;
-  }>;
-}
+    [key: string]: unknown;
+  }
+  | {
+    Type: "bind" | "tmpfs";
+    Name?: string;
+    Source?: string;
+    Destination: string;
+    RW: boolean;
+    [key: string]: unknown;
+  };
 
 export interface DockerImageInspection {
   Id?: string;
@@ -1126,6 +1142,7 @@ export function assertRecoverableCreatedDisposablePostgresContainer(
   network: DockerNetworkInspection,
   volumes: DockerVolumeInspection[],
   attachedContainerIds: string[],
+  additionalAuthorizedContainerIds: readonly string[] = [],
 ): DisposablePostgresContainerProof {
   return assertPostgresContainerState(
     target,
@@ -1138,6 +1155,7 @@ export function assertRecoverableCreatedDisposablePostgresContainer(
     attachedContainerIds,
     "stopped",
     "recovery",
+    additionalAuthorizedContainerIds,
   );
 }
 
@@ -1419,11 +1437,25 @@ function assertPostgresContainerState(
   attachedContainerIds: string[],
   expectedState: "running" | "stopped",
   agePolicy: "normal" | "recovery" = "normal",
+  additionalAuthorizedContainerIds: readonly string[] = [],
 ): DisposablePostgresContainerProof {
   const normalizedRunId = parseDisposableRunId(runId, "PostgreSQL test run ID");
   const expectedVolumeName = disposablePostgresVolumeName(normalizedRunId);
   const digest = APPROVED_POSTGRES_IMAGE_DIGEST;
   const containerId = container.Id.toLowerCase();
+  const expectedAttachedContainerIds = [
+    containerId,
+    ...additionalAuthorizedContainerIds.map((id) => id.toLowerCase()),
+  ];
+  const normalizedAttachedContainerIds = attachedContainerIds.map((id) =>
+    typeof id === "string" ? id.toLowerCase() : ""
+  );
+  const exactAuthorizedVolumeAttachments =
+    expectedAttachedContainerIds.every((id) => /^[a-f0-9]{64}$/.test(id)) &&
+    new Set(expectedAttachedContainerIds).size === expectedAttachedContainerIds.length &&
+    normalizedAttachedContainerIds.length === expectedAttachedContainerIds.length &&
+    new Set(normalizedAttachedContainerIds).size === normalizedAttachedContainerIds.length &&
+    expectedAttachedContainerIds.every((id) => normalizedAttachedContainerIds.includes(id));
   const containerCreatedAt = Date.parse(container.Created);
   const imageDataDirectory = parsePostgresDataDirectory(image.Config.Env, "Pinned PostgreSQL image");
   const containerDataDirectory = parsePostgresDataDirectory(
@@ -1520,7 +1552,9 @@ function assertPostgresContainerState(
   const volumePaths = new Set(Object.keys(image.Config.Volumes ?? {}));
   const mounts = container.Mounts ?? [];
   const hostMounts = container.HostConfig.Mounts ?? [];
-  const mountNames = new Set(mounts.map((mount) => mount.Name));
+  const mountNames = new Set(
+    mounts.filter((mount) => mount.Type === "volume").map((mount) => mount.Name),
+  );
   const dataDirectoryMounts = mounts.filter((mount) => containsDataDirectory(mount.Destination));
   if (
     volumePaths.size === 0 ||
@@ -1560,8 +1594,7 @@ function assertPostgresContainerState(
         createdAt > containerCreatedAt ||
         containerCreatedAt - createdAt > volumeContainerCreationToleranceMs;
     }) ||
-    attachedContainerIds.length !== 1 ||
-    attachedContainerIds[0]?.toLowerCase() !== containerId
+    !exactAuthorizedVolumeAttachments
   ) {
     throw new Error("PostgreSQL data volume must be fresh, run-owned, and exclusively attached");
   }
@@ -1639,13 +1672,15 @@ export function inspectDisposablePostgresContainer(
     throw new Error("Disposable PostgreSQL container isolation could not be verified");
   }
   const volumeName = disposablePostgresVolumeName(runId);
-  const volumes = (container.Mounts ?? []).map((mount) => dockerJson<DockerVolumeInspection>([
-    "volume",
-    "inspect",
-    "--format",
-    "{{json .}}",
-    mount.Name,
-  ]));
+  const volumes = (container.Mounts ?? [])
+    .filter((mount) => mount.Type === "volume")
+    .map((mount) => dockerJson<DockerVolumeInspection>([
+      "volume",
+      "inspect",
+      "--format",
+      "{{json .}}",
+      mount.Name,
+    ]));
   const attachedContainerIds = listContainersUsingVolume(volumeName);
   const proof = assertDisposablePostgresContainer(
     target,
