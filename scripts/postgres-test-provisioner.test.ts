@@ -300,6 +300,7 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
       Id: id,
       Image: `sha256:${"a".repeat(64)}`,
       Created: new Date().toISOString(),
+      RestartCount: 0,
       State: {
         Running: this.invalidContainerState,
         Status: this.invalidContainerState ? "running" : "created",
@@ -307,7 +308,6 @@ class FakeDockerAdapter implements DockerProvisioningAdapter {
           ? new Date().toISOString()
           : "0001-01-01T00:00:00Z",
         FinishedAt: "0001-01-01T00:00:00Z",
-        RestartCount: 0,
       },
       Config: {
         Image: postgresReference,
@@ -456,13 +456,13 @@ class FakeBootstrapAdapter extends FakeDockerAdapter implements DockerBootstrapA
         Id: id,
         Image: `sha256:${"a".repeat(64)}`,
         Created: new Date().toISOString(),
-          State: {
-            Running: false,
-            Status: "created",
-            StartedAt: "0001-01-01T00:00:00Z",
-            FinishedAt: "0001-01-01T00:00:00Z",
-            RestartCount: 0,
-          },
+        RestartCount: 0,
+        State: {
+          Running: false,
+          Status: "created",
+          StartedAt: "0001-01-01T00:00:00Z",
+          FinishedAt: "0001-01-01T00:00:00Z",
+        },
         Config: {
           Image: postgresReference,
           Entrypoint: ["docker-entrypoint.sh"],
@@ -3913,6 +3913,71 @@ test("Docker resource inspectors reject malformed network, volume, and container
     () => adapter.inspectContainer(parseDockerContainerId("a".repeat(64))),
     /container inspection is malformed/,
   );
+});
+
+test("Docker container inspection requires a top-level non-negative safe RestartCount", async () => {
+  const state: Record<string, unknown> = {
+    Running: false,
+    Status: "created",
+    StartedAt: "0001-01-01T00:00:00Z",
+    FinishedAt: "0001-01-01T00:00:00Z",
+  };
+  const inspection: Record<string, unknown> = {
+    Id: "a".repeat(64),
+    Image: `sha256:${"b".repeat(64)}`,
+    Created: "2026-12-12T23:53:13.899190544Z",
+    RestartCount: 0,
+    State: state,
+    Config: {
+      Image: postgresReference,
+      Entrypoint: ["docker-entrypoint.sh"],
+      Cmd: ["postgres"],
+      Env: [],
+      Labels: {},
+      Volumes: null,
+    },
+    HostConfig: {
+      Binds: null,
+      Mounts: null,
+      Devices: null,
+      RestartPolicy: { Name: "no" },
+      Privileged: false,
+      NetworkMode: "bridge",
+      CapAdd: null,
+      PortBindings: null,
+    },
+    NetworkSettings: { Ports: null, Networks: {} },
+    Mounts: [],
+  };
+  let response = JSON.stringify(inspection);
+  const executor: DockerCommandExecutor = async () => ({ exitCode: 0, stdout: response });
+  const adapter = new DockerCommandAdapter(executor, safeEnvironment());
+  const identity = parseDockerContainerId("a".repeat(64));
+
+  const parsed = await adapter.inspectContainer(identity);
+  assert.equal(parsed.RestartCount, 0);
+  assert.equal("RestartCount" in parsed.State, false);
+
+  inspection.RestartCount = undefined;
+  state.RestartCount = 0;
+  response = JSON.stringify(inspection);
+  await assert.rejects(() => adapter.inspectContainer(identity), /container inspection is malformed/);
+
+  delete state.RestartCount;
+  for (const malformedRestartCount of [
+    null,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    "0",
+  ]) {
+    inspection.RestartCount = malformedRestartCount;
+    response = JSON.stringify(inspection);
+    await assert.rejects(
+      () => adapter.inspectContainer(identity),
+      /container inspection is malformed/,
+    );
+  }
 });
 
 test("Docker network inspection validates its Created timestamp", async () => {

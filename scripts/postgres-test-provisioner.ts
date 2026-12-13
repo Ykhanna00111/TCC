@@ -1721,14 +1721,14 @@ function parseDockerContainerInspection(output: string): DockerContainerInspecti
     typeof value.Id !== "string" ||
     typeof value.Image !== "string" ||
     typeof value.Created !== "string" ||
+    !Number.isSafeInteger(value.RestartCount) ||
+    (value.RestartCount as number) < 0 ||
     !isRecord(config) ||
     !isRecord(state) ||
     typeof state.Running !== "boolean" ||
     state.Status !== undefined && typeof state.Status !== "string" ||
     state.StartedAt !== undefined && typeof state.StartedAt !== "string" ||
     state.FinishedAt !== undefined && typeof state.FinishedAt !== "string" ||
-    state.RestartCount !== undefined &&
-      (!Number.isSafeInteger(state.RestartCount) || (state.RestartCount as number) < 0) ||
     !isRecord(hostConfig) ||
     !isRecord(hostConfig.RestartPolicy) ||
     typeof hostConfig.RestartPolicy.Name !== "string" ||

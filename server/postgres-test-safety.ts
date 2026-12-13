@@ -54,13 +54,13 @@ export interface DockerContainerInspection {
   Id: string;
   Image: string;
   Created: string;
+  RestartCount: number;
   State: {
     Running: boolean;
     Status?: string;
     Health?: { Status: string } | null;
     StartedAt?: string;
     FinishedAt?: string;
-    RestartCount?: number;
   };
   Config: {
     Image: string;
@@ -1193,7 +1193,7 @@ export function validateDisposablePostgresContainerRequirements(
     container.State.Status === "created" &&
     container.State.StartedAt === dockerNeverStartedTimestamp &&
     container.State.FinishedAt === dockerNeverFinishedTimestamp &&
-    container.State.RestartCount === 0;
+    container.RestartCount === 0;
   const maxContainerAgeMs = agePolicy === "recovery" && recoveryLifecycleEligible
     ? maxRecoveryDisposableContainerAgeMs
     : maxDisposableContainerAgeMs;

@@ -173,6 +173,7 @@ function safeContainerInspection(): DockerContainerInspection {
     Id: containerId,
     Image: `sha256:${"c".repeat(64)}`,
     Created: recentContainerCreation,
+    RestartCount: 0,
     State: { Running: true },
     Config: {
       Image: imageRef,
@@ -236,7 +237,6 @@ function safeCreatedContainerInspection(): DockerContainerInspection {
     Status: "created",
     StartedAt: "0001-01-01T00:00:00Z",
     FinishedAt: "0001-01-01T00:00:00Z",
-    RestartCount: 0,
   };
   const network = container.NetworkSettings.Networks!["cyberconnect-test"]!;
   network.NetworkID = "";
@@ -642,7 +642,7 @@ test("recovery age policy admits only owned never-started containers up to 24 ho
   const lifecycleFailures: Array<(container: DockerContainerInspection) => void> = [
     (container) => { container.State.StartedAt = new Date(nowMs - 10_000).toISOString(); },
     (container) => { container.State.FinishedAt = new Date(nowMs - 10_000).toISOString(); },
-    (container) => { container.State.RestartCount = 1; },
+    (container) => { container.RestartCount = 1; },
     (container) => {
       container.State.Running = true;
       container.State.Status = "running";
